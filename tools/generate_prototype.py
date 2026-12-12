@@ -318,7 +318,7 @@ def generate(out):
            f'ASSERT DEMO_ROW_WIDTH == {VIEW_WIDTH//TILE_SIZE}',
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
-           '; ROM-only cartridge: bank 1 stays mapped at $4000–$7fff.',
+           '; MBC5: the prototype keeps bank 1 mapped at $4000–$7fff.',
            'SECTION "Prototype art", ROMX, BANK[1]',
            'DemoTiles:', db(bitplanes), 'DemoTilesEnd:',
            'DemoTileModes:', db([0x00 if g else 0x10 for g in groups]),

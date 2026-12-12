@@ -1,6 +1,13 @@
 INCLUDE "hardware.inc"
 INCLUDE "input.inc"
 
+; MBC5 write registers. The prototype keeps ROM bank 1 mapped and SRAM
+; disabled; future save/load code must enable it only around an access.
+DEF MBC5_RAM_ENABLE EQU $0000
+DEF MBC5_ROM_BANK_LO EQU $2000
+DEF MBC5_ROM_BANK_HI EQU $3000
+DEF MBC5_RAM_BANK EQU $4000
+
 DEF ST_EXPLORE EQU 0
 DEF ST_BOOK EQU 1
 DEF ST_CHASE EQU 2
@@ -59,6 +66,12 @@ SECTION "Prototype", ROM0[$0150]
 Main:
     di
     ld sp, $DFFF
+    xor a
+    ld [MBC5_RAM_ENABLE], a
+    ld [MBC5_ROM_BANK_HI], a
+    ld [MBC5_RAM_BANK], a
+    inc a
+    ld [MBC5_ROM_BANK_LO], a
     ldh a, [rLCDC]
     bit 7, a
     jr z, .lcdOff

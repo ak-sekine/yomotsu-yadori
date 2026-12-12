@@ -10,7 +10,9 @@ const symbol = name => parseInt(symbols.match(new RegExp(`^00:([0-9a-f]+) ${name
 assert.deepEqual(rom, fs.readFileSync(path.join(root, 'build/yomotsu-yadori.gb')));
 assert.equal(rom.length, 32768);
 assert.equal(rom[0x143], 0); // DMG-only flag
-assert.equal(rom[0x147], 0); // ROM-only; mapper is not a project decision
+assert.equal(rom[0x147], 0x1b); // MBC5 + RAM + battery (no rumble)
+assert.equal(rom[0x148], 0x00); // 32 KiB ROM
+assert.equal(rom[0x149], 0x02); // 8 KiB SRAM
 let checksum = 0;
 for (let i = 0x134; i <= 0x14c; ++i) checksum = (checksum - rom[i] - 1) & 0xff;
 assert.equal(rom[0x14d], checksum);
@@ -67,6 +69,34 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(1);
     assert.equal(read(symbol('wJoyCurrent')), 0, key + ' released');
   }
+  // Exercise cartridge SRAM from the test harness, not from game code.
+  const ramEnable = enabled => emu._emulator_write_mem(e, 0x0000, enabled ? 0x0a : 0);
+  const withSramBuffer = fn => {
+    const data = emu._ext_ram_file_data_new(e);
+    try {
+      assert.equal(emu._get_file_data_size(data), 8192);
+      const base = emu._get_file_data_ptr(data);
+      return fn(data, emu.HEAPU8.subarray(base, base + 8192));
+    } finally {
+      emu._file_data_delete(data);
+      emu._free(data);
+    }
+  };
+  assert.equal(read(0xa000), 0xff, 'SRAM is disabled after boot');
+  ramEnable(true);
+  emu._emulator_write_mem(e, 0xa000, 0x5a);
+  emu._emulator_write_mem(e, 0xbfff, 0xa5);
+  assert.equal(read(0xa000), 0x5a);
+  assert.equal(read(0xbfff), 0xa5);
+  ramEnable(false);
+  emu._emulator_write_mem(e, 0xa000, 0x11); // disallowed while disabled
+  assert.equal(read(0xa000), 0xff);
+  const storedSram = withSramBuffer((data, bytes) => {
+    emu._emulator_write_ext_ram(e, data);
+    return Buffer.from(bytes);
+  });
+  assert.equal(storedSram[0], 0x5a);
+  assert.equal(storedSram.at(-1), 0xa5);
   // The direction buttons in the input test can move the player. Reset the
   // emulator before testing the exact intended path through the prototype.
   emu._emulator_delete(e);
@@ -78,6 +108,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   pad = emu._joypad_new();
   emu._emulator_set_default_joypad_callback(e, pad);
   run(12);
+  withSramBuffer((data, bytes) => {
+    bytes.set(storedSram);
+    emu._emulator_read_ext_ram(e, data);
+  });
+  assert.equal(read(0xa000), 0xff, 'loading external RAM does not enable access');
+  ramEnable(true);
+  assert.equal(read(0xa000), 0x5a, 'saved SRAM reloads in a new emulator instance');
+  assert.equal(read(0xbfff), 0xa5);
+  ramEnable(false);
   assert.equal(val('wState'), 0);
   assert.equal(val('wLocation'), 0);
   const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
@@ -278,5 +317,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   emu._emulator_delete(e);
   emu._joypad_delete(pad);
   // binjgb owns the ROM buffer.
-  console.log('DMG ROM: all 8 buttons, two-level menus, arrival descriptions and chase priority, framed text, chase/pause, hide/clear, capture and retry verified in binjgb.');
+  console.log('DMG MBC5 ROM: 8 KiB SRAM round trip, all 8 buttons, two-level menus, arrival descriptions and chase priority, framed text, chase/pause, hide/clear, capture and retry verified in binjgb.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

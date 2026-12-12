@@ -17,10 +17,10 @@ obj/%.o: src/%.asm include/hardware.inc include/input.inc
 	mkdir -p obj
 	$(RGBASM) -I include/ -I obj/ -o $@ $<
 
-$(ROM): $(OBJECTS)
+$(ROM): $(OBJECTS) Makefile
 	mkdir -p build
 	$(RGBLINK) -m obj/$(PROJECT).map -n obj/$(PROJECT).sym -o $@ $(OBJECTS)
-	$(RGBFIX) -v -p 0xFF -t YOMOTSUYADORI -m ROM -r 0x00 $@
+	$(RGBFIX) -v -p 0xFF -t YOMOTSUYADORI -m 0x1B -r 0x02 $@
 
 web: $(ROM)
 	mkdir -p build/web/rom
