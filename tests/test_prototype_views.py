@@ -30,6 +30,16 @@ def walk_ray(origin, heading, column):
 
 
 class PrototypeViewTests(unittest.TestCase):
+    def test_opening_uses_four_story_lines_without_button_labels(self):
+        pages = {name: lines for name, lines in MODEL['TEXT'].items() if name.startswith('Intro')}
+        self.assertEqual(len(pages), 10)
+        for name, lines in pages.items():
+            with self.subTest(name=name):
+                self.assertEqual(len(lines), 4)
+                for line in lines:
+                    self.assertTrue(line.strip())
+                    self.assertNotRegex(line, r'^\s*A\s*[:：]')
+
     def test_all_columns_at_all_poses_hit_the_first_solid_edge(self):
         for pos, origin in enumerate(CELLS):
             for direction in range(4):
