@@ -181,10 +181,9 @@ Navigation:
     jr z, .action
     ld a, [wFacing]
     xor 2
-    jr .move
+    jr .turn
 .forward:
     ld a, [wFacing]
-.move:
     ld b, a
     ld a, [wLocation]
     add a

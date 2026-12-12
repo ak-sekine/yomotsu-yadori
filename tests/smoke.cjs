@@ -100,9 +100,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   assert.equal(glyphWidth(initial[14*20+1]), 7, 'initial A is seven dots wide');
   shot('01-desk');
-  press('right');
-  press('right');
+  press('down');
   assert.equal(val('wFacing'), 2);
+  assert.equal(val('wLocation'), 0, 'Down turns in place even with an open path behind');
   const reverse = background();
   const pixel = (x,y) => {
     const tile = reverse[Math.floor(y/8)*20+Math.floor(x/8)];
@@ -117,9 +117,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(pixel(155,8), 1, 'no near wall on the right');
   assert.equal(pixel(127,29), 3, 'right shows a farther wall');
   shot('09-desk-back');
-  press('right');
-  press('right');
+  press('down');
   assert.equal(val('wFacing'), 0);
+  assert.equal(val('wLocation'), 0);
   press('A');
   assert.equal(val('wState'), 1);
   assert.deepEqual(background().slice(0,200), initial.slice(0,200));
@@ -138,10 +138,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wTimer'), frozen);
   press('start');
   const tileModes = new Set([read(0xff40) & 0x10]);
-  for (const key of ['down', 'left', 'up', 'right', 'up']) {
+  for (const key of ['down', 'up', 'right', 'up', 'right', 'up']) {
     press(key);
     tileModes.add(read(0xff40) & 0x10);
-    if (key === 'down') shot('08-hall');
+    if (val('wLocation') === 1 && val('wFacing') === 2) shot('08-hall');
   }
   assert.equal(tileModes.size, 2, 'the route draws through both BG address modes');
   assert.equal(val('wLocation'), 3);
