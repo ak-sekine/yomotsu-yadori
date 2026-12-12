@@ -7,6 +7,23 @@ DEF ST_CHASE EQU 2
 DEF ST_HIDE EQU 3
 DEF ST_CLEAR EQU 4
 DEF ST_CAUGHT EQU 5
+DEF MENU_COMMAND EQU 1
+DEF MENU_EMPTY EQU 2
+DEF MENU_DESK EQU 3
+DEF MENU_INSPECT_CLOSET EQU 4
+DEF MENU_DOOR EQU 5
+DEF MENU_HIDE_CLOSET EQU 6
+DEF MENU_ITEMS EQU 7
+
+DEF HINT_NO_HIDE EQU 1
+DEF HINT_BELL EQU 2
+DEF HINT_CLOSET EQU 3
+DEF HINT_DOOR EQU 4
+DEF HINT_KEY EQU 5
+DEF HINT_NO_CHASE EQU 6
+DEF HINT_NO_BOOK EQU 7
+DEF HINT_CHASE_START EQU 8
+
 DEF DEMO_ROW_WIDTH EQU 20
 DEF DEMO_VIEW_ROWS EQU 10
 DEF DEMO_TEXT_ROWS EQU 8
@@ -21,6 +38,9 @@ wEnemy:: ds 1
 wTimer:: ds 1
 wPaused:: ds 1
 wHint:: ds 1
+wMenu:: ds 1
+wCursor:: ds 1
+wCommand:: ds 1
 wDirty:: ds 1
 wBgSelect:: ds 1
 wImageTileMode:: ds 1
@@ -95,6 +115,7 @@ ResetDemo:
     ld [wPaused], a
     ld [wTimer], a
     ld [wHint], a
+    ld [wMenu], a
     ld a, 4
     ld [wEnemy], a
 Refresh:
@@ -135,7 +156,14 @@ UpdateDemo:
     jr z, .retry
     cp ST_CAUGHT
     jr z, .retry
+    ld a, [wMenu]
+    and a
+    jr z, .navigate
+    call MenuInput
+    jr .tick
+.navigate:
     call Navigation
+.tick:
     ld a, [wState]
     cp ST_CHASE
     jp z, ChaseTick
@@ -155,7 +183,8 @@ BeginChase:
     ld a, 160
     ld [wTimer], a
     call Bell
-    jp Refresh
+    ld a, HINT_CHASE_START
+    jp ShowHint
 
 Navigation:
     ld a, [wJoyPressed]
@@ -200,19 +229,137 @@ Navigation:
     ld [wHint], a
     jp Refresh
 .action:
+    bit 4, b ; A opens the menu; never execute a command directly.
+    ret z
+    xor a
+    ld [wCursor], a
+    ld [wHint], a
+    ld a, MENU_COMMAND
+    ld [wMenu], a
+    jp Refresh
+
+MenuInput:
+    ld a, [wJoyPressed]
+    ld b, a
+    and PAD_B
+    jr z, .direction
+    ld a, [wMenu]
+    cp MENU_COMMAND
+    jr z, .close
+    ld a, [wCommand]
+    ld [wCursor], a
+    ld a, MENU_COMMAND
+    ld [wMenu], a
+    jp Refresh
+.close:
+    xor a
+    ld [wMenu], a
+    jp Refresh
+.direction:
+    call MenuDefinition
+    inc hl
+    inc hl
+    ld a, [hli] ; number of choices
+    and a
+    ret z
+    ld c, a
+    ld a, [wCursor]
+    bit 2, b ; up
+    jr z, .down
+    and a
+    jr nz, .previous
+    ld a, c
+.previous:
+    dec a
+    jr .cursor
+.down:
+    bit 3, b ; down
+    jr z, .confirm
+    inc a
+    cp c
+    jr c, .cursor
+    xor a
+.cursor:
+    ld [wCursor], a
+    jp Refresh
+.confirm:
     bit 4, b ; A
     ret z
-    ld a, [wFacing]
-    and a
-    ret nz
+    ld a, [wMenu]
+    cp MENU_COMMAND
+    jr z, OpenTargets
+    ld a, [wCursor]
+    add a
+    call OffsetHL
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    xor a
+    ld [wMenu], a
+    jp hl
+
+OpenTargets:
+    ld a, [wCursor]
+    ld [wCommand], a
+    cp 2 ; inventory is independent of position
+    ld a, MENU_ITEMS
+    jr z, .open
     ld a, [wLocation]
-    and a
-    jr z, .desk
-    cp 3
-    ret nz
+    add a
+    add a
+    ld b, a
+    ld a, [wFacing]
+    add b
+    add a
+    ld b, a
+    ld a, [wCommand]
+    add b
+    ld hl, LocationTargets
+    call OffsetHL
+    ld a, [hl]
+.open:
+    ld [wMenu], a
+    xor a
+    ld [wCursor], a
+    jp Refresh
+
+MenuDefinition:
+    ; Each record is 8 bytes: text pointer, count, two action pointers, padding.
+    ld a, [wMenu]
+    dec a
+    add a
+    add a
+    add a
+    ld hl, MenuDefinitions
+    jp OffsetHL
+
+InspectBook:
+    ld a, [wState]
+    cp ST_EXPLORE
+    jr nz, .alreadyOpen
+    ld a, ST_BOOK
+    ld [wState], a
+    jp Refresh
+.alreadyOpen:
+    ld a, HINT_NO_BOOK
+    jr ShowHint
+
+InspectBell:
+    ld a, HINT_BELL
+    jr ShowHint
+InspectCloset:
+    ld a, HINT_CLOSET
+    jr ShowHint
+InspectDoor:
+    ld a, HINT_DOOR
+    jr ShowHint
+InspectKey:
+    ld a, HINT_KEY
+    jr ShowHint
+HideInCloset:
     ld a, [wState]
     cp ST_CHASE
-    ret nz
+    jr nz, .noChase
     ld a, [wEnemy]
     cp 2 ; already visible down the side hall: too late to hide
     jr z, .refused
@@ -224,16 +371,37 @@ Navigation:
     ld [wTimer], a
     jp Refresh
 .refused:
-    ld a, 1
+    ld a, HINT_NO_HIDE
+    jr ShowHint
+.noChase:
+    ld a, HINT_NO_CHASE
+ShowHint:
     ld [wHint], a
     jp Refresh
-.desk:
-    ld a, [wState]
-    cp ST_EXPLORE
-    ret nz
-    ld a, ST_BOOK
-    ld [wState], a
-    jp Refresh
+
+; Two target menu IDs (inspect, hide) per facing: north, east, south, west.
+LocationTargets:
+    db MENU_DESK, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
+    db MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
+    db MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
+    db MENU_INSPECT_CLOSET, MENU_HIDE_CLOSET, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
+    db MENU_EMPTY, MENU_EMPTY, MENU_DOOR, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
+ASSERT @ - LocationTargets == DEMO_CELL_COUNT * 4 * 2
+
+MACRO menu_record
+    dw \1
+    db \2
+    dw \3, \4
+    db 0
+ENDM
+MenuDefinitions:
+    menu_record DemoTextCommands, 3, 0, 0
+    menu_record DemoTextNoTargets, 0, 0, 0
+    menu_record DemoTextInspectDesk, 2, InspectBook, InspectBell
+    menu_record DemoTextInspectCloset, 1, InspectCloset, 0
+    menu_record DemoTextInspectDoor, 1, InspectDoor, 0
+    menu_record DemoTextHideCloset, 1, HideInCloset, 0
+    menu_record DemoTextItems, 1, InspectKey, 0
 
 ChaseTick:
     ld a, [wLocation]
@@ -259,9 +427,13 @@ ChaseTick:
     ld [wEnemy], a
     cp b
     jr z, Caught
+    xor a
+    ld [wHint], a
     call KeysSound
     jp Refresh
 Caught:
+    xor a
+    ld [wMenu], a
     ld a, ST_CAUGHT
     ld [wState], a
     call KeysSound
@@ -357,7 +529,27 @@ BuildImage:
     call TextPointer
     ld de, wImage+200
     ld bc, 160
-    jp CopyRAM
+    call CopyRAM
+    ld a, [wPaused]
+    and a
+    ret nz
+    ld a, [wMenu]
+    and a
+    ret z
+    cp MENU_EMPTY
+    ret z
+    ld a, [wCursor]
+    ld hl, wImage+DEMO_ROW_WIDTH*12+1
+    ld de, DEMO_ROW_WIDTH*2
+.cursorRow:
+    and a
+    jr z, .drawCursor
+    add hl, de
+    dec a
+    jr .cursorRow
+.drawCursor:
+    ld [hl], DEMO_MENU_CURSOR
+    ret
 
 TextPointer:
     ld a, [wPaused]
@@ -377,47 +569,41 @@ TextPointer:
     cp ST_CAUGHT
     ld hl, DemoTextCaught
     ret z
-    cp ST_CHASE
-    jr z, .chase
-    ld a, [wLocation]
+    ld a, [wMenu]
     and a
-    ld hl, DemoTextDesk
-    ret z
-    cp 3
-    ld hl, DemoTextRoom
-    ret z
-    cp 4
-    ld hl, DemoTextEntry
-    ret z
-    ld hl, DemoTextHall
+    jr z, .hint
+    call MenuDefinition
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
     ret
-.chase:
+.hint:
     ld a, [wHint]
     and a
-    ld hl, DemoTextNoHide
+    jr z, .ambient
+    dec a
+    add a
+    ld hl, HintPanels
+    call OffsetHL
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ret
+.ambient:
+    ld a, [wState]
+    cp ST_CHASE
+    ld hl, DemoTextIdle
     ret nz
-    ld a, [wLocation]
-    cp 3
-    jr nz, .checkStart
-    ld a, [wFacing]
-    and a
-    ld hl, DemoTextChaseCloset
-    ret z
-.checkStart:
-    ld a, [wLocation]
-    and a
-    jr nz, .checkEnemy
-    ld a, [wEnemy]
-    cp 4
-    ld hl, DemoTextChaseStart
-    ret z
-.checkEnemy:
     ld a, [wEnemy]
     cp 2
     ld hl, DemoTextChaseNear
     ret z
     ld hl, DemoTextChaseFar
     ret
+
+HintPanels:
+    dw DemoTextNoHide, DemoTextLookBell, DemoTextLookCloset, DemoTextLookDoor
+    dw DemoTextLookKey, DemoTextNoChase, DemoTextNoBook, DemoTextChaseStart
 
 CopyRAM:
     ld a, [hli]

@@ -24,15 +24,24 @@ CELLS = [(1, 1), (1, 2), (0, 2), (0, 1), (2, 1)]
 DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]
 MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)}
 TEXT = {
-    'Desk': ('ちょうば', 'Aで しゅくちょうを みる', '↑すすむ ↓うしろ ←→むき'),
-    'Hall': ('ろうか', 'とを しらべる：A'),
-    'Room': ('きゃくしつ', 'おしいれが ある'),
-    'Entry': ('げんかん', 'とに カギが かかっている'),
+    'Idle': (),
+    'Commands': (' しらべる', ' かくれる', ' どうぐ'),
+    'NoTargets': ('たいしょうが ありません',),
+    'InspectDesk': (' しゅくちょう', ' すず'),
+    'InspectCloset': (' おしいれ',),
+    'InspectDoor': (' とびら',),
+    'HideCloset': (' おしいれ',),
+    'Items': (' ははの カギ',),
     'Book': ('しゅくちょうを ひらいた。', 'みお … たいざいちゅう', 'A：つぎ'),
     'ChaseStart': ('チリン！', 'カギのおとが ちかづく。', 'きゃくしつに にげよう'),
-    'ChaseCloset': ('おしいれが ある', 'Aで かくれる'),
     'ChaseNear': ('カチャ… カチャ…', 'おかみが すぐそこに いる！'),
-    'ChaseFar': ('ちかくで カギのおと。', 'きゃくしつに にげよう'),
+    'ChaseFar': ('ちかくで カギのおと。',),
+    'LookBell': ('ちいさな すずが ある。',),
+    'LookCloset': ('おしいれが ある。',),
+    'LookDoor': ('とびらに カギが かかっている',),
+    'LookKey': ('ははの カギだ。',),
+    'NoChase': ('いまは かくれる ひつようが ない',),
+    'NoBook': ('しゅくちょうは ひらいたままだ',),
     'Hidden': ('おしいれに かくれた。', '… いきを ひそめる …'),
     'Clear': ('… おとが とおざかった。', 'おかみを やりすごした。', 'A：もういちど'),
     'Caught': ('「おへやへ おもどりを」', 'おかみに みつかった。', 'A：ちょうばから'),
@@ -212,6 +221,7 @@ def generate(out):
         return tile(im.tobytes())
     blank=solid(0)
     dark=solid(3)
+    cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
     for name, lines in TEXT.items():
         mat=[
@@ -237,7 +247,7 @@ def generate(out):
             scenes.append([tile(im.crop((x,y,x+8,y+8)).tobytes())
                            for y in range(0,80,8) for x in range(0,160,8)])
     scenes.append([dark]*200)
-    captions_used = set().union(*map(set, captions.values()))
+    captions_used = {cursor}.union(*map(set, captions.values()))
     # DMG BG addressing has two 256-tile windows sharing the middle 128
     # slots. Put text + shared art in that middle block; each complete
     # view uses just one window, so we never rewrite live tiles.
@@ -293,6 +303,7 @@ def generate(out):
            'DemoViews:', db([remaps[g][k] for g,scene in zip(groups,scenes) for k in scene]),
            'DemoNeighbors:', db([neighbor(p,d) for p in CELLS for d in range(4)]),
            'DemoPursuit:',db([next_step(e,p) for e in range(len(CELLS)) for p in range(len(CELLS))])]
+    parts += [f'DEF DEMO_MENU_CURSOR EQU ${remaps[0][cursor]:02x}']
     for name, data in captions.items():
         parts += [f'DemoText{name}:',db([remaps[0][k] for k in data])]
     out.parent.mkdir(parents=True,exist_ok=True)
