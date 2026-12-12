@@ -25,6 +25,11 @@ DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]
 MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)}
 TEXT = {
     'Idle': (),
+    'ArrivalDesk': ('のれんが たれている。', 'ちょうばには だれも いない。'),
+    'ArrivalHall': ('ふみだすと', 'ろうかの ゆかが きしむ。'),
+    'ArrivalCorner': ('ろうかが おれている。', 'まがりかどの さきは うすぐらい。'),
+    'ArrivalRoom': ('たたみが しめっている。', 'ふすまの すきまは まっくらだ。'),
+    'ArrivalEntry': ('げんかんは ひえきっている。', 'とびらの むこうは しずかだ。'),
     'Commands': (' しらべる', ' かくれる', ' どうぐ'),
     'NoTargets': ('たいしょうが ありません',),
     'InspectDesk': (' しゅくちょう', ' すず'),
@@ -298,9 +303,12 @@ def generate(out):
     def db(values):
         return '\n'.join('    db '+','.join(f'${x:02x}' for x in values[k:k+20]) for k in range(0,len(values),20))
     parts=['; Generated. Do not edit.',
+           '; ROM-only cartridge: bank 1 stays mapped at $4000–$7fff.',
+           'SECTION "Prototype art", ROMX, BANK[1]',
            'DemoTiles:', db(bitplanes), 'DemoTilesEnd:',
            'DemoTileModes:', db([0x00 if g else 0x10 for g in groups]),
            'DemoViews:', db([remaps[g][k] for g,scene in zip(groups,scenes) for k in scene]),
+           'SECTION "Prototype maps and captions", ROM0',
            'DemoNeighbors:', db([neighbor(p,d) for p in CELLS for d in range(4)]),
            'DemoPursuit:',db([next_step(e,p) for e in range(len(CELLS)) for p in range(len(CELLS))])]
     parts += [f'DEF DEMO_MENU_CURSOR EQU ${remaps[0][cursor]:02x}']

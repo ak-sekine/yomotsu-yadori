@@ -82,10 +82,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wLocation'), 0);
   const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
   const background = () => {
-    // Reads through the emulator bus are blocked in LCD mode 3.
-    for (let guard = 0; (read(0xff41) & 3) === 3; ++guard) {
-      assert.ok(guard < 20, 'LCD leaves mode 3');
-      emu._emulator_run_until_f64(e, emu._emulator_get_ticks_f64(e) + 32);
+    // Sample in mid-VBlank, after the ROM has finished that frame's VRAM
+    // writes and map swap. Reading at an LCD mode boundary can return $ff.
+    for (let guard = 0; read(0xff44) < 148 || read(0xff44) > 151; ++guard) {
+      assert.ok(guard < 310, 'LCD reaches mid-VBlank');
+      emu._emulator_run_until_f64(e, emu._emulator_get_ticks_f64(e) + 256);
     }
     return Array.from({length:360}, (_,idx) => read(map() + Math.floor(idx/20)*32 + idx%20));
   };
@@ -163,6 +164,20 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('B');
   panelShows('Idle');
   const keys = (...sequence) => sequence.forEach(press);
+  keys('down', 'up');
+  panelShows('ArrivalHall');
+  shot('13-arrival-hall');
+  press('right');
+  panelShows('ArrivalHall'); // turning in place does not replace the description
+  press('up');
+  panelShows('ArrivalCorner');
+  press('right');
+  press('up');
+  panelShows('ArrivalRoom');
+  shot('14-arrival-room');
+  keys('right', 'up');
+  panelShows('ArrivalDesk');
+  keys('left');
   keys('A', 'A');
   panelShows('InspectDesk', 0);
   shot('11-targets');
@@ -172,16 +187,20 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   panelShows('LookBell');
   assert.equal(val('wState'), 0, 'inspecting the bell does not start the chase');
   press('right');
-  panelShows('Idle');
+  panelShows('ArrivalDesk');
   press('up');
   assert.equal(val('wLocation'), 4);
-  panelShows('Idle');
+  panelShows('ArrivalEntry');
+  press('up');
+  panelShows('ArrivalEntry'); // trying to move into a wall does not change the caption
   keys('A', 'A');
   panelShows('InspectDoor', 0);
   press('B');
   panelShows('Commands', 0);
   press('B');
+  panelShows('ArrivalEntry'); // cancelling the menu restores the description
   keys('down', 'up', 'right');
+  panelShows('ArrivalDesk');
   assert.equal(val('wLocation'), 0);
   assert.equal(val('wFacing'), 0);
   const openBook = () => keys('A', 'A', 'A');
@@ -206,6 +225,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   for (const key of ['down', 'up', 'right', 'up', 'right', 'up']) {
     press(key);
     tileModes.add(read(0xff40) & 0x10);
+    panelShows('ChaseFar'); // footsteps and key warnings take priority while moving
     if (val('wLocation') === 1 && val('wFacing') === 2) shot('08-hall');
   }
   assert.equal(tileModes.size, 2, 'the route draws through both BG address modes');
@@ -240,5 +260,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   emu._emulator_delete(e);
   emu._joypad_delete(pad);
   // binjgb owns the ROM buffer.
-  console.log('DMG ROM: all 8 buttons, two-level menus, silent movement, framed text, chase/pause, hide/clear, capture and retry verified in binjgb.');
+  console.log('DMG ROM: all 8 buttons, two-level menus, arrival descriptions and chase priority, framed text, chase/pause, hide/clear, capture and retry verified in binjgb.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -38,6 +38,7 @@ wEnemy:: ds 1
 wTimer:: ds 1
 wPaused:: ds 1
 wHint:: ds 1
+wShowArrival:: ds 1
 wMenu:: ds 1
 wCursor:: ds 1
 wCommand:: ds 1
@@ -115,6 +116,7 @@ ResetDemo:
     ld [wPaused], a
     ld [wTimer], a
     ld [wHint], a
+    ld [wShowArrival], a
     ld [wMenu], a
     ld a, 4
     ld [wEnemy], a
@@ -224,6 +226,8 @@ Navigation:
     cp $ff
     ret z
     ld [wLocation], a
+    ld a, 1
+    ld [wShowArrival], a
 .changed:
     xor a
     ld [wHint], a
@@ -592,14 +596,32 @@ TextPointer:
 .ambient:
     ld a, [wState]
     cp ST_CHASE
-    ld hl, DemoTextIdle
-    ret nz
+    jr nz, .arrival
     ld a, [wEnemy]
     cp 2
     ld hl, DemoTextChaseNear
     ret z
     ld hl, DemoTextChaseFar
     ret
+.arrival:
+    ld a, [wShowArrival]
+    and a
+    ld hl, DemoTextIdle
+    ret z
+    ld a, [wLocation]
+    add a
+    ld hl, ArrivalPanels
+    call OffsetHL
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ret
+
+; Match the location order used by DemoNeighbors.
+ArrivalPanels:
+    dw DemoTextArrivalDesk, DemoTextArrivalHall, DemoTextArrivalCorner
+    dw DemoTextArrivalRoom, DemoTextArrivalEntry
+ASSERT @ - ArrivalPanels == DEMO_CELL_COUNT * 2
 
 HintPanels:
     dw DemoTextNoHide, DemoTextLookBell, DemoTextLookCloset, DemoTextLookDoor
@@ -679,5 +701,4 @@ CopyRows:
     jp nz, CopyRows
     ret
 
-SECTION "Prototype data", ROM0
 INCLUDE "prototype.inc"
