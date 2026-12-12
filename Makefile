@@ -15,7 +15,7 @@ all: $(ROM)
 
 obj/%.o: src/%.asm include/hardware.inc include/input.inc
 	mkdir -p obj
-	$(RGBASM) -I include/ -o $@ $<
+	$(RGBASM) -I include/ -I obj/ -o $@ $<
 
 $(ROM): $(OBJECTS)
 	mkdir -p build
@@ -31,3 +31,8 @@ test: web
 	$(NODE) --check web/vendor/binjgb-simple.js
 	$(NODE) tests/smoke.cjs
 	$(PYTHON) tests/test_convert_bg.py
+
+obj/main.o: obj/prototype.inc
+
+obj/prototype.inc: tools/generate_prototype.py assets/prototype_glyphs.py
+	$(PYTHON) tools/generate_prototype.py $@

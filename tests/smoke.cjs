@@ -22,21 +22,37 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const emu = await require(path.join(vendor, 'binjgb.js'))({
     locateFile: () => 'data:application/wasm;base64,' + fs.readFileSync(path.join(vendor, 'binjgb.wasm')).toString('base64'),
   });
-  const ptr = emu._malloc(rom.length);
+  let ptr = emu._malloc(rom.length);
   emu.HEAP8.set(rom, ptr);
-  const e = emu._emulator_new_simple(ptr, rom.length, 48000, 4096, 2);
+  let e = emu._emulator_new_simple(ptr, rom.length, 48000, 4096, 2);
   assert.ok(e, 'ROM loads in the bundled binjgb WASM');
-  const pad = emu._joypad_new();
+  let pad = emu._joypad_new();
   emu._emulator_set_default_joypad_callback(e, pad);
   const run = frames => {
     const until = emu._emulator_get_ticks_f64(e) + frames * 70224;
     for (let guard = 0; emu._emulator_get_ticks_f64(e) < until; ++guard) {
-      assert.ok(guard < 100, 'emulator advances');
+      assert.ok(guard < frames * 4 + 20, 'emulator advances');
       emu._emulator_run_until_f64(e, until);
     }
   };
   const read = addr => emu._emulator_read_mem(e, addr);
-  run(3);
+  const val = name => read(symbol(name));
+  const shot = name => {
+    if (!process.env.CAPTURE_DIR) return;
+    const ptr = emu._get_frame_buffer_ptr(e);
+    const size = emu._get_frame_buffer_size(e);
+    assert.equal(size, 160*144*4);
+    fs.writeFileSync(path.join(process.env.CAPTURE_DIR, name + '.rgba'),
+                     Buffer.from(emu.HEAP8.buffer, ptr, size));
+  };
+  const press = key => {
+    const set = emu['_set_joyp_' + key];
+    set(e, 1);
+    run(1);
+    set(e, 0);
+    run(8);
+  };
+  run(12);
   assert.equal(read(0xff40) & 0x80, 0x80);
   assert.equal(read(0xff47), 0xe4);
   for (const [index, key] of ['right','left','up','down','A','B','select','start'].entries()) {
@@ -51,9 +67,66 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(1);
     assert.equal(read(symbol('wJoyCurrent')), 0, key + ' released');
   }
-  assert.equal(read(0xff47), 0x1b, 'A reverses the palette once');
+  // The direction buttons in the input test can move the player. Reset the
+  // emulator before testing the exact intended path through the prototype.
   emu._emulator_delete(e);
   emu._joypad_delete(pad);
-  emu._free(ptr);
-  console.log('DMG ROM booted; all 8 buttons and A palette change verified in binjgb.');
+  ptr = emu._malloc(rom.length);
+  emu.HEAP8.set(rom, ptr);
+  e = emu._emulator_new_simple(ptr, rom.length, 48000, 4096, 2);
+  assert.ok(e);
+  pad = emu._joypad_new();
+  emu._emulator_set_default_joypad_callback(e, pad);
+  run(12);
+  assert.equal(val('wState'), 0);
+  assert.equal(val('wLocation'), 0);
+  const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
+  const background = () => Array.from({length:360}, (_,idx) =>
+    read(map() + Math.floor(idx/20)*32 + idx%20));
+  const initial = background();
+  assert.notEqual(initial[10*20], initial[11*20]); // upper frame vs side border
+  assert.notEqual(initial[11*20+5], initial[11*20+4]); // dakuten in its own tile
+  shot('01-desk');
+  press('A');
+  assert.equal(val('wState'), 1);
+  assert.deepEqual(background().slice(0,200), initial.slice(0,200));
+  assert.notDeepEqual(background().slice(200), initial.slice(200));
+  shot('02-book');
+  press('A');
+  assert.equal(val('wState'), 2);
+  shot('03-warning');
+  press('start');
+  assert.equal(val('wPaused'), 1);
+  const frozen = val('wTimer');
+  run(180);
+  assert.equal(val('wTimer'), frozen);
+  press('start');
+  press('down');
+  press('left');
+  press('up');
+  press('right');
+  press('up');
+  assert.equal(val('wLocation'), 3);
+  assert.equal(val('wFacing'), 0);
+  shot('04-closet');
+  press('A');
+  assert.equal(val('wState'), 3);
+  shot('05-hidden');
+  run(130);
+  assert.equal(val('wState'), 4);
+  shot('06-clear');
+  press('A');
+  assert.equal(val('wState'), 0);
+  assert.equal(val('wLocation'), 0);
+  press('A'); press('A');
+  run(220);
+  assert.equal(val('wState'), 5); // standing still at desk allows capture
+  shot('07-caught');
+  press('A');
+  assert.equal(val('wState'), 0);
+  assert.equal(val('wLocation'), 0);
+  emu._emulator_delete(e);
+  emu._joypad_delete(pad);
+  // binjgb owns the ROM buffer.
+  console.log('DMG ROM: all 8 buttons, framed text, chase/pause, hide/clear, capture and retry verified in binjgb.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

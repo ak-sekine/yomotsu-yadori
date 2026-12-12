@@ -12,8 +12,8 @@
 // User configurable.
 // 黄泉津宿り supplies exactly one fixed ROM. Do not add a ROM picker here.
 const ROM_FILENAME = './rom/yomotsu-yadori.gb';
-const ENABLE_FAST_FORWARD = true;
-const ENABLE_REWIND = true;
+const ENABLE_FAST_FORWARD = false;
+const ENABLE_REWIND = false;
 const ENABLE_PAUSE = false;
 const ENABLE_SWITCH_PALETTES = false;
 const OSGP_DEADZONE = 0.1;    // On screen gamepad deadzone range
@@ -350,11 +350,11 @@ class Emulator {
   }
 
   setDmgPalette() {
-    // SameBoy GB_PALETTE_DMG, passed as binjgb's ABGR/RGBA u32 values.
-    const white = 0xff8cdec6;
-    const lightGray = 0xff63a584;
-    const darkGray = 0xff396139;
-    const black = 0xff101808;
+    // Neutral four-shade DMG palette for this prototype.
+    const white = 0xffffffff;
+    const lightGray = 0xffaaaaaa;
+    const darkGray = 0xff555555;
+    const black = 0xff000000;
     for (const type of [0, 1, 2]) {
       this.module._emulator_set_bw_palette_simple(
           this.e, type, white, lightGray, darkGray, black);
