@@ -159,7 +159,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wFacing'), 0, 'direction input cannot skip the opening');
   panelShows('IntroKey');
   const opening = [
-    ['IntroTag', 0xff, 0], ['IntroWelcome', 0, 0], ['IntroSister', 0, 0],
+    ['IntroTag', 0xff, 0], ['IntroJourney', 0xff, 0],
+    ['IntroWelcome', 0, 0], ['IntroSister', 0, 0],
     ['IntroRoom', 0xfe, 0], ['IntroNames', 0xfe, 0], ['IntroLeave', 3, 0],
     ['IntroDoor', 4, 1], ['IntroLock', 4, 1], ['IntroEscape', 0, 2],
   ];

@@ -31,7 +31,6 @@ DEF HINT_NO_CHASE EQU 6
 DEF HINT_NO_BOOK EQU 7
 DEF HINT_CHASE_START EQU 8
 DEF HINT_RECOVERED EQU 9
-DEF INTRO_PAGE_COUNT EQU 10
 DEF INTRO_KEY EQU $ff
 DEF INTRO_BEDDING EQU $fe
 DEF INTRO_LATCH_SOUND EQU $80
@@ -724,6 +723,7 @@ ENDM
 IntroPages:
     intro_page INTRO_KEY, 0, DemoTextIntroKey
     intro_page INTRO_KEY, 0, DemoTextIntroTag
+    intro_page INTRO_KEY, 0, DemoTextIntroJourney
     intro_page 0, 0, DemoTextIntroWelcome
     intro_page 0, 0, DemoTextIntroSister
     intro_page INTRO_BEDDING, 0, DemoTextIntroRoom
@@ -732,7 +732,8 @@ IntroPages:
     intro_page 4, 1, DemoTextIntroDoor
     intro_page 4, 1 | INTRO_LATCH_SOUND, DemoTextIntroLock
     intro_page 0, 2, DemoTextIntroEscape
-ASSERT @ - IntroPages == INTRO_PAGE_COUNT * 4
+ASSERT (@ - IntroPages) % 4 == 0
+DEF INTRO_PAGE_COUNT EQU (@ - IntroPages) / 4
 
 ; Match the location order used by DemoNeighbors.
 ArrivalPanels:

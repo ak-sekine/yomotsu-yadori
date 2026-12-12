@@ -32,7 +32,7 @@ def walk_ray(origin, heading, column):
 class PrototypeViewTests(unittest.TestCase):
     def test_opening_uses_four_story_lines_without_button_labels(self):
         pages = {name: lines for name, lines in MODEL['TEXT'].items() if name.startswith('Intro')}
-        self.assertEqual(len(pages), 10)
+        self.assertEqual(len(pages), 11)
         for name, lines in pages.items():
             with self.subTest(name=name):
                 self.assertEqual(len(lines), 4)
