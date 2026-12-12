@@ -101,25 +101,28 @@ def view(pos, direction):
         for side in (-1, 1):
             nearx, farx = (la,a) if side < 0 else (lc,c)
             opened = neighbor(p,direction+side) != 255
-            dr.polygon([(nearx,lb),(farx,b),(farx,d),(nearx,ld)],
-                       fill=3 if opened else 2, outline=3)
             if opened:
-                # Light on the jamb and sill remains visible against the opening.
-                innerx = farx-side*2
-                dr.line((farx,b,farx,d),fill=2)
-                dr.line((innerx,b+1,innerx,d-1),fill=1)
-                dr.line((nearx,ld-1,farx,d-1),fill=1)
+                # The side passage recedes toward the screen edge. Reveal
+                # its far wall between a ceiling and floor that continue
+                # across the near corner; do not draw a threshold or a
+                # vertical line at the edge closest to the player.
+                inset = abs(nearx - farx) // 4
+                inner_top, inner_bottom = b + inset, d - inset
+                dr.polygon([(nearx,lb),(farx,b),(nearx,inner_top)], fill=1)
+                dr.polygon([(nearx,inner_top),(farx,b),(farx,d),
+                            (nearx,inner_bottom)], fill=2)
+                dr.polygon([(nearx,inner_bottom),(farx,d),(nearx,ld)], fill=0)
+                dr.line((nearx,inner_top,farx,b), fill=3)
+                dr.line((nearx,inner_bottom,farx,d), fill=3)
+                dr.line((nearx,inner_bottom-2,farx,d-2), fill=1)
+                # Far jamb: one edge only, not a closed rectangular frame.
+                dr.line((farx,b,farx,d), fill=3)
             else:
+                # Contiguous edge of the current corridor wall.
+                dr.polygon([(nearx,lb),(farx,b),(farx,d),(nearx,ld)], fill=2, outline=3)
                 rail = ((lb+ld)//2, (b+d)//2)
                 dr.line((nearx,rail[0],farx,rail[1]),fill=3)
                 dr.line((nearx,rail[0]+1,farx,rail[1]+1),fill=1)
-    # One connected edge separates each plane, including each side of the
-    # front wall. The lines never pass through the front details.
-    for ceiling in (True,False):
-        y = 1 if ceiling else 3
-        corners = planes[:depth+2]
-        dr.line([(r[0],r[y]) for r in corners] +
-                [(r[2],r[y]) for r in reversed(corners)], fill=3)
 
     dest = CELLS.index(point)
     w,h = x1-x0+1,y1-y0+1

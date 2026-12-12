@@ -31,6 +31,7 @@ test: web
 	$(NODE) --check web/vendor/binjgb-simple.js
 	$(NODE) tests/smoke.cjs
 	$(PYTHON) tests/test_convert_bg.py
+	$(PYTHON) tests/test_prototype_views.py
 
 obj/main.o: obj/prototype.inc
 
