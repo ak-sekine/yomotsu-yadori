@@ -86,6 +86,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const initial = background();
   assert.notEqual(initial[10*20], initial[11*20]); // upper frame vs side border
   assert.notEqual(initial[11*20+5], initial[11*20+4]); // dakuten in its own tile
+  const glyphWidth = tile => {
+    let mask = 0;
+    for (let i = 0; i < 16; ++i) mask |= read(0x8000 + tile * 16 + i);
+    const columns = Array.from({length:8}, (_, i) => i).filter(i => mask & (128 >> i));
+    return columns.at(-1) - columns[0] + 1;
+  };
+  assert.equal(glyphWidth(initial[14*20+1]), 7, 'initial A is seven dots wide');
   shot('01-desk');
   press('A');
   assert.equal(val('wState'), 1);
@@ -97,6 +104,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   shot('03-warning');
   press('start');
   assert.equal(val('wPaused'), 1);
+  for (const i of [1, 2, 3, 4, 5]) {
+    assert.equal(glyphWidth(background()[14*20+i]), 7, 'START letters are seven dots wide');
+  }
   const frozen = val('wTimer');
   run(180);
   assert.equal(val('wTimer'), frozen);

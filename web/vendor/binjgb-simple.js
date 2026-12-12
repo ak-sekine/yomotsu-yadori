@@ -12,6 +12,8 @@
 // User configurable.
 // 黄泉津宿り supplies exactly one fixed ROM. Do not add a ROM picker here.
 const ROM_FILENAME = './rom/yomotsu-yadori.gb';
+// Use the same version for the player and its ROM to avoid mixing cached builds.
+const ROM_CACHE_KEY = new URL(document.currentScript.src).search;
 const ENABLE_FAST_FORWARD = false;
 const ENABLE_REWIND = false;
 const ENABLE_PAUSE = false;
@@ -188,7 +190,7 @@ canvasEl.addEventListener('keydown', (event) => {
 // intentionally idle until the user starts the game screen.
 (async function go() {
   try {
-    let response = await fetch(ROM_FILENAME);
+    let response = await fetch(ROM_FILENAME + ROM_CACHE_KEY);
     if (!response.ok) throw new Error(`ROM HTTP ${response.status}`);
     let romBuffer = await response.arrayBuffer();
     const extRam = new Uint8Array(JSON.parse(localStorage.getItem('yomotsu-yadori:extram')));
@@ -350,11 +352,11 @@ class Emulator {
   }
 
   setDmgPalette() {
-    // Neutral four-shade DMG palette for this prototype.
-    const white = 0xffffffff;
-    const lightGray = 0xffaaaaaa;
-    const darkGray = 0xff555555;
-    const black = 0xff000000;
+    // Original Game Boy green palette (ABGR u32 values).
+    const white = 0xff8cdec6;
+    const lightGray = 0xff63a584;
+    const darkGray = 0xff396139;
+    const black = 0xff101808;
     for (const type of [0, 1, 2]) {
       this.module._emulator_set_bw_palette_simple(
           this.e, type, white, lightGray, darkGray, black);

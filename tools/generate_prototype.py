@@ -9,6 +9,16 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
+
+# The four ASCII letters used in the prototype. Seven visible columns
+# plus one spacer, without changing the kana or the 8px tile layout.
+ASCII_7PX = {
+    'A': (0x38, 0x44, 0x82, 0x82, 0xfe, 0x82, 0x82, 0x00),
+    'R': (0xfc, 0x82, 0x82, 0xfc, 0x90, 0x88, 0x86, 0x00),
+    'S': (0x7c, 0x82, 0x80, 0x7c, 0x02, 0x82, 0x7c, 0x00),
+    'T': (0xfe, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x00),
+}
+GLYPHS.update(ASCII_7PX)
 # Coordinates: desk, corridor elbow, guest room entry, guest room, entrance.
 CELLS = [(1, 1), (1, 2), (0, 2), (0, 1), (2, 1)]
 DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]
@@ -56,7 +66,7 @@ def next_step(enemy, player):
 def view(pos, direction):
     im = Image.new('L', (160,80), 3)
     dr = ImageDraw.Draw(im)
-    dr.polygon([(0,0),(159,0),(108,29),(52,29)], fill=2)
+    dr.polygon([(0,0),(159,0),(108,29),(52,29)], fill=1)
     dr.polygon([(0,79),(159,79),(108,51),(52,51)], fill=1)
     # Floor board seams lead to the vanishing point.
     for x in (0, 32, 64, 96, 128, 159):
@@ -120,7 +130,19 @@ def view(pos, direction):
             dr.line([xy(u,20),xy(u,53)], fill=3)
         dr.line([xy(32,37),xy(68,37)], fill=3)
         rect((57,68),(60,73),3)
-    return im.resize((80,20),Image.Resampling.NEAREST).resize((160,80),Image.Resampling.NEAREST)
+    # Draw the joined plane edges on the final low-resolution grid.
+    # If these edges are drawn before sampling, single-pixel seams can
+    # disappear in the reduction and leave disconnected corners.
+    logical = im.resize((80, 20), Image.Resampling.NEAREST)
+    outline = ImageDraw.Draw(logical)
+    bends = levels[:depth+1]
+    for ceiling in (True, False):
+        outer = 0 if ceiling else 79
+        edge_y = 1 if ceiling else 3
+        points = ([(0, outer)] + [(r[0], r[edge_y]) for r in bends]
+                  + [(r[2], r[edge_y]) for r in reversed(bends)] + [(159, outer)])
+        outline.line([(x//2, y//4) for x, y in points], fill=3)
+    return logical.resize((160, 80), Image.Resampling.NEAREST)
 
 def generate(out):
     tw = {}
