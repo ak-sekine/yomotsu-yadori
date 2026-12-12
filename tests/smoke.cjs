@@ -81,8 +81,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wState'), 0);
   assert.equal(val('wLocation'), 0);
   const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
-  const background = () => Array.from({length:360}, (_,idx) =>
-    read(map() + Math.floor(idx/20)*32 + idx%20));
+  const background = () => {
+    // Reads through the emulator bus are blocked in LCD mode 3.
+    for (let guard = 0; (read(0xff41) & 3) === 3; ++guard) {
+      assert.ok(guard < 20, 'LCD leaves mode 3');
+      emu._emulator_run_until_f64(e, emu._emulator_get_ticks_f64(e) + 32);
+    }
+    return Array.from({length:360}, (_,idx) => read(map() + Math.floor(idx/20)*32 + idx%20));
+  };
   const initial = background();
   assert.notEqual(initial[10*20], initial[11*20]); // upper frame vs side border
   assert.notEqual(initial[11*20+5], initial[11*20+4]); // dakuten in its own tile
@@ -111,11 +117,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(180);
   assert.equal(val('wTimer'), frozen);
   press('start');
-  press('down');
-  press('left');
-  press('up');
-  press('right');
-  press('up');
+  const tileModes = new Set([read(0xff40) & 0x10]);
+  for (const key of ['down', 'left', 'up', 'right', 'up']) {
+    press(key);
+    tileModes.add(read(0xff40) & 0x10);
+    if (key === 'down') shot('08-hall');
+  }
+  assert.equal(tileModes.size, 2, 'the route draws through both BG address modes');
   assert.equal(val('wLocation'), 3);
   assert.equal(val('wFacing'), 0);
   shot('04-closet');

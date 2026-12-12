@@ -11,7 +11,7 @@ DEF DEMO_ROW_WIDTH EQU 20
 DEF DEMO_VIEW_ROWS EQU 10
 DEF DEMO_TEXT_ROWS EQU 8
 DEF DEMO_CELL_COUNT EQU 5
-DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BG8000 | LCDCF_BGON
+DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
 SECTION "Prototype WRAM", WRAM0
 wLocation:: ds 1
@@ -23,6 +23,7 @@ wPaused:: ds 1
 wHint:: ds 1
 wDirty:: ds 1
 wBgSelect:: ds 1
+wImageTileMode:: ds 1
 wDrawRow:: ds 1
 wImage:: ds DEMO_ROW_WIDTH * (DEMO_VIEW_ROWS + DEMO_TEXT_ROWS)
 
@@ -69,7 +70,8 @@ Main:
     ld [wDrawRow], a
     ld a, %11100100
     ldh [rBGP], a
-    ld a, DEMO_DMG_LCD
+    ld a, [wImageTileMode]
+    or DEMO_DMG_LCD
     ldh [rLCDC], a
 .loop:
     call WaitVBlank
@@ -335,6 +337,12 @@ BuildImage:
 .dark:
     ld a, 20
 .selectView:
+    ld b, a
+    ld hl, DemoTileModes
+    call OffsetHL
+    ld a, [hl]
+    ld [wImageTileMode], a
+    ld a, b
     ld hl, DemoViews
     ld de, 200
     and a
@@ -464,6 +472,8 @@ DrawStep:
     ld a, [hl]
     xor LCDCF_BG9C00
     ld [hl], a
+    ld a, [wImageTileMode]
+    or [hl]
     or DEMO_DMG_LCD
     ldh [rLCDC], a
     ret

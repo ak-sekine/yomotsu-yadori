@@ -64,85 +64,113 @@ def next_step(enemy, player):
     raise ValueError('disconnected cells')
 
 def view(pos, direction):
-    im = Image.new('L', (160,80), 3)
+    """Draw directly on the DMG's 160×80 exploration area."""
+    im = Image.new('L', (160,80), 1)
     dr = ImageDraw.Draw(im)
-    dr.polygon([(0,0),(159,0),(108,29),(52,29)], fill=1)
-    dr.polygon([(0,79),(159,79),(108,51),(52,51)], fill=1)
-    # Floor board seams lead to the vanishing point.
-    for x in (0, 32, 64, 96, 128, 159):
-        dr.line((x,79,80+(x-80)//5,47), fill=2)
-    for y in (55,62,72):
-        dr.line((0,y,159,y), fill=2)
     point = CELLS[pos]
     depth = 0
-    while depth < 2 and neighbor(point,direction) != 255:
-        point = offset(point,direction)
+    while depth < 2 and neighbor(point, direction) != 255:
+        point = offset(point, direction)
         depth += 1
-    levels = [(14,8,145,71),(40,17,119,62),(58,25,101,54),(70,32,89,47)]
-    x0,y0,x1,y1 = levels[depth]
-    dr.rectangle((x0,y0,x1,y1), fill=1, outline=3, width=2)
-    dr.line((x0,y1-4,x1,y1-4), fill=2)
-    # Project the walkable corridor and side openings.
+
+    # Tile-aligned corners and repeated slopes reduce unique edge tiles,
+    # without resampling or sacrificing single-dot detail.
+    planes = [(0,0,159,79), (16,8,143,71), (48,24,111,55), (64,32,95,47)]
+    x0,y0,x1,y1 = planes[depth+1]
+    dr.polygon([(0,0),(159,0),(x1,y0),(x0,y0)], fill=1)
+    dr.polygon([(0,79),(159,79),(x1,y1),(x0,y1)], fill=0)
+    # Joists and floor-board joints converge with the walls.
+    for l,t,r,b in planes[1:depth+1]:
+        dr.line((l,t,r,t),fill=2)
+        dr.line((l,b,r,b),fill=1)
+    for y in (64, 72):
+        if y > y1:
+            dr.line((0,y,159,y),fill=1)
+            for x in range(24 if y == 64 else 40,160,32):
+                dr.line((x,y,x,y+7),fill=1)
+    dr.rectangle((x0,y0,x1,y1), fill=1, outline=3)
+    dr.line((x0,y0+3,x1,y0+3),fill=2)
+    dr.line((x0,y1-3,x1,y1-3),fill=2)
+
     for n in range(depth, -1, -1):
         p = CELLS[pos]
         for _ in range(n):
-            p = offset(p,direction)
-        a,b,c,d = levels[n]
-        la,lb,lc,ld = (0,0,159,79) if n == 0 else levels[n-1]
-        for side in (-1,1):
+            p = offset(p, direction)
+        la,lb,lc,ld = planes[n]
+        a,b,c,d = planes[n+1]
+        for side in (-1, 1):
             nearx, farx = (la,a) if side < 0 else (lc,c)
-            boundary = [(nearx,lb),(farx,b),(farx,d),(nearx,ld)]
             opened = neighbor(p,direction+side) != 255
-            dr.polygon(boundary, fill=3 if opened else 2, outline=3)
+            dr.polygon([(nearx,lb),(farx,b),(farx,d),(nearx,ld)],
+                       fill=3 if opened else 2, outline=3)
             if opened:
-                dr.line((nearx,ld,farx,d), fill=0)
-                dr.line((farx,b,farx,d), fill=1, width=2)
+                # Light on the jamb and sill remains visible against the opening.
+                innerx = farx-side*2
+                dr.line((farx,b,farx,d),fill=2)
+                dr.line((innerx,b+1,innerx,d-1),fill=1)
+                dr.line((nearx,ld-1,farx,d-1),fill=1)
             else:
-                mid1, mid2 = (lb*2+ld)//3, (b*2+d)//3
-                dr.line((nearx,mid1,farx,mid2), fill=1)
-                dr.line((nearx,ld-4,farx,d-4), fill=1)
-    # Details on the wall ahead: door, account desk, shoji and wardrobe.
+                rail = ((lb+ld)//2, (b+d)//2)
+                dr.line((nearx,rail[0],farx,rail[1]),fill=3)
+                dr.line((nearx,rail[0]+1,farx,rail[1]+1),fill=1)
+    # One connected edge separates each plane, including each side of the
+    # front wall. The lines never pass through the front details.
+    for ceiling in (True,False):
+        y = 1 if ceiling else 3
+        corners = planes[:depth+2]
+        dr.line([(r[0],r[y]) for r in corners] +
+                [(r[2],r[y]) for r in reversed(corners)], fill=3)
+
     dest = CELLS.index(point)
-    width, height = x1-x0, y1-y0
+    w,h = x1-x0+1,y1-y0+1
+    # Use the same motif at each depth, scaled in integer screen coordinates.
     def xy(u,v):
-        return (x0+width*u//100, y0+height*v//100)
-    def rect(uv1, uv2, color, edge=None):
-        dr.rectangle([xy(*uv1),xy(*uv2)], fill=color, outline=edge)
+        return (x0+w*u//128, y0+h*v//64)
+    def rect(xa,ya,xb,yb,color,edge=None):
+        dr.rectangle([xy(xa,ya),xy(xb,yb)],fill=color,outline=edge)
+    def line(xa,ya,xb,yb,color):
+        dr.line([xy(xa,ya),xy(xb,yb)],fill=color)
     if dest == 0 and direction == 0:
-        rect((29,12),(71,48),0,3)
-        for u in (43,57):
-            dr.line([xy(u,13),xy(u,47)], fill=2)
-        rect((19,58),(81,88),2,3)
-        rect((14,55),(86,64),1,3)
-        rect((46,49),(58,59),0,3)
-        dr.line([xy(52,49),xy(52,58)],fill=2)
+        # Noren, heavy wooden counter, open guest book, and service bell.
+        line(23,9,105,9,3)
+        for xa,xb in ((25,63),(65,103)):
+            rect(xa,10,xb,30,2,3)
+            line(xa+2,12,xb-2,12,1)
+            line(xa+2,28,xb-2,28,1)
+        rect(20,41,108,57,2,3)
+        rect(16,38,112,43,1,3)
+        for y in (46,50,54):
+            line(23,y,105,y,1)
+        dr.polygon([xy(51,35),xy(62,36),xy(75,34),xy(79,39),
+                    xy(64,41),xy(49,39)],fill=0,outline=3)
+        line(63,36,64,40,3)
+        line(52,37,60,38,2)
+        line(67,38,75,36,2)
+        dr.ellipse([xy(88,32),xy(95,39)],fill=0,outline=3)
+        line(86,39,97,39,3)
     elif dest == 3 and direction == 0:
-        rect((12,10),(88,88),2,3)
-        rect((17,16),(83,80),1,3)
-        dr.line([xy(17,42),xy(83,42)], fill=3, width=2)
-        dr.line([xy(50,16),xy(50,80)], fill=3)
-        rect((45,59),(48,63),3)
-        rect((53,59),(56,63),3)
+        # Recess with a pair of wooden oshiire doors, shelf rail and pulls.
+        rect(26,7,100,59,3)
+        for xa,xb in ((30,62),(64,96)):
+            rect(xa,11,xb,54,1,3)
+            rect(xa+3,14,xb-3,31,0,2)
+            rect(xa+3,38,xb-3,50,0,2)
+            line(xa+4,33,xb-4,33,3)
+        rect(56,36,59,40,3)
+        rect(67,36,70,40,3)
+        line(28,56,98,56,2)
     else:
-        rect((28,12),(72,92),2,3)
-        rect((32,19),(68,54),1,3)
-        for u in (44,56):
-            dr.line([xy(u,20),xy(u,53)], fill=3)
-        dr.line([xy(32,37),xy(68,37)], fill=3)
-        rect((57,68),(60,73),3)
-    # Draw the joined plane edges on the final low-resolution grid.
-    # If these edges are drawn before sampling, single-pixel seams can
-    # disappear in the reduction and leave disconnected corners.
-    logical = im.resize((80, 20), Image.Resampling.NEAREST)
-    outline = ImageDraw.Draw(logical)
-    bends = levels[:depth+1]
-    for ceiling in (True, False):
-        outer = 0 if ceiling else 79
-        edge_y = 1 if ceiling else 3
-        points = ([(0, outer)] + [(r[0], r[edge_y]) for r in bends]
-                  + [(r[2], r[edge_y]) for r in reversed(bends)] + [(159, outer)])
-        outline.line([(x//2, y//4) for x, y in points], fill=3)
-    return logical.resize((160, 80), Image.Resampling.NEAREST)
+        # Shoji at the end of the corridor, with visible lattice and rails.
+        rect(39,8,88,61,3)
+        rect(42,11,85,55,0,2)
+        for x in (53,64,75):
+            line(x,11,x,54,2)
+        for y in (21,32,43):
+            line(42,y,85,y,2)
+        line(42,56,85,56,1)
+        rect(78,47,81,50,3)
+    return im
+
 
 def generate(out):
     tw = {}
@@ -186,21 +214,67 @@ def generate(out):
             scenes.append([tile(im.crop((x,y,x+8,y+8)).tobytes())
                            for y in range(0,80,8) for x in range(0,160,8)])
     scenes.append([dark]*200)
-    if len(tw)>256:
-        raise ValueError(f'{len(tw)} tiles exceed ROM renderer budget')
+    captions_used = set().union(*map(set, captions.values()))
+    # DMG BG addressing has two 256-tile windows sharing the middle 128
+    # slots. Put text + shared art in that middle block; each complete
+    # view uses just one window, so we never rewrite live tiles.
+    common_mask = sum(1<<i for i in captions_used)
+    masks = [sum(1<<i for i in set(scene)) for scene in scenes]
+    union_mask = (1<<len(tw))-1
+    if len(tw)>384:
+        raise ValueError(f'{len(tw)} tiles exceed the DMG BG tile capacity')
+
+    def partition(n, a, b):
+        shared = a & b
+        if (shared.bit_count()>128 or a.bit_count()>256 or b.bit_count()>256):
+            return None
+        if n == len(masks):
+            spare = 128-shared.bit_count()
+            overflow = max(0,(a & ~b).bit_count()-128) + max(0,(b & ~a).bit_count()-128)
+            return [] if overflow<=spare and (a|b)==union_mask else None
+        mask = masks[n]
+        # Prefer the group where the scene requires fewer new tiles.
+        choices = sorted((0,1),key=lambda g: (mask & ~(a,b)[g]).bit_count())
+        for g in choices:
+            rest = partition(n+1,a|mask if not g else a,b|mask if g else b)
+            if rest is not None:
+                return [g]+rest
+        return None
+
+    groups = partition(1, common_mask|masks[0], common_mask)
+    if groups is None:
+        raise ValueError('The art cannot be packed into the two DMG BG windows')
+    groups.insert(0,0)  # the initial view uses unsigned addressing
+    used = [set(captions_used),set(captions_used)]
+    for group,scene in zip(groups,scenes):
+        used[group].update(scene)
+    shared = used[0] & used[1]
+    separate = [sorted(g-shared) for g in used]
+    for bank in separate:
+        shared.update(bank[128:])
+        del bank[128:]
+    shared = sorted(shared)
+    assert len(shared)<=128 and all(len(bank)<=128 for bank in separate)
+    remaps = [{**{k:i for i,k in enumerate(bank)},
+               **{k:128+i for i,k in enumerate(shared)}} for bank in separate]
+    gameset = list(tw)
+    physical = separate[0]+[blank]*(128-len(separate[0]))+shared+[blank]*(128-len(shared))+separate[1]
+    bitplanes = [sum(((px>>b)&1) << (7-j) for j,px in enumerate(gameset[t][row:row+8]))
+                 for t in physical for row in range(0,64,8) for b in range(2)]
+
     def db(values):
         return '\n'.join('    db '+','.join(f'${x:02x}' for x in values[k:k+20]) for k in range(0,len(values),20))
-    parts=['; Generated. Do not edit.', f'DEF DemoBlankTile EQU {blank}',
-           'DemoTiles:', db([sum(((px>>b)&1) << (7-j) for j,px in enumerate(pixels[row:row+8]))
-                              for pixels in tw for row in range(0,64,8) for b in range(2)]), 'DemoTilesEnd:',
-           'DemoViews:', db(sum(scenes,[])), 'DemoNeighbors:',
-           db([neighbor(p,d) for p in CELLS for d in range(4)]),
+    parts=['; Generated. Do not edit.',
+           'DemoTiles:', db(bitplanes), 'DemoTilesEnd:',
+           'DemoTileModes:', db([0x00 if g else 0x10 for g in groups]),
+           'DemoViews:', db([remaps[g][k] for g,scene in zip(groups,scenes) for k in scene]),
+           'DemoNeighbors:', db([neighbor(p,d) for p in CELLS for d in range(4)]),
            'DemoPursuit:',db([next_step(e,p) for e in range(len(CELLS)) for p in range(len(CELLS))])]
     for name, data in captions.items():
-        parts += [f'DemoText{name}:',db(data)]
+        parts += [f'DemoText{name}:',db([remaps[0][k] for k in data])]
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text('\n'.join(parts)+'\n')
-    print(f'{len(tw)} unique tiles, {len(scenes)} views, {len(captions)} message panels')
+    print(f'{len(tw)} tiles: {len(shared)} shared, banks {list(map(len,separate))}; {len(scenes)} views, {len(captions)} panels')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
