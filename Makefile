@@ -1,0 +1,33 @@
+PROJECT := yomotsu-yadori
+ROM := build/$(PROJECT).gb
+OBJECTS := obj/main.o obj/input.o
+RGBASM ?= rgbasm
+RGBLINK ?= rgblink
+RGBFIX ?= rgbfix
+PYTHON ?= python3
+NODE ?= node
+
+.DEFAULT_GOAL := all
+.DELETE_ON_ERROR:
+.PHONY: all web test
+
+all: $(ROM)
+
+obj/%.o: src/%.asm include/hardware.inc include/input.inc
+	mkdir -p obj
+	$(RGBASM) -I include/ -o $@ $<
+
+$(ROM): $(OBJECTS)
+	mkdir -p build
+	$(RGBLINK) -m obj/$(PROJECT).map -n obj/$(PROJECT).sym -o $@ $(OBJECTS)
+	$(RGBFIX) -v -p 0xFF -t YOMOTSUYADORI -m ROM -r 0x00 $@
+
+web: $(ROM)
+	mkdir -p build/web/rom
+	cp -R web/. build/web/
+	cp $(ROM) build/web/rom/$(PROJECT).gb
+
+test: web
+	$(NODE) --check web/vendor/binjgb-simple.js
+	$(NODE) tests/smoke.cjs
+	$(PYTHON) tests/test_convert_bg.py

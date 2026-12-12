@@ -1,0 +1,8 @@
+/obj/
+/build/
+.venv/
+__pycache__/
+*.py[cod]
+.vscode/
+.DS_Store
+Thumbs.db

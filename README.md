@@ -16,3 +16,21 @@
 ## 企画資料（ネタバレあり）
 
 - [シナリオ・登場人物・宿の設定・マップ案](docs/story.md)
+
+## 開発用の入力テスト
+
+RGBDS（v1.0.4で確認）と Make があれば、`make` で入力テストROMを、
+`make web` でローカルWeb確認用のファイルを生成できます。ゲーム本編ではありません。
+
+```sh
+make web
+python3 -m http.server 4173 --bind 127.0.0.1 --directory build/web
+```
+
+ブラウザーで <http://127.0.0.1:4173/> を開き、ゲーム画面をタップまたはクリックして開始します。
+A（キーボードでは X）を押すと、テスト画面の濃淡が反転します。
+
+自動テストは Node.js 18 以上と Python 3 + Pillow を用意し、
+`python3 -m pip install -r requirements.txt` の後に `make test` で実行できます。
+
+- [Pocket Sweeperから流用した部分と出典](docs/reuse-from-pocket-sweeper.md)
