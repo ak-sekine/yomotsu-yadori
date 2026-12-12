@@ -118,7 +118,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(read(0xbfff), 0xa5);
   ramEnable(false);
   assert.equal(val('wState'), 4); // intro
-  assert.equal(val('wLocation'), 0);
+  assert.equal(val('wLocation'), 0xff); // opening key still
   const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
   const background = () => {
     // Sample in mid-VBlank, after the ROM has finished that frame's VRAM
@@ -151,19 +151,30 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.deepEqual(actual, expected, name);
   };
   const keys = (...sequence) => sequence.forEach(press);
-  panelShows('IntroArrival');
-  shot('16-intro-arrival');
+  panelShows('IntroKey');
+  const keyStill = background().slice(0,viewTiles);
+  assert.ok(new Set(keyStill).size > 5, 'the key still is drawn, not a blank screen');
+  shot('16-intro-key');
   press('down');
-  assert.equal(val('wFacing'), 0, 'direction input cannot skip the intro');
-  panelShows('IntroArrival');
-  press('A');
-  assert.equal(val('wLocation'), 4);
-  assert.equal(val('wFacing'), 1);
-  panelShows('IntroLock');
-  shot('17-intro-lock');
-  press('A');
-  panelShows('IntroEscape');
-  shot('18-intro-escape');
+  assert.equal(val('wFacing'), 0, 'direction input cannot skip the opening');
+  panelShows('IntroKey');
+  const opening = [
+    ['IntroTag', 0xff, 0], ['IntroWelcome', 0, 0], ['IntroSister', 0, 0],
+    ['IntroRoom', 0xfe, 0], ['IntroNames', 0xfe, 0], ['IntroLeave', 3, 0],
+    ['IntroDoor', 4, 1], ['IntroLock', 4, 1], ['IntroEscape', 0, 2],
+  ];
+  for (const [caption, location, facing] of opening) {
+    press('A');
+    assert.equal(val('wState'), 4, 'the chase waits until the opening is read');
+    assert.equal(val('wTimer'), 0, 'the player can read at their own pace');
+    assert.equal(val('wLocation'), location);
+    assert.equal(val('wFacing'), facing);
+    panelShows(caption);
+    if (caption === 'IntroRoom') {
+      assert.notDeepEqual(background().slice(0,viewTiles), keyStill, 'the room has a different still');
+    }
+    shot(caption);
+  }
   press('A');
   assert.equal(val('wState'), 2);
   panelShows('ChaseStart');

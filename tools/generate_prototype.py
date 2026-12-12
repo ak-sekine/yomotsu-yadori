@@ -25,8 +25,15 @@ DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]
 MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)}
 TEXT = {
     'Idle': (),
-    'IntroArrival': ('「ははの カギを かえしに', ' きました。とまりません」', 'みおは げんかんへ むかった。', 'A：つぎ'),
-    'IntroLock': ('カチリ。', 'おかみが うちカギを かけた。', '「おへやへ おもどりを」', 'A：つぎ'),
+    'IntroKey': ('ははが なくなったあと、', 'みおは ふるい カギを', 'みつけた。', 'A：つぎ'),
+    'IntroTag': ('「たまゆらの やどに', ' かえすこと」', 'カギの ふだに そうあった。', 'A：つぎ'),
+    'IntroWelcome': ('やまの やどに ついた。', '「おかえりなさいませ。', ' いもうとさんは おやすみです」', 'A：つぎ'),
+    'IntroSister': ('「いもうと？', ' わたしには いません」', 'おかみは こたえなかった。', 'A：つぎ'),
+    'IntroRoom': ('あんないされた へやには', 'こどもようの ふとんが', 'ふたくみ しいてあった。', 'A：つぎ'),
+    'IntroNames': ('なふだには「みお」と', '「ちよ」。', 'どうして わたしの なまえが。', 'A：つぎ'),
+    'IntroLeave': ('カギを かえすだけの', 'つもりだった。', 'みおは げんかんへ もどった。', 'A：つぎ'),
+    'IntroDoor': ('「カギを おかえしします。', ' わたしは かえります」', 'おかみが とびらの まえに。', 'A：つぎ'),
+    'IntroLock': ('カチリ。', 'おかみが うちカギを かけた。', '「おつれさまと ごいっしょに」', 'A：つぎ'),
     'IntroEscape': ('てくびを つかまれた。', 'みおは てを ふりほどき、', 'ちょうばまで とびのいた。', 'A：にげる'),
     'ArrivalDesk': ('のれんが たれている。', 'ちょうばには だれも いない。'),
     'ArrivalHall': ('ふみだすと', 'ろうかの ゆかが きしむ。'),
@@ -223,6 +230,45 @@ def view(pos, direction):
     return im
 
 
+def opening_key():
+    """A still of the mother's key and its paper tag on the table."""
+    im = Image.new('L', (VIEW_WIDTH, VIEW_HEIGHT), 2)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0,0,159,7),fill=3)
+    d.rectangle((0,56,159,63),fill=3)
+    d.rectangle((24,16,71,47),fill=0,outline=3)
+    for y in (24,32,40):
+        d.line((32,y,55,y),fill=2)
+    d.point((65,32),fill=3)
+    d.line((65,32,80,32),fill=3)
+    d.ellipse((80,24,95,39),fill=1,outline=3)
+    d.ellipse((84,28,91,35),fill=2,outline=3)
+    d.polygon([(95,30),(127,30),(127,36),(123,36),(123,39),
+               (119,39),(119,36),(115,36),(115,39),(111,39),
+               (111,36),(95,36)],fill=1,outline=3)
+    return im
+
+
+def opening_bedding():
+    """Two children's futons, with matching folds and separate name slips."""
+    im = Image.new('L', (VIEW_WIDTH, VIEW_HEIGHT), 1)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0,0,159,15),fill=2)
+    d.line((0,15,159,15),fill=3)
+    d.line((0,39,159,39),fill=2)
+    d.line((0,63,159,63),fill=2)
+    for left in (24,88):
+        right = left + 47
+        d.rectangle((left,22,right,57),fill=0,outline=3)
+        d.rectangle((left+8,24,right-8,31),fill=1,outline=2)
+        d.rectangle((left+1,34,right-1,56),fill=2,outline=3)
+        d.line((left+2,36,right-2,36),fill=1)
+        d.line((left+2,52,right-2,52),fill=1)
+        d.rectangle((left+16,9,left+31,18),fill=0,outline=3)
+        d.line((left+19,13,left+28,13),fill=2)
+    return im
+
+
 def generate(out):
     tw = {}
     def tile(pixels):
@@ -248,7 +294,7 @@ def generate(out):
         mat=[
             [edge(1,1)]+[edge(1,0)]*18+[edge(1,1,right=True)],
             *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(TEXT_LINES*2)]),
-            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=name in ('Book','Caught','IntroArrival','IntroLock','IntroEscape'))],
+            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Book','Caught') or name.startswith('Intro')))],
         ]
         for r,line in enumerate(lines):
             i=1
@@ -261,13 +307,13 @@ def generate(out):
                 mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
                 i+=1
         captions[name]=sum(mat,[])
-    scenes=[]
-    for p in range(len(CELLS)):
-        for d in range(4):
-            im=view(p,d)
-            scenes.append([tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
-                           for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)])
+    def scene_tiles(im):
+        return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
+                for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
+
+    scenes = [scene_tiles(view(p,d)) for p in range(len(CELLS)) for d in range(4)]
     scenes.append([dark]*((VIEW_HEIGHT//TILE_SIZE)*(VIEW_WIDTH//TILE_SIZE)))
+    scenes.extend(scene_tiles(im) for im in (opening_key(), opening_bedding()))
     captions_used = {cursor}.union(*map(set, captions.values()))
     # DMG BG addressing has two 256-tile windows sharing the middle 128
     # slots. Put text + shared art in that middle block; each complete

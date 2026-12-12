@@ -31,7 +31,10 @@ DEF HINT_NO_CHASE EQU 6
 DEF HINT_NO_BOOK EQU 7
 DEF HINT_CHASE_START EQU 8
 DEF HINT_RECOVERED EQU 9
-DEF INTRO_PAGE_COUNT EQU 3
+DEF INTRO_PAGE_COUNT EQU 10
+DEF INTRO_KEY EQU $ff
+DEF INTRO_BEDDING EQU $fe
+DEF INTRO_LATCH_SOUND EQU $80
 DEF CHASE_GRACE_FRAMES EQU 240
 DEF CHASE_STEP_FRAMES EQU 115
 
@@ -140,6 +143,8 @@ ResetPrologue:
     ld [wMenu], a
     ld a, ST_INTRO
     ld [wState], a
+    jp ApplyIntroPage
+
 Refresh:
     ld a, 1
     ld [wDirty], a
@@ -205,20 +210,24 @@ AdvanceIntro:
     ld a, [hl]
     cp INTRO_PAGE_COUNT
     jr nc, StartChaseCheckpoint
-    cp 1
-    jr nz, .atDesk
-    ld a, 4 ; show the front door as it closes
+ApplyIntroPage:
+    call IntroRecord
+    ld a, [hli]
     ld [wLocation], a
-    ld a, 1
+    ld a, [hl]
+    ld b, a
+    and 3
     ld [wFacing], a
-    call KeysSound
+    bit 7, b
+    call nz, KeysSound
     jp Refresh
-.atDesk:
-    xor a
-    ld [wLocation], a
-    ld a, 2 ; Mio pulls away and faces the hall
-    ld [wFacing], a
-    jp Refresh
+
+IntroRecord:
+    ld a, [wIntroPage]
+    add a
+    add a
+    ld hl, IntroPages
+    jp OffsetHL
 
 ; Shared checkpoint for the intro exit and a retry after being caught.
 ; No intro pages are replayed and no data is written to cartridge SRAM.
@@ -566,6 +575,10 @@ BuildImage:
     cp ST_HIDE
     jr z, .dark
     ld a, [wLocation]
+    cp INTRO_KEY
+    jr z, .key
+    cp INTRO_BEDDING
+    jr z, .bedding
     add a
     add a
     ld b, a
@@ -573,7 +586,13 @@ BuildImage:
     add b
     jr .selectView
 .dark:
-    ld a, 20
+    ld a, DEMO_CELL_COUNT*4
+    jr .selectView
+.key:
+    ld a, DEMO_CELL_COUNT*4+1
+    jr .selectView
+.bedding:
+    ld a, DEMO_CELL_COUNT*4+2
 .selectView:
     ld b, a
     ld hl, DemoTileModes
@@ -689,18 +708,31 @@ TextPointer:
     ret
 
 .intro:
-    ld a, [wIntroPage]
-    add a
-    ld hl, IntroPanels
-    call OffsetHL
+    call IntroRecord
+    inc hl
+    inc hl
     ld a, [hli]
     ld h, [hl]
     ld l, a
     ret
 
-IntroPanels:
-    dw DemoTextIntroArrival, DemoTextIntroLock, DemoTextIntroEscape
-ASSERT @ - IntroPanels == INTRO_PAGE_COUNT * 2
+; Each page carries its view (room/facing, or a still) and its caption.
+MACRO intro_page
+    db \1, \2
+    dw \3
+ENDM
+IntroPages:
+    intro_page INTRO_KEY, 0, DemoTextIntroKey
+    intro_page INTRO_KEY, 0, DemoTextIntroTag
+    intro_page 0, 0, DemoTextIntroWelcome
+    intro_page 0, 0, DemoTextIntroSister
+    intro_page INTRO_BEDDING, 0, DemoTextIntroRoom
+    intro_page INTRO_BEDDING, 0, DemoTextIntroNames
+    intro_page 3, 0, DemoTextIntroLeave
+    intro_page 4, 1, DemoTextIntroDoor
+    intro_page 4, 1 | INTRO_LATCH_SOUND, DemoTextIntroLock
+    intro_page 0, 2, DemoTextIntroEscape
+ASSERT @ - IntroPages == INTRO_PAGE_COUNT * 4
 
 ; Match the location order used by DemoNeighbors.
 ArrivalPanels:
