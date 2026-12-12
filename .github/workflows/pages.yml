@@ -1,0 +1,100 @@
+name: Web development preview
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      rom_sha256: ${{ steps.metadata.outputs.rom_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install RGBDS and Python dependencies
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/rgbds.tar.xz"
+          curl --fail --location --retry 3 https://github.com/gbdev/rgbds/releases/download/v1.0.4/rgbds-linux-x86_64.tar.xz -o "$archive"
+          echo "3e19e50ea602e316be709160acaf0a708b1fa6d32d219ec541f244442895dbb7  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/rgbds"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/rgbds"
+          echo "$RUNNER_TEMP/rgbds" >> "$GITHUB_PATH"
+          python3 -m pip install -r requirements.txt
+      - name: Build ROM and run smoke tests
+        run: make test
+      - name: Stamp the tested Web build
+        id: metadata
+        run: |
+          python3 - <<'PY'
+          import datetime, hashlib, json, os
+          from pathlib import Path
+          site = Path('build/web')
+          rom = site / 'rom/yomotsu-yadori.gb'
+          digest = hashlib.sha256(rom.read_bytes()).hexdigest()
+          info = {
+              'source_sha': os.environ['GITHUB_SHA'],
+              'rom_sha256': digest,
+              'build_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
+          }
+          (site / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print(f'rom_sha256={digest}', file=f)
+          PY
+      - name: Upload tested Pages files
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/web
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Deploy tested artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Match public ROM and source to the validated build
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED_ROM: ${{ needs.verify.outputs.rom_sha256 }}
+        shell: bash
+        run: |
+          base="${PAGE_URL%/}"
+          for attempt in {1..18}; do
+            if curl -fsSL --max-time 15 "$base/build-info.json?v=$GITHUB_SHA" -o "$RUNNER_TEMP/build-info.json" &&
+               jq -e --arg sha "$GITHUB_SHA" --arg rom "$EXPECTED_ROM" '.source_sha == $sha and .rom_sha256 == $rom' "$RUNNER_TEMP/build-info.json" &&
+               curl -fsSL --max-time 15 "$base/rom/yomotsu-yadori.gb?v=$GITHUB_SHA" -o "$RUNNER_TEMP/live.gb" &&
+               echo "$EXPECTED_ROM  $RUNNER_TEMP/live.gb" | sha256sum --check; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Deployment did not deliver the expected ROM and source SHA" >&2
+          exit 1
