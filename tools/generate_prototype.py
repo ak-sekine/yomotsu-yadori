@@ -37,7 +37,7 @@ TEXT = {
     'InspectDoor': (' とびら',),
     'HideCloset': (' おしいれ',),
     'Items': (' ははの カギ',),
-    'Book': ('しゅくちょうを ひらいた。', 'みお … たいざいちゅう', 'A：つぎ'),
+    'Book': ('しゅくちょうを ひらいた。', 'みお … たいざいちゅう', 'なぜ ここに なまえが。', 'A：つぎ'),
     'ChaseStart': ('チリン！', 'カギのおとが ちかづく。', 'きゃくしつに にげよう'),
     'ChaseNear': ('カチャ… カチャ…', 'おかみが すぐそこに いる！'),
     'ChaseFar': ('ちかくで カギのおと。',),
@@ -80,6 +80,12 @@ def next_step(enemy, player):
 # Coordinates in the renderer use twice the grid units, so every
 # cell centre is even and every edge is odd.
 PROJECTION = 120
+VIEW_WIDTH = 160
+VIEW_HEIGHT = 64
+TEXT_LINES = 4
+TILE_SIZE = 8
+HORIZON = VIEW_HEIGHT // 2
+WALL_HALF_HEIGHT = 26
 
 def wall_edges(pos, direction):
     origin = CELLS[pos]
@@ -100,7 +106,7 @@ def wall_edges(pos, direction):
 
 
 def trace(edges, column):
-    scan = (2*column+1-160)/PROJECTION
+    scan = (2*column+1-VIEW_WIDTH)/PROJECTION
     nearest = None
     for cell,heading,(ax,az),(bx,bz) in edges:
         front = az == bz
@@ -173,18 +179,19 @@ ART = {(0,0):wall_art('desk'), (3,0):wall_art('closet'), (4,1):wall_art('entranc
 def view(pos, direction):
     """Perspective view of the first solid map boundary along each column."""
     edges = tuple(wall_edges(pos,direction))
-    im = Image.new('L',(160,80),1)
+    im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),1)
     dr = ImageDraw.Draw(im)
-    dr.rectangle((0,40,159,79),fill=0)
-    for y in (64,72):
-        dr.line((0,y,159,y),fill=1)
-        for x in range(24 if y==64 else 40,160,32):
-            dr.line((x,y,x,y+7),fill=1)
+    dr.rectangle((0,HORIZON,VIEW_WIDTH-1,VIEW_HEIGHT-1),fill=0)
+    floor_rows = (VIEW_HEIGHT-13, VIEW_HEIGHT-6, VIEW_HEIGHT)
+    for i,(y,end) in enumerate(zip(floor_rows, floor_rows[1:])):
+        dr.line((0,y,VIEW_WIDTH-1,y),fill=1)
+        for x in range(24+16*i,VIEW_WIDTH,32):
+            dr.line((x,y,x,end-1),fill=1)
     previous = None
-    for column in range(160):
+    for column in range(VIEW_WIDTH):
         cell,heading,distance,front,across = trace(edges,column)
-        height = max(1,round(32/distance))
-        top,bottom = 40-height,39+height
+        height = max(1,round(WALL_HALF_HEIGHT/distance))
+        top,bottom = HORIZON-height,HORIZON-1+height
         dr.line((column,top,column,bottom),fill=1 if front else 2)
         art = ART.get((cell,heading))
         if front and art is not None:
@@ -232,9 +239,11 @@ def generate(out):
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
     for name, lines in TEXT.items():
+        if len(lines) > TEXT_LINES:
+            raise ValueError(f'{name}: more than {TEXT_LINES} lines')
         mat=[
             [edge(1,1)]+[edge(1,0)]*18+[edge(1,1,right=True)],
-            *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(6)]),
+            *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(TEXT_LINES*2)]),
             [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=name in ('Book','Caught','Clear'))],
         ]
         for r,line in enumerate(lines):
@@ -252,9 +261,9 @@ def generate(out):
     for p in range(len(CELLS)):
         for d in range(4):
             im=view(p,d)
-            scenes.append([tile(im.crop((x,y,x+8,y+8)).tobytes())
-                           for y in range(0,80,8) for x in range(0,160,8)])
-    scenes.append([dark]*200)
+            scenes.append([tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
+                           for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)])
+    scenes.append([dark]*((VIEW_HEIGHT//TILE_SIZE)*(VIEW_WIDTH//TILE_SIZE)))
     captions_used = {cursor}.union(*map(set, captions.values()))
     # DMG BG addressing has two 256-tile windows sharing the middle 128
     # slots. Put text + shared art in that middle block; each complete
@@ -306,6 +315,9 @@ def generate(out):
     def db(values):
         return '\n'.join('    db '+','.join(f'${x:02x}' for x in values[k:k+20]) for k in range(0,len(values),20))
     parts=['; Generated. Do not edit.',
+           f'ASSERT DEMO_ROW_WIDTH == {VIEW_WIDTH//TILE_SIZE}',
+           f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
+           f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
            '; ROM-only cartridge: bank 1 stays mapped at $4000–$7fff.',
            'SECTION "Prototype art", ROMX, BANK[1]',
            'DemoTiles:', db(bitplanes), 'DemoTilesEnd:',

@@ -90,17 +90,20 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     }
     return Array.from({length:360}, (_,idx) => read(map() + Math.floor(idx/20)*32 + idx%20));
   };
+  const width = 20, viewRows = 8, textRows = 10;
+  const viewTiles = width * viewRows;
+  const textTiles = width * textRows;
   const initial = background();
-  assert.notEqual(initial[10*20], initial[11*20]); // upper frame vs side border
+  assert.notEqual(initial[viewTiles], initial[viewTiles+width]); // upper frame vs side border
   const glyphWidth = tile => {
     let mask = 0;
     for (let i = 0; i < 16; ++i) mask |= read(0x8000 + tile * 16 + i);
     const columns = Array.from({length:8}, (_, i) => i).filter(i => mask & (128 >> i));
     return columns.at(-1) - columns[0] + 1;
   };
-  const panel = name => rom.subarray(symbol('DemoText' + name), symbol('DemoText' + name) + 160);
+  const panel = name => rom.subarray(symbol('DemoText' + name), symbol('DemoText' + name) + textTiles);
   const panelShows = (name, cursor = null) => {
-    const actual = Buffer.from(background().slice(200));
+    const actual = Buffer.from(background().slice(viewTiles));
     const expected = Buffer.from(panel(name));
     if (cursor !== null) {
       const index = (2 + cursor * 2) * 20 + 1;
@@ -124,17 +127,17 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const row = addr+2*(y%8);
     return Number(Boolean(read(row) & mask)) + 2*Number(Boolean(read(row+1) & mask));
   };
-  assert.equal(pixel(4,8), 3, 'left front edge is visible');
-  assert.equal(pixel(14,8), 3, 'left front edge stays horizontal');
-  assert.equal(pixel(155,8), 1, 'no near wall on the right');
-  assert.equal(pixel(127,29), 3, 'right shows a farther wall');
+  assert.equal(pixel(4,6), 3, 'left front edge is visible');
+  assert.equal(pixel(14,6), 3, 'left front edge stays horizontal');
+  assert.equal(pixel(155,6), 1, 'no near wall on the right');
+  assert.equal(pixel(127,23), 3, 'right shows a farther wall');
   shot('09-desk-back');
   press('down');
   assert.equal(val('wFacing'), 0);
   assert.equal(val('wLocation'), 0);
   press('A');
   assert.equal(val('wState'), 0, 'opening the menu does not inspect the register');
-  assert.deepEqual(background().slice(0,200), initial.slice(0,200));
+  assert.deepEqual(background().slice(0,viewTiles), initial.slice(0,viewTiles));
   panelShows('Commands', 0);
   shot('10-commands');
   const target = () => press('A');
@@ -202,10 +205,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('right');
   assert.equal(val('wFacing'), 2, 'entrance looking south, as in the reported screenshot');
   const entranceSouth = background();
-  for (let y = 8; y <= 71; ++y) {
+  for (let y = 6; y <= 57; ++y) {
     assert.equal(pixel(139, y, entranceSouth), 3, 'vertical outline connects ceiling to floor');
   }
-  assert.equal(pixel(140, 40, entranceSouth), 1, 'right-hand passage stays visible');
+  assert.equal(pixel(140, 32, entranceSouth), 1, 'right-hand passage stays visible');
   shot('15-entrance-south');
   press('right');
   keys('up', 'right');
@@ -216,6 +219,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   openBook();
   assert.equal(val('wState'), 1);
   panelShows('Book');
+  const book = background();
+  const fourthMarkRow = (viewRows+7)*width;
+  const fourthTextRow = (viewRows+8)*width;
+  assert.notEqual(book[fourthMarkRow+4], book[fourthMarkRow+5], 'fourth line has its own dakuten row');
+  assert.equal(glyphWidth(book[fourthTextRow+1]), 7, 'fourth line A prompt is visible');
+  assert.notEqual(book[17*width], book[fourthTextRow], 'bottom frame remains below the fourth line');
   shot('02-book');
   press('A');
   assert.equal(val('wState'), 2);
@@ -224,7 +233,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('start');
   assert.equal(val('wPaused'), 1);
   for (const i of [1, 2, 3, 4, 5]) {
-    assert.equal(glyphWidth(background()[14*20+i]), 7, 'START letters are seven dots wide');
+    assert.equal(glyphWidth(background()[(viewRows+4)*width+i]), 7, 'START letters are seven dots wide');
   }
   const frozen = val('wTimer');
   run(180);

@@ -25,8 +25,10 @@ DEF HINT_NO_BOOK EQU 7
 DEF HINT_CHASE_START EQU 8
 
 DEF DEMO_ROW_WIDTH EQU 20
-DEF DEMO_VIEW_ROWS EQU 10
-DEF DEMO_TEXT_ROWS EQU 8
+DEF DEMO_VIEW_ROWS EQU 8
+DEF DEMO_TEXT_ROWS EQU 10
+DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
+DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
 DEF DEMO_CELL_COUNT EQU 5
 DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
@@ -519,7 +521,7 @@ BuildImage:
     ld [wImageTileMode], a
     ld a, b
     ld hl, DemoViews
-    ld de, 200
+    ld de, DEMO_VIEW_SIZE
     and a
     jr z, .copyView
 .viewLoop:
@@ -528,11 +530,11 @@ BuildImage:
     jr nz, .viewLoop
 .copyView:
     ld de, wImage
-    ld bc, 200
+    ld bc, DEMO_VIEW_SIZE
     call CopyRAM
     call TextPointer
-    ld de, wImage+200
-    ld bc, 160
+    ld de, wImage+DEMO_VIEW_SIZE
+    ld bc, DEMO_TEXT_SIZE
     call CopyRAM
     ld a, [wPaused]
     and a
@@ -543,7 +545,7 @@ BuildImage:
     cp MENU_EMPTY
     ret z
     ld a, [wCursor]
-    ld hl, wImage+DEMO_ROW_WIDTH*12+1
+    ld hl, wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+2)+1
     ld de, DEMO_ROW_WIDTH*2
 .cursorRow:
     and a
@@ -644,7 +646,7 @@ DrawStep:
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ret z
     ld b, a
-    ld de, 20
+    ld de, DEMO_ROW_WIDTH
     ld hl, wImage
     and a
     jr z, .sourceReady
@@ -686,13 +688,13 @@ DrawStep:
     ret
 
 CopyRows:
-    REPT 20
+    REPT DEMO_ROW_WIDTH
         ld a, [hli]
         ld [de], a
         inc de
     ENDR
     ld a, e
-    add 12
+    add 32-DEMO_ROW_WIDTH
     ld e, a
     jr nc, .nextRow
     inc d

@@ -48,8 +48,8 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertGreater(TRACE(edges,155)[2], 2) # no near right wall
         im=RENDER(0,2)
         for x in (4,14):
-            self.assertEqual([im.getpixel((x,y)) for y in (8,71)], [3,3])
-        self.assertEqual([im.getpixel((127,y)) for y in (29,50)], [3,3])
+            self.assertEqual([im.getpixel((x,y)) for y in (6,57)], [3,3])
+        self.assertEqual([im.getpixel((127,y)) for y in (23,40)], [3,3])
 
     def test_nearer_front_wall_gets_an_outline_where_passage_opens(self):
         # Entrance looking south: the near wall ends on the right.
@@ -63,16 +63,17 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertEqual(near[2], depth)
                 self.assertGreater(far[2], depth)
                 im = RENDER(pos, direction)
-                height = round(32 / depth)
-                self.assertEqual(im.crop((near_x, 40-height, near_x+1, 40+height)).tobytes(),
+                height = round(26 / depth)
+                self.assertEqual(im.crop((near_x, 32-height, near_x+1, 32+height)).tobytes(),
                                  bytes([3]) * (height*2))
-                self.assertNotEqual(im.getpixel((far_x, 40)), 3, 'opening keeps distant wall visible')
+                self.assertNotEqual(im.getpixel((far_x, 32)), 3, 'opening keeps distant wall visible')
 
     def test_desk_front_wall_is_straight_across_both_sides(self):
         image = RENDER(0,0)
-        self.assertEqual(image.getpixel((19, 40)), 1)  # no seam on the continuous wall
-        self.assertEqual(image.getpixel((140, 40)), 1)
-        for y in (8,71):
+        self.assertEqual(image.size, (160, 64))
+        self.assertEqual(image.getpixel((19, 32)), 1)  # no seam on the continuous wall
+        self.assertEqual(image.getpixel((140, 32)), 1)
+        for y in (6,57):
             self.assertEqual(image.crop((0,y,160,y+1)).tobytes(), bytes([3])*160)
 
 
