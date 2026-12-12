@@ -25,6 +25,9 @@ DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]
 MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)}
 TEXT = {
     'Idle': (),
+    'IntroArrival': ('「ははの カギを かえしに', ' きました。とまりません」', 'みおは げんかんへ むかった。', 'A：つぎ'),
+    'IntroLock': ('カチリ。', 'おかみが うちカギを かけた。', '「おへやへ おもどりを」', 'A：つぎ'),
+    'IntroEscape': ('てくびを つかまれた。', 'みおは てを ふりほどき、', 'ちょうばまで とびのいた。', 'A：にげる'),
     'ArrivalDesk': ('のれんが たれている。', 'ちょうばには だれも いない。'),
     'ArrivalHall': ('ふみだすと', 'ろうかの ゆかが きしむ。'),
     'ArrivalCorner': ('ろうかが おれている。', 'まがりかどの さきは うすぐらい。'),
@@ -37,8 +40,9 @@ TEXT = {
     'InspectDoor': (' とびら',),
     'HideCloset': (' おしいれ',),
     'Items': (' ははの カギ',),
-    'Book': ('しゅくちょうを ひらいた。', 'みお … たいざいちゅう', 'なぜ ここに なまえが。', 'A：つぎ'),
-    'ChaseStart': ('チリン！', 'カギのおとが ちかづく。', 'きゃくしつに にげよう'),
+    'Book': ('しゅくちょうを ひらいた。', 'みお … たいざいちゅう', 'なぜ ここに なまえが。', 'A：とじる'),
+    'ChaseStart': ('うしろから カギのおと！', 'ろうかの さきの', 'きゃくしつへ にげよう。'),
+    'MenuNear': ('', '', '', 'カチャ… おかみが ちかい！'),
     'ChaseNear': ('カチャ… カチャ…', 'おかみが すぐそこに いる！'),
     'ChaseFar': ('ちかくで カギのおと。',),
     'LookBell': ('ちいさな すずが ある。',),
@@ -48,8 +52,8 @@ TEXT = {
     'NoChase': ('いまは かくれる ひつようが ない',),
     'NoBook': ('しゅくちょうは ひらいたままだ',),
     'Hidden': ('おしいれに かくれた。', '… いきを ひそめる …'),
-    'Clear': ('… おとが とおざかった。', 'おかみを やりすごした。', 'A：もういちど'),
-    'Caught': ('「おへやへ おもどりを」', 'おかみに みつかった。', 'A：ちょうばから'),
+    'Recovered': ('カギのおとが とおざかった。', 'おしいれから でた。'),
+    'Caught': ('「おへやへ おもどりを」', 'おかみに みつかった。', 'A：にげる ところから'),
     'Paused': ('ポーズ', 'START：もどる'),
     'NoHide': ('おかみに みられている！', 'ここでは かくれられない'),
 }
@@ -244,7 +248,7 @@ def generate(out):
         mat=[
             [edge(1,1)]+[edge(1,0)]*18+[edge(1,1,right=True)],
             *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(TEXT_LINES*2)]),
-            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=name in ('Book','Caught','Clear'))],
+            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=name in ('Book','Caught','IntroArrival','IntroLock','IntroEscape'))],
         ]
         for r,line in enumerate(lines):
             i=1

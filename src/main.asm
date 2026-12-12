@@ -12,7 +12,7 @@ DEF ST_EXPLORE EQU 0
 DEF ST_BOOK EQU 1
 DEF ST_CHASE EQU 2
 DEF ST_HIDE EQU 3
-DEF ST_CLEAR EQU 4
+DEF ST_INTRO EQU 4
 DEF ST_CAUGHT EQU 5
 DEF MENU_COMMAND EQU 1
 DEF MENU_EMPTY EQU 2
@@ -30,6 +30,10 @@ DEF HINT_KEY EQU 5
 DEF HINT_NO_CHASE EQU 6
 DEF HINT_NO_BOOK EQU 7
 DEF HINT_CHASE_START EQU 8
+DEF HINT_RECOVERED EQU 9
+DEF INTRO_PAGE_COUNT EQU 3
+DEF CHASE_GRACE_FRAMES EQU 240
+DEF CHASE_STEP_FRAMES EQU 115
 
 DEF DEMO_ROW_WIDTH EQU 20
 DEF DEMO_VIEW_ROWS EQU 8
@@ -43,6 +47,7 @@ SECTION "Prototype WRAM", WRAM0
 wLocation:: ds 1
 wFacing:: ds 1
 wState:: ds 1
+wIntroPage:: ds 1
 wEnemy:: ds 1
 wTimer:: ds 1
 wPaused:: ds 1
@@ -83,7 +88,7 @@ Main:
     ldh [rSCY], a
     ld [wBgSelect], a
     call Input_Init
-    call ResetDemo
+    call ResetPrologue
     call SoundInit
     ld hl, DemoTiles
     ld de, $8000
@@ -123,18 +128,18 @@ Main:
     call nz, BuildImage
     jr .loop
 
-ResetDemo:
+ResetPrologue:
     xor a
     ld [wLocation], a
     ld [wFacing], a
-    ld [wState], a
+    ld [wIntroPage], a
     ld [wPaused], a
     ld [wTimer], a
     ld [wHint], a
     ld [wShowArrival], a
     ld [wMenu], a
-    ld a, 4
-    ld [wEnemy], a
+    ld a, ST_INTRO
+    ld [wState], a
 Refresh:
     ld a, 1
     ld [wDirty], a
@@ -165,12 +170,12 @@ UpdateDemo:
     and a
     ret nz
     ld a, [wState]
+    cp ST_INTRO
+    jp z, AdvanceIntro
     cp ST_BOOK
-    jp z, BeginChase
+    jp z, CloseBook
     cp ST_HIDE
     jp z, HideTick
-    cp ST_CLEAR
-    jr z, .retry
     cp ST_CAUGHT
     jr z, .retry
     ld a, [wMenu]
@@ -188,20 +193,59 @@ UpdateDemo:
 .retry:
     ld a, [wJoyPressed]
     and PAD_A
-    jp nz, ResetDemo
+    jp nz, StartChaseCheckpoint
     ret
 
-BeginChase:
+AdvanceIntro:
     ld a, [wJoyPressed]
     and PAD_A
     ret z
+    ld hl, wIntroPage
+    inc [hl]
+    ld a, [hl]
+    cp INTRO_PAGE_COUNT
+    jr nc, StartChaseCheckpoint
+    cp 1
+    jr nz, .atDesk
+    ld a, 4 ; show the front door as it closes
+    ld [wLocation], a
+    ld a, 1
+    ld [wFacing], a
+    call KeysSound
+    jp Refresh
+.atDesk:
+    xor a
+    ld [wLocation], a
+    ld a, 2 ; Mio pulls away and faces the hall
+    ld [wFacing], a
+    jp Refresh
+
+; Shared checkpoint for the intro exit and a retry after being caught.
+; No intro pages are replayed and no data is written to cartridge SRAM.
+StartChaseCheckpoint:
+    xor a
+    ld [wLocation], a
+    ld [wMenu], a
+    ld [wShowArrival], a
+    ld a, 2
+    ld [wFacing], a
     ld a, ST_CHASE
     ld [wState], a
-    ld a, 160
+    ld a, 4
+    ld [wEnemy], a
+    ld a, CHASE_GRACE_FRAMES
     ld [wTimer], a
-    call Bell
+    call KeysSound
     ld a, HINT_CHASE_START
     jp ShowHint
+
+CloseBook:
+    ld a, [wJoyPressed]
+    and PAD_A
+    ret z
+    ld a, ST_EXPLORE
+    ld [wState], a
+    jp Refresh
 
 Navigation:
     ld a, [wJoyPressed]
@@ -380,9 +424,11 @@ HideInCloset:
     cp ST_CHASE
     jr nz, .noChase
     ld a, [wEnemy]
-    cp 2 ; already visible down the side hall: too late to hide
+    ld b, a
+    ld a, [wLocation]
+    cp b
     jr z, .refused
-    cp 3
+    call EnemyAdjacent
     jr z, .refused
     ld a, ST_HIDE
     ld [wState], a
@@ -431,7 +477,23 @@ ChaseTick:
     ld hl, wTimer
     dec [hl]
     ret nz
-    ld [hl], 115
+    ld [hl], CHASE_STEP_FRAMES
+    call PursuitStep
+    ld [wEnemy], a
+    cp b
+    jr z, Caught
+    xor a
+    ld [wHint], a
+    call KeysSound
+    jp Refresh
+
+; Z if the enemy could reach the player in its very next step.
+EnemyAdjacent:
+    call PursuitStep
+    cp b
+    ret
+
+PursuitStep:
     ld a, [wLocation]
     ld b, a
     ld a, [wEnemy]
@@ -443,13 +505,8 @@ ChaseTick:
     ld hl, DemoPursuit
     call OffsetHL
     ld a, [hl]
-    ld [wEnemy], a
-    cp b
-    jr z, Caught
-    xor a
-    ld [wHint], a
-    call KeysSound
-    jp Refresh
+    ret
+
 Caught:
     xor a
     ld [wMenu], a
@@ -467,28 +524,21 @@ HideTick:
     jp z, KeysSound
     ret
 .pass:
-    ld a, ST_CLEAR
+    ld a, ST_EXPLORE
     ld [wState], a
-    jp Refresh
+    ld a, 1
+    ld [wShowArrival], a
+    ld a, HINT_RECOVERED
+    jp ShowHint
 
-; No continuous BGM; both cues use the hardware's finite length counter.
+; No continuous BGM; the key cue uses the hardware's finite length counter.
 SoundInit:
     ld a, $80
     ldh [rAUDENA], a
     ld a, $77
     ldh [rAUDVOL], a
-    ld a, $aa ; pulse 2 and noise to both speakers
+    ld a, $88 ; noise to both speakers
     ldh [rAUDTERM], a
-    ret
-Bell:
-    ld a, $96
-    ldh [rAUD2LEN], a
-    ld a, $83
-    ldh [rAUD2ENV], a
-    ld a, $06
-    ldh [rAUD2LOW], a
-    ld a, $c7
-    ldh [rAUD2HIGH], a
     ret
 KeysSound:
     ld a, $35
@@ -514,8 +564,6 @@ BuildImage:
     ld [wDrawRow], a
     ld a, [wState]
     cp ST_HIDE
-    jr z, .dark
-    cp ST_CLEAR
     jr z, .dark
     ld a, [wLocation]
     add a
@@ -556,7 +604,7 @@ BuildImage:
     and a
     ret z
     cp MENU_EMPTY
-    ret z
+    jr z, .menuWarning
     ld a, [wCursor]
     ld hl, wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+2)+1
     ld de, DEMO_ROW_WIDTH*2
@@ -568,7 +616,17 @@ BuildImage:
     jr .cursorRow
 .drawCursor:
     ld [hl], DEMO_MENU_CURSOR
-    ret
+.menuWarning:
+    ld a, [wState]
+    cp ST_CHASE
+    ret nz
+    call EnemyAdjacent
+    ret nz
+    ; The fourth line is free in every command/target menu.
+    ld hl, DemoTextMenuNear+DEMO_ROW_WIDTH*7
+    ld de, wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
+    ld bc, DEMO_ROW_WIDTH*2
+    jp CopyRAM
 
 TextPointer:
     ld a, [wPaused]
@@ -582,9 +640,8 @@ TextPointer:
     cp ST_HIDE
     ld hl, DemoTextHidden
     ret z
-    cp ST_CLEAR
-    ld hl, DemoTextClear
-    ret z
+    cp ST_INTRO
+    jr z, .intro
     cp ST_CAUGHT
     ld hl, DemoTextCaught
     ret z
@@ -612,8 +669,7 @@ TextPointer:
     ld a, [wState]
     cp ST_CHASE
     jr nz, .arrival
-    ld a, [wEnemy]
-    cp 2
+    call EnemyAdjacent
     ld hl, DemoTextChaseNear
     ret z
     ld hl, DemoTextChaseFar
@@ -632,6 +688,20 @@ TextPointer:
     ld l, a
     ret
 
+.intro:
+    ld a, [wIntroPage]
+    add a
+    ld hl, IntroPanels
+    call OffsetHL
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ret
+
+IntroPanels:
+    dw DemoTextIntroArrival, DemoTextIntroLock, DemoTextIntroEscape
+ASSERT @ - IntroPanels == INTRO_PAGE_COUNT * 2
+
 ; Match the location order used by DemoNeighbors.
 ArrivalPanels:
     dw DemoTextArrivalDesk, DemoTextArrivalHall, DemoTextArrivalCorner
@@ -641,6 +711,7 @@ ASSERT @ - ArrivalPanels == DEMO_CELL_COUNT * 2
 HintPanels:
     dw DemoTextNoHide, DemoTextLookBell, DemoTextLookCloset, DemoTextLookDoor
     dw DemoTextLookKey, DemoTextNoChase, DemoTextNoBook, DemoTextChaseStart
+    dw DemoTextRecovered
 
 CopyRAM:
     ld a, [hli]
