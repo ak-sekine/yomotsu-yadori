@@ -100,6 +100,26 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   assert.equal(glyphWidth(initial[14*20+1]), 7, 'initial A is seven dots wide');
   shot('01-desk');
+  press('right');
+  press('right');
+  assert.equal(val('wFacing'), 2);
+  const reverse = background();
+  const pixel = (x,y) => {
+    const tile = reverse[Math.floor(y/8)*20+Math.floor(x/8)];
+    const addr = (read(0xff40) & 0x10) || tile >= 128
+      ? 0x8000+tile*16 : 0x9000+tile*16;
+    const mask = 128 >> (x%8);
+    const row = addr+2*(y%8);
+    return Number(Boolean(read(row) & mask)) + 2*Number(Boolean(read(row+1) & mask));
+  };
+  assert.equal(pixel(4,8), 3, 'left front edge is visible');
+  assert.equal(pixel(14,8), 3, 'left front edge stays horizontal');
+  assert.equal(pixel(155,8), 1, 'no near wall on the right');
+  assert.equal(pixel(127,29), 3, 'right shows a farther wall');
+  shot('09-desk-back');
+  press('right');
+  press('right');
+  assert.equal(val('wFacing'), 0);
   press('A');
   assert.equal(val('wState'), 1);
   assert.deepEqual(background().slice(0,200), initial.slice(0,200));

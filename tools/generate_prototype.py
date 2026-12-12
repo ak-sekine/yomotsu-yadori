@@ -63,90 +63,61 @@ def next_step(enemy, player):
             todo.append((nxt, nxt if p == enemy else first))
     raise ValueError('disconnected cells')
 
-def view(pos, direction):
-    """Draw directly on the DMG's 160×80 exploration area."""
-    im = Image.new('L', (160,80), 1)
+# Coordinates in the renderer use twice the grid units, so every
+# cell centre is even and every edge is odd.
+PROJECTION = 120
+
+def wall_edges(pos, direction):
+    origin = CELLS[pos]
+    fx,fy = DIRS[direction]
+    rx,ry = DIRS[(direction+1)%4]
+
+    def camera(x,y):
+        x,y = x-2*origin[0],y-2*origin[1]
+        return (x*rx+y*ry,x*fx+y*fy)
+
+    for index,(x,y) in enumerate(CELLS):
+        for heading,(dx,dy) in enumerate(DIRS):
+            if neighbor((x,y),heading) != 255:
+                continue  # an open map edge cannot occlude the view
+            cx,cy = 2*x+dx,2*y+dy
+            a,b = sorted((camera(cx-dy,cy+dx),camera(cx+dy,cy-dx)))
+            yield (index,heading,a,b)
+
+
+def trace(edges, column):
+    scan = (2*column+1-160)/PROJECTION
+    nearest = None
+    for cell,heading,(ax,az),(bx,bz) in edges:
+        front = az == bz
+        if front:
+            distance = az
+            u = scan*distance
+            if distance<=0 or not ax<=u<=bx:
+                continue
+            across = (u-ax)/(bx-ax)
+        else:
+            if not scan:
+                continue
+            distance = ax/scan
+            if distance<=0 or not az<=distance<=bz:
+                continue
+            across = (distance-az)/(bz-az)
+        if nearest is None or distance < nearest[2]:
+            nearest = (cell, heading, distance, front, across)
+    if nearest is None:
+        raise ValueError(f'Unbounded view at column {column}')
+    return nearest
+
+
+def wall_art(kind):
+    im = Image.new('L', (128,64), 1)
     dr = ImageDraw.Draw(im)
-    point = CELLS[pos]
-    depth = 0
-    while depth < 2 and neighbor(point, direction) != 255:
-        point = offset(point, direction)
-        depth += 1
-
-    # Tile-aligned corners and repeated slopes reduce unique edge tiles,
-    # without resampling or sacrificing single-dot detail.
-    planes = [(0,0,159,79), (16,8,143,71), (48,24,111,55), (64,32,95,47)]
-    x0,y0,x1,y1 = planes[depth+1]
-    # At the terminal cell a lateral connection can run along the front
-    # wall. Extend that wall in its own plane rather than drawing a recess
-    # in the corner. A side connection closer to the player stays a recess.
-    terminal = neighbor(point, direction) == 255
-    front_open = {side: terminal and neighbor(point, direction+side) != 255
-                  for side in (-1, 1)}
-    front_l = planes[depth][0] if front_open[-1] else x0
-    front_r = planes[depth][2] if front_open[1] else x1
-    dr.polygon([(0,0),(159,0),(front_r,y0),(front_l,y0)], fill=1)
-    dr.polygon([(0,79),(159,79),(front_r,y1),(front_l,y1)], fill=0)
-    # Joists and floor-board joints converge with the walls.
-    for l,t,r,b in planes[1:depth+1]:
-        dr.line((l,t,r,t),fill=2)
-        dr.line((l,b,r,b),fill=1)
-    for y in (64, 72):
-        if y > y1:
-            dr.line((0,y,159,y),fill=1)
-            for x in range(24 if y == 64 else 40,160,32):
-                dr.line((x,y,x,y+7),fill=1)
-    dr.rectangle((front_l,y0,front_r,y1), fill=1)
-    for y in (y0,y1):
-        dr.line((front_l,y,front_r,y),fill=3)
-    for y in (y0+3,y1-3):
-        dr.line((front_l,y,front_r,y),fill=2)
-
-    for n in range(depth, -1, -1):
-        p = CELLS[pos]
-        for _ in range(n):
-            p = offset(p, direction)
-        la,lb,lc,ld = planes[n]
-        a,b,c,d = planes[n+1]
-        for side in (-1, 1):
-            nearx, farx = (la,a) if side < 0 else (lc,c)
-            opened = neighbor(p,direction+side) != 255
-            if n == depth and front_open[side]:
-                continue  # the straight front plane is already drawn
-            if opened:
-                # The side passage recedes toward the screen edge. Reveal
-                # its far wall between a ceiling and floor that continue
-                # across the near corner; do not draw a threshold or a
-                # vertical line at the edge closest to the player.
-                inset = abs(nearx - farx) // 4
-                inner_top, inner_bottom = b + inset, d - inset
-                dr.polygon([(nearx,lb),(farx,b),(nearx,inner_top)], fill=1)
-                dr.polygon([(nearx,inner_top),(farx,b),(farx,d),
-                            (nearx,inner_bottom)], fill=2)
-                dr.polygon([(nearx,inner_bottom),(farx,d),(nearx,ld)], fill=0)
-                dr.line((nearx,inner_top,farx,b), fill=3)
-                dr.line((nearx,inner_bottom,farx,d), fill=3)
-                dr.line((nearx,inner_bottom-2,farx,d-2), fill=1)
-                # Far jamb: one edge only, not a closed rectangular frame.
-                dr.line((farx,b,farx,d), fill=3)
-            else:
-                # Contiguous edge of the current corridor wall.
-                dr.polygon([(nearx,lb),(farx,b),(farx,d),(nearx,ld)], fill=2, outline=3)
-                rail = ((lb+ld)//2, (b+d)//2)
-                dr.line((nearx,rail[0],farx,rail[1]),fill=3)
-                dr.line((nearx,rail[0]+1,farx,rail[1]+1),fill=1)
-
-    dest = CELLS.index(point)
-    w,h = x1-x0+1,y1-y0+1
-    # Use the same motif at each depth, scaled in integer screen coordinates.
-    def xy(u,v):
-        return (x0+w*u//128, y0+h*v//64)
     def rect(xa,ya,xb,yb,color,edge=None):
-        dr.rectangle([xy(xa,ya),xy(xb,yb)],fill=color,outline=edge)
+        dr.rectangle((xa,ya,xb,yb),fill=color,outline=edge)
     def line(xa,ya,xb,yb,color):
-        dr.line([xy(xa,ya),xy(xb,yb)],fill=color)
-    if dest == 0 and direction == 0:
-        # Noren, heavy wooden counter, open guest book, and service bell.
+        dr.line((xa,ya,xb,yb),fill=color)
+    if kind == 'desk':
         line(23,9,105,9,3)
         for xa,xb in ((25,63),(65,103)):
             rect(xa,10,xb,30,2,3)
@@ -156,15 +127,13 @@ def view(pos, direction):
         rect(16,38,112,43,1,3)
         for y in (46,50,54):
             line(23,y,105,y,1)
-        dr.polygon([xy(51,35),xy(62,36),xy(75,34),xy(79,39),
-                    xy(64,41),xy(49,39)],fill=0,outline=3)
+        dr.polygon([(51,35),(62,36),(75,34),(79,39),(64,41),(49,39)],fill=0,outline=3)
         line(63,36,64,40,3)
         line(52,37,60,38,2)
         line(67,38,75,36,2)
-        dr.ellipse([xy(88,32),xy(95,39)],fill=0,outline=3)
+        dr.ellipse((88,32,95,39),fill=0,outline=3)
         line(86,39,97,39,3)
-    elif dest == 3 and direction == 0:
-        # Recess with a pair of wooden oshiire doors, shelf rail and pulls.
+    elif kind == 'closet':
         rect(26,7,100,59,3)
         for xa,xb in ((30,62),(64,96)):
             rect(xa,11,xb,54,1,3)
@@ -175,15 +144,54 @@ def view(pos, direction):
         rect(67,36,70,40,3)
         line(28,56,98,56,2)
     else:
-        # Shoji at the end of the corridor, with visible lattice and rails.
-        rect(39,8,88,61,3)
-        rect(42,11,85,55,0,2)
-        for x in (53,64,75):
-            line(x,11,x,54,2)
-        for y in (21,32,43):
-            line(42,y,85,y,2)
-        line(42,56,85,56,1)
-        rect(78,47,81,50,3)
+        rect(32,6,95,63,3)
+        rect(37,11,90,57,0,2)
+        for x in (50,64,78):
+            line(x,11,x,57,2)
+        for y in (22,34,46):
+            line(37,y,90,y,2)
+        rect(79,51,83,55,3)
+    return im.load()
+
+
+ART = {(0,0):wall_art('desk'), (3,0):wall_art('closet'), (4,1):wall_art('entrance')}
+
+def view(pos, direction):
+    """Perspective view of the first solid map boundary along each column."""
+    edges = tuple(wall_edges(pos,direction))
+    im = Image.new('L',(160,80),1)
+    dr = ImageDraw.Draw(im)
+    dr.rectangle((0,40,159,79),fill=0)
+    for y in (64,72):
+        dr.line((0,y,159,y),fill=1)
+        for x in range(24 if y==64 else 40,160,32):
+            dr.line((x,y,x,y+7),fill=1)
+    previous = None
+    for column in range(160):
+        cell,heading,distance,front,across = trace(edges,column)
+        height = max(1,round(32/distance))
+        top,bottom = 40-height,39+height
+        dr.line((column,top,column,bottom),fill=1 if front else 2)
+        art = ART.get((cell,heading))
+        if front and art is not None:
+            u = min(127,int(across*128))
+            for py in range(top+1,bottom):
+                im.putpixel((column,py),art[u,(py-top)*64//(2*height)])
+        dr.point((column,top),fill=3)
+        dr.point((column,bottom),fill=3)
+        if height >= 12:
+            dr.point((column,top+3),fill=2)
+            dr.point((column,bottom-3),fill=2 if front else 1)
+        if previous is not None:
+            prev_heading,prev_distance,prev_top,prev_bottom = previous
+            # Adjacent collinear wall edges are one plane, never draw a
+            # vertical corner simply because the cell id changes.
+            if heading != prev_heading:
+                if distance <= prev_distance:
+                    dr.line((column,top,column,bottom),fill=3)
+                else:
+                    dr.line((column-1,prev_top,column-1,prev_bottom),fill=3)
+        previous = (heading,distance,top,bottom)
     return im
 
 
