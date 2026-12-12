@@ -196,16 +196,19 @@ def view(pos, direction):
         if height >= 12:
             dr.point((column,top+3),fill=2)
             dr.point((column,bottom-3),fill=2 if front else 1)
+        # The heading identifies the normal, not the plane: parallel
+        # walls can be separated by a passage. The normal and the cell
+        # coordinate along it uniquely identify the wall plane.
+        plane = (heading, CELLS[cell][0 if heading % 2 else 1])
         if previous is not None:
-            prev_heading,prev_distance,prev_top,prev_bottom = previous
-            # Adjacent collinear wall edges are one plane, never draw a
-            # vertical corner simply because the cell id changes.
-            if heading != prev_heading:
+            prev_plane,prev_distance,prev_top,prev_bottom = previous
+            # Outline the nearer silhouette, never a seam on one plane.
+            if plane != prev_plane:
                 if distance <= prev_distance:
                     dr.line((column,top,column,bottom),fill=3)
                 else:
                     dr.line((column-1,prev_top,column-1,prev_bottom),fill=3)
-        previous = (heading,distance,top,bottom)
+        previous = (plane,distance,top,bottom)
     return im
 
 

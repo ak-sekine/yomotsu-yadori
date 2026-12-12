@@ -116,8 +116,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wLocation'), 0, 'Down turns in place even with an open path behind');
   panelShows('Idle');
   const reverse = background();
-  const pixel = (x,y) => {
-    const tile = reverse[Math.floor(y/8)*20+Math.floor(x/8)];
+  const pixel = (x,y,frame = reverse) => {
+    const tile = frame[Math.floor(y/8)*20+Math.floor(x/8)];
     const addr = (read(0xff40) & 0x10) || tile >= 128
       ? 0x8000+tile*16 : 0x9000+tile*16;
     const mask = 128 >> (x%8);
@@ -199,7 +199,16 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   panelShows('Commands', 0);
   press('B');
   panelShows('ArrivalEntry'); // cancelling the menu restores the description
-  keys('down', 'up', 'right');
+  press('right');
+  assert.equal(val('wFacing'), 2, 'entrance looking south, as in the reported screenshot');
+  const entranceSouth = background();
+  for (let y = 8; y <= 71; ++y) {
+    assert.equal(pixel(139, y, entranceSouth), 3, 'vertical outline connects ceiling to floor');
+  }
+  assert.equal(pixel(140, 40, entranceSouth), 1, 'right-hand passage stays visible');
+  shot('15-entrance-south');
+  press('right');
+  keys('up', 'right');
   panelShows('ArrivalDesk');
   assert.equal(val('wLocation'), 0);
   assert.equal(val('wFacing'), 0);
