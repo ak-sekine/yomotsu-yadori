@@ -77,8 +77,16 @@ def view(pos, direction):
     # without resampling or sacrificing single-dot detail.
     planes = [(0,0,159,79), (16,8,143,71), (48,24,111,55), (64,32,95,47)]
     x0,y0,x1,y1 = planes[depth+1]
-    dr.polygon([(0,0),(159,0),(x1,y0),(x0,y0)], fill=1)
-    dr.polygon([(0,79),(159,79),(x1,y1),(x0,y1)], fill=0)
+    # At the terminal cell a lateral connection can run along the front
+    # wall. Extend that wall in its own plane rather than drawing a recess
+    # in the corner. A side connection closer to the player stays a recess.
+    terminal = neighbor(point, direction) == 255
+    front_open = {side: terminal and neighbor(point, direction+side) != 255
+                  for side in (-1, 1)}
+    front_l = planes[depth][0] if front_open[-1] else x0
+    front_r = planes[depth][2] if front_open[1] else x1
+    dr.polygon([(0,0),(159,0),(front_r,y0),(front_l,y0)], fill=1)
+    dr.polygon([(0,79),(159,79),(front_r,y1),(front_l,y1)], fill=0)
     # Joists and floor-board joints converge with the walls.
     for l,t,r,b in planes[1:depth+1]:
         dr.line((l,t,r,t),fill=2)
@@ -88,9 +96,11 @@ def view(pos, direction):
             dr.line((0,y,159,y),fill=1)
             for x in range(24 if y == 64 else 40,160,32):
                 dr.line((x,y,x,y+7),fill=1)
-    dr.rectangle((x0,y0,x1,y1), fill=1, outline=3)
-    dr.line((x0,y0+3,x1,y0+3),fill=2)
-    dr.line((x0,y1-3,x1,y1-3),fill=2)
+    dr.rectangle((front_l,y0,front_r,y1), fill=1)
+    for y in (y0,y1):
+        dr.line((front_l,y,front_r,y),fill=3)
+    for y in (y0+3,y1-3):
+        dr.line((front_l,y,front_r,y),fill=2)
 
     for n in range(depth, -1, -1):
         p = CELLS[pos]
@@ -101,6 +111,8 @@ def view(pos, direction):
         for side in (-1, 1):
             nearx, farx = (la,a) if side < 0 else (lc,c)
             opened = neighbor(p,direction+side) != 255
+            if n == depth and front_open[side]:
+                continue  # the straight front plane is already drawn
             if opened:
                 # The side passage recedes toward the screen edge. Reveal
                 # its far wall between a ceiling and floor that continue
