@@ -41,6 +41,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const read = addr => emu._emulator_read_mem(e, addr);
   const val = name => read(symbol(name));
+  const setVal = (name, value) => emu._emulator_write_mem(e, symbol(name), value);
   const shot = name => {
     if (!process.env.CAPTURE_DIR) return;
     const ptr = emu._get_frame_buffer_ptr(e);
@@ -175,13 +176,6 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     press('A');
     run(14);
   };
-  const hide = () => {
-    keys('A','down','A','A');
-    assert.equal(val('wState'),3,'the guest can be evaded');
-    run(142);
-    assert.equal(val('wState'),0,'control returns after hiding');
-    panelShows('Recovered');
-  };
   const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
   const threat = () => {
     // Independent breadth-first route over door/corridor adjacencies. Record
@@ -227,10 +221,6 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.notEqual(roomExit(cell),255);
     inspect(choice);
   };
-  const cover = cell => {
-    assert.equal(val('wLocation'),cell);
-    hide();
-  };
   const verifyView = () => {
     const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
     const intro = val('wState')===4;
@@ -256,6 +246,89 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   press('A'); run(24);
   panelShows('Arrival0'); verifyView();
+  assert.equal(val('wGhostMode'),1,'the live game starts in patrol mode');
+  const sight = rom.subarray(romOffset('DemoSightNeighbors'),romOffset('DemoSightNeighbors')+neighbors.length);
+  const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
+    for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
+        wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
+        wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1})) setVal(name,value);
+  };
+
+  setupGhost(76,25,1); run(3);
+  assert.equal(val('wGhostMode'),1,'sixth square is out of sight');
+  setVal('wLocation',30); run(3);
+  assert.equal(val('wGhostMode'),2,'fifth square straight ahead is in sight');
+  assert.equal(val('wGhostGoal'),30);
+  face(2); press('up');
+  assert.equal(val('wLocation'),32);
+  assert.equal(val('wGhostMode'),3);
+  assert.equal(val('wGhostGoal'),32,'one last update follows the T-junction turn');
+  press('up');
+  assert.equal(val('wLocation'),34);
+  assert.equal(val('wGhostGoal'),32,'later motion outside sight does not update the goal');
+  // The ghost walks its actual route to the loss point. Put the hero
+  // behind a door so that detection cannot interrupt the search.
+  setVal('wLocation',0);
+  for (let i=0; i<10 && val('wGhostMode')!==4;i++) { setVal('wTimer',1); run(1); }
+  assert.equal(val('wEnemy'),32);
+  assert.equal(val('wGhostMode'),4);
+  const searchAt = cell => {
+    const base=romOffset('DemoSearchLists');
+    const ptr=rom.readUInt16LE(base+cell*2);
+    const bank=entry('DemoSearchLists')[0];
+    const offset=bank*0x4000+ptr-0x4000;
+    return [...rom.subarray(offset+1,offset+1+rom[offset])];
+  };
+  const checks = searchAt(32);
+  assert.ok(checks.includes(4) && checks.includes(30), 'visible room and T-junction are checked');
+  const visited = [val('wGhostGoal')];
+  for(let i=0;i<120 && val('wGhostMode')===4;i++) {
+    setVal('wTimer',1); run(1);
+    if(val('wGhostMode')===4 && val('wGhostGoal')!==visited.at(-1)) visited.push(val('wGhostGoal'));
+  }
+  assert.equal(val('wGhostMode'),1,'unsuccessful search returns to patrol');
+  assert.deepEqual(visited.sort((a,b)=>a-b),checks,'search visits each candidate once');
+  assert.notEqual(val('wGhostGoal'),val('wEnemy'),'patrol picks a new destination');
+
+  setupGhost(0,37,2,2); run(3);
+  assert.equal(sight[37*4+2],255);
+  assert.equal(val('wGhostMode'),1,'fusuma hides the person in the next square');
+  setupGhost(40,29,2,28); run(3);
+  assert.equal(val('wGhostMode'),1,'wall blocks sight');
+  setupGhost(29,30,1,76); run(3);
+  assert.equal(val('wGhostMode'),1,'hero behind the enemy is not detected');
+  setupGhost(0,37,3,2,1); run(1);
+  assert.equal(val('wEnemy'),2);
+  assert.equal(val('wGhostFacing'),1,'a patrol step turns toward movement');
+  assert.notEqual(val('wGhostGoal'),2,'patrol retargets on arrival');
+
+  setupGhost(32,29,1,4,1,4); run(1);
+  assert.equal(val('wGhostMode'),4,'search does not use current position through a corner');
+  assert.equal(val('wEnemy'),30);
+  assert.equal(val('wGhostGoal'),4,'search retains its assigned doorway');
+  setVal('wLocation',28); setVal('wGhostFacing',3); run(1);
+  assert.equal(val('wGhostMode'),2,'rediscovery interrupts the search');
+  assert.equal(val('wGhostGoal'),28);
+
+  setupGhost(0,35,2,0,160,3); run(20);
+  keys('A'); run(20); panelShows('RoomCommands',0); threatShows(); shot('ghost-at-room');
+  keys('down','A','A');
+  assert.equal(val('wState'),3,'closet hides the hero from line of sight and contact');
+  run(400); run(24);
+  assert.equal(val('wState'),0);
+  assert.equal(val('wGhostMode'),1);
+  panelShows('Recovered');
+
+  setupGhost(30,29,1,30,1,2); run(24);
+  panelShows('Caught');
+  setVal('wInventory',2); press('A');
+  assert.equal(val('wLocation'),1);
+  assert.equal(val('wInventory'),2,'retry preserves quest items');
+
+  // Reset to the starting room and isolate puzzle/room navigation from
+  // the randomized patrol; the live ghost was exercised independently above.
+  setVal('wLocation',0); setVal('wInventory',0); setVal('wFacing',0);
+  setVal('wGhostMode',0); setVal('wDirty',1); run(75); verifyView();
   const roomFacing=val('wFacing'), fixed=background().slice(0,viewTiles);
   keys('up','down','left','right'); run(24);
   assert.equal(val('wLocation'),0);
@@ -284,23 +357,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(24); verifyView(); // the view index must work beyond 255
   go([1],77); run(22); panelShows('NeedCloth');
   route(41,40,39,38,2,37,35,33,31,25,3);
-  check(3); panelShows('ReadLaundry'); assert.equal(val('wState'),2);
-  assert.equal(threatShows().band,2,'chase starts with the distant warning');
-  // The warning remains available with the four-choice room menu visible.
-  const same=threatShows();
-  keys('right','down','left'); run(16);
-  assert.equal(threatShows().relative,same.relative);
-  shot('room-pursuit');
-  keys('A'); run(18); panelShows('RoomCommands',0); threatShows();
-  keys('B'); run(16);
-  const bands=new Set([threatShows().band]);
-  for (let n=0;n<80 && val('wState')===2;n++) {
-    run(val('wTimer')+16);
-    if (val('wState')===2) bands.add(threatShows().band);
-  }
-  assert.deepEqual(bands,new Set([2,1,0]),'warning moves from distant to close to adjacent');
-  panelShows('Caught');
-  press('A'); assert.equal(val('wLocation'),1); assert.equal(val('wInventory'),0);
+  check(3); panelShows('ReadLaundry');
+  route(25,31,33,35,37,2,1);
   inspect(); panelShows('Host1');
   route(2,37,35,33,31,25,26,27,28,29,30,32,4);
   run(24);
@@ -315,40 +373,32 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(4,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
   check(4); panelShows('GotCloth'); assert.equal(val('wInventory'),1);
   route(32,34,36,19);
-  cover(19);
-  panelShows('Recovered');
   route(36,41,77,54,55,20);
   inspect(); panelShows('GuestStaff');
   route(55,54,6); check(6); panelShows('ReadKitchen');
-  route(54,52,50,48,42,43,44,9); cover(9);
+  route(54,52,50,48,42,43,44,9);
   route(44,45,46,47,49,51,53,8);
   check(8,1); panelShows('WrongOil');
   check(8); panelShows('NeedBottle');
   route(53,51,49,47,46,45,44,9); check(9); assert.equal(val('wBottle'),1);
   route(44,45,46,47,49,51,53,8); check(8); assert.equal(val('wInventory'),2);
-  run(1700); panelShows('Caught');
-  press('A'); assert.equal(val('wInventory'),2);
+  route(53,51,49,47,46,45,44,43,42,76,30,29,28,27,26,25,31,33,35,37,2,1);
 
   route(2,37,35,33,31,25,26,27,28,29,30,76,42,43,44,45,46,47,78,60,11);
   check(11); panelShows('ReadOld');
-  route(60,65,67,22); cover(22);
+  route(60,65,67,22);
   route(67,65,60,61,12,62,23);
   inspect(); panelShows('GuestOld');
   route(62,12,61,60,65,67,69,17,71,72,73);
   go([0],73); run(22); panelShows('NeedBolt');
   route(74,75,70,13); check(13); panelShows('BoltOpen');
   route(70,75,74,73,15); check(15); assert.equal(val('wInventory'),3);
-  assert.equal(val('wEnemy'),16);
-  assert.equal(val('wState'),2);
   route(73,72,71,14);
-  run(125);
-  assert.notEqual(val('wEnemy'),16,'the guest follows through a room door');
-  cover(14);
   route(71,17,79,59,58,57,56,55,54,77,41,40,39,38,2,37,0);
   run(24); verifyView(); shot('stage3-return');
   check(0);
   assert.equal(val('wState'),6);
   panelShows('Clear');
   shot('clear');
-  console.log('DMG ROM: compass, host and guests, corridor rules, gates, chase/capture/retry and all three stages through the ending passed.');
+  console.log('DMG ROM: patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, and all three stages through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });

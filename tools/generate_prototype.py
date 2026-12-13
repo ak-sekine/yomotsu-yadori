@@ -55,6 +55,35 @@ def next_step(enemy, player):
             todo.append((nxt, nxt if p == enemy else first))
     raise ValueError('disconnected cells')
 
+def search_candidates(anchor):
+    """Check rooms behind visible doors and corridor bends/junctions.
+
+    At the loss cell the ghost can look in all four directions. Each ray
+    ends at a wall/door (or five squares), not around the next corner.
+    """
+    if anchor in ROOM_SPECS:
+        return []
+    seen = {anchor}
+    for d in range(4):
+        p = anchor
+        for _ in range(5):
+            p = sight_neighbor(CELLS[p], d)
+            if p == 255:
+                break
+            seen.add(p)
+    checks = set()
+    for p in seen:
+        links = [d for d in range(4) if sight_neighbor(CELLS[p],d) != 255]
+        for d in range(4):
+            nxt = neighbor(CELLS[p],d)
+            if nxt in ROOM_SPECS:
+                checks.add(nxt)
+        if p != anchor and (len(links) > 2 or (len(links)==2 and
+                                               (links[1]-links[0])%2==1)):
+            checks.add(p)
+    return sorted(checks)
+
+
 # Coordinates in the renderer use twice the grid units, so every
 # cell centre is even and every edge is odd.
 PROJECTION = 120
@@ -484,6 +513,11 @@ def generate(out):
         hide = 'MENU_HIDE_CLOSET' if c in CLOSETS else 'MENU_EMPTY'
         parts += ['    db '+inspect+', '+hide]
     parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]
+    parts += ['SECTION "Ghost search", ROMX',
+              'DemoSearchLists:',dw([f'DemoSearch{i}' for i in range(len(CELLS))])]
+    for i in range(len(CELLS)):
+        checks = search_candidates(i)
+        parts += [f'DemoSearch{i}:', db([len(checks),*checks])]
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text('\n'.join(parts)+'\n')
     print(f'{len(common)} shared tiles and up to {max(counts)} per view; {len(scenes)} views, {len(captions)} panels')

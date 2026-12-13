@@ -32,6 +32,12 @@ DEF MENU_ITEM_ALL EQU 17
 DEF MENU_GUEST EQU 18
 DEF MENU_LAUNDRY_GUEST EQU 19
 DEF MENU_ROOM_COMMAND EQU 20
+DEF GHOST_PATROL EQU 1
+DEF GHOST_TRACK EQU 2
+DEF GHOST_LAST EQU 3
+DEF GHOST_SEARCH EQU 4
+DEF GHOST_SIGHT EQU 5
+DEF rDIV EQU $FF04
 DEF CHASE_GRACE_FRAMES EQU 150
 DEF CHASE_STEP_FRAMES EQU 78
 
@@ -55,7 +61,13 @@ wHint:: ds 2
 wInventory:: ds 1 ; 0 → te-nugui → oil → lantern
 wBolt:: ds 1
 wBottle:: ds 1
-wClueChase:: ds 1 ; at most once per stage, restored on retry
+wGhostMode:: ds 1
+wGhostFacing:: ds 1
+wGhostGoal:: ds 1
+wGhostRng:: ds 1
+wGhostSearchCount:: ds 1
+wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
+wHideTimer:: ds 1
 wViewActive:: ds 2
 wViewPending:: ds 2
 wUploadBank:: ds 1
@@ -159,7 +171,7 @@ ResetPrologue:
     ld [wInventory], a
     ld [wBolt], a
     ld [wBottle], a
-    ld [wClueChase], a
+    ld [wGhostMode], a
     ld a, ST_INTRO
     ld [wState], a
     jp Refresh
@@ -199,7 +211,7 @@ UpdateDemo:
     cp ST_CLEAR
     ret z
     cp ST_HIDE
-    jp z, HideTick
+    jr z, .hidden
     cp ST_CAUGHT
     jr z, .retry
     ld a, [wMenu]
@@ -210,10 +222,13 @@ UpdateDemo:
 .navigate:
     call Navigation
 .tick:
-    ld a, [wState]
-    cp ST_CHASE
-    jp z, ChaseTick
-    ret
+    ld a,[wState]
+    cp ST_CLEAR
+    ret z
+    jp GhostTick
+.hidden:
+    call GhostTick
+    jp HideTick
 .retry:
     ld a, [wJoyPressed]
     and PAD_A
@@ -241,38 +256,32 @@ SpawnSafe:
     xor a
     ld [wMenu], a
     ld [wFacing], a
-    ld [wClueChase], a
     ld [wState], a
     ld [wHint], a
     ld [wHint+1], a
     inc a
     ld [wShowArrival], a
-    jp Refresh
-
-; Once per stage, reading the local clue also alerts a nearby spirit.
-; After obtaining the item, another spirit can appear only if not already chased.
-AlertClue:
-    ld a, [wClueChase]
-    and a
-    ret nz
-    inc a
-    ld [wClueChase], a
-    ld a, [wInventory]
-AlertSpirit:
-    ld b,a
-    ld a, [wState]
-    cp ST_CHASE
-    ret z
-    ld a, b
-    ld hl, DemoSpawns
+    ld a,[wInventory]
+    cp 3
+    jr c,.stage
+    ld a,2
+.stage:
+    ld hl,DemoSpawns
     call OffsetHL
-    ld a, [hl]
-    ld [wEnemy], a
-    ld a, ST_CHASE
-    ld [wState], a
-    ld a, CHASE_GRACE_FRAMES
-    ld [wTimer], a
-    jp StepSound
+    ld a,[hl]
+    ld [wEnemy],a
+    ldh a,[rDIV]
+    and a
+    jr nz,.seed
+    inc a
+.seed:
+    ld [wGhostRng],a
+    and 3
+    ld [wGhostFacing],a
+    ld a,CHASE_GRACE_FRAMES
+    ld [wTimer],a
+    call NewPatrolGoal
+    jp Refresh
 
 ; Returns the heading of the room's only doorway, or $ff in a corridor.
 RoomExitDirection:
@@ -506,22 +515,12 @@ InspectRite:
 
 ReadLaundry:
     ld hl,DemoTextReadLaundry
-    ld b,0
-    jr Clue
+    jp ShowHint
 ReadKitchen:
     ld hl,DemoTextReadKitchen
-    ld b,1
-    jr Clue
+    jp ShowHint
 ReadOld:
     ld hl,DemoTextReadOld
-    ld b,2
-Clue:
-    ld a,[wInventory]
-    cp b
-    jp nz,ShowHint
-    push hl
-    call AlertClue
-    pop hl
     jp ShowHint
 
 GiveCloth:
@@ -550,12 +549,6 @@ Collect:
     jr nz,HintHaveItem
     inc a
     ld [wInventory],a
-    xor a
-    ld [wClueChase],a
-    push hl
-    ld a,b
-    call AlertSpirit
-    pop hl
     jp ShowHint
 OpenBolt:
     ld a,1
@@ -581,18 +574,14 @@ WrongOil:
     ld hl,DemoTextWrongOil
     jp ShowHint
 HideInCloset:
-    ld a, [wState]
-    cp ST_CHASE
-    ld hl,DemoTextNoChase
-    jr nz, ShowHint
-    ; Hiding buys time only if the spirit has not already come close enough.
+    ; A closet blocks sight. A nearby ghost can catch up before entry.
     call EnemyAdjacent
     ld hl,DemoTextNoHide
     jr z, ShowHint
     ld a, ST_HIDE
     ld [wState], a
     ld a, 95
-    ld [wTimer], a
+    ld [wHideTimer], a
     jp Refresh
 ShowHint:
     ld a,l
@@ -629,25 +618,223 @@ MenuDefinitions:
     menu_record DemoTextLaundryGuest, 3, GiveCloth, WrongCloth, InspectResident
     menu_record DemoTextRoomCommands, 4, 0, 0, 0
 
-ChaseTick:
-    ld a, [wLocation]
-    ld b, a
-    ld a, [wEnemy]
+; Choose a destination other than the current tile. The LFSR seed comes
+; from the hardware divider when the player starts/retries.
+NewPatrolGoal:
+    ld a,GHOST_PATROL
+    ld [wGhostMode],a
+    ld a,[wState]
+    cp ST_HIDE
+    jr z,.choose
+    xor a ; ST_EXPLORE
+    ld [wState],a
+.choose:
+    ld a,DEMO_CELL_COUNT
+    call GhostRandomBelow
+    ld b,a
+    ld a,[wEnemy]
     cp b
-    jr z, Caught
-    ld hl, wTimer
+    jr z,.choose
+    ld a,b
+    ld [wGhostGoal],a
+    jp Refresh
+
+; A = exclusive upper bound (1..80), returns A in [0,bound).
+GhostRandomBelow:
+    ld b,a
+.loop:
+    ld a,[wGhostRng]
+    srl a
+    jr nc,.save
+    xor $b8
+.save:
+    ld [wGhostRng],a
+    and $7f
+    cp b
+    jr nc,.loop
+    ret
+
+; Z when the hero is found straight ahead within five traversable sight
+; edges. Sight edges stop at all partitions even though movement can use doors.
+GhostSeesHero:
+    ld a,[wGhostFacing]
+    ld e,a
+    ld a,GHOST_SIGHT
+    ld d,a
+    ld a,[wEnemy]
+.loop:
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    ld bc,DemoSightNeighbors
+    add hl,bc
+    ld a,e
+    call OffsetHL
+    ld a,[hl]
+    cp $ff
+    jr z,.notSeen
+    ld b,a
+    ld a,[wLocation]
+    cp b
+    ret z
+    ld a,b
+    dec d
+    jr nz,.loop
+.notSeen:
+    or 1
+    ret
+
+GhostObserve:
+    ld a,[wState]
+    cp ST_HIDE
+    jr z,.lost
+    call GhostSeesHero
+    jr nz,.lost
+    ld a,[wLocation]
+    ld [wGhostGoal],a
+    ld a,[wGhostMode]
+    cp GHOST_TRACK
+    ret z
+    ld a,GHOST_TRACK
+    ld [wGhostMode],a
+    ld a,ST_CHASE
+    ld [wState],a
+    jp Refresh
+.lost:
+    ld a,[wGhostMode]
+    cp GHOST_TRACK
+    ret nz
+    ; Update on the one frame that visibility is broken (e.g. stepping
+    ; around a T-junction), then never read the hero's location for this goal.
+    ld a,[wLocation]
+    ld [wGhostGoal],a
+    ld a,GHOST_LAST
+    ld [wGhostMode],a
+    jp Refresh
+
+GhostTick:
+    ld a,[wGhostMode]
+    and a
+    ret z
+    call GhostContact
+    jp z,Caught
+    call GhostObserve
+    ld hl,wTimer
     dec [hl]
     ret nz
-    ld [hl], CHASE_STEP_FRAMES
-    call PursuitStep
-    ld [wEnemy], a
+    ld [hl],CHASE_STEP_FRAMES
+    ld a,[wGhostGoal]
+    ld b,a
+    ld a,[wEnemy]
     cp b
-    jr z, Caught
-    xor a
-    ld [wHint], a
-    ld [wHint+1], a
-    call StepSound
+    jr z,.arrived
+    call PathStep
+    ld c,a
+    ; Face the direction actually travelled, not the bearing to the goal.
+    ld a,[wEnemy]
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    ld de,DemoNeighbors
+    add hl,de
+    ld e,0
+.heading:
+    ld a,[hli]
+    cp c
+    jr z,.step
+    inc e
+    jr .heading
+.step:
+    ld a,e
+    ld [wGhostFacing],a
+    ld a,c
+    ld [wEnemy],a
+    call GhostContact
+    jp z,Caught
+    call GhostObserve
+    call GhostFootstep
+    ld a,[wGhostGoal]
+    ld b,a
+    ld a,[wEnemy]
+    cp b
+    jp nz,Refresh
+.arrived:
+    ld a,[wGhostMode]
+    cp GHOST_PATROL
+    jp z,NewPatrolGoal
+    cp GHOST_LAST
+    jr z,BuildGhostSearch
+    cp GHOST_SEARCH
+    jr z,NextGhostSearch
     jp Refresh
+
+GhostContact:
+    ld a,[wState]
+    cp ST_HIDE
+    jr z,.hidden
+    ld a,[wEnemy]
+    ld b,a
+    ld a,[wLocation]
+    cp b
+    ret
+.hidden:
+    or 1
+    ret
+
+; Use the loss cell's precomputed doorway and junction candidates. The
+; search is anchored here; reaching a candidate never starts another list.
+BuildGhostSearch:
+    ld a,GHOST_SEARCH
+    ld [wGhostMode],a
+    ld a,BANK(DemoSearchLists)
+    ld [MBC5_ROM_BANK_LO],a
+    ld a,[wEnemy]
+    add a
+    ld hl,DemoSearchLists
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    ld a,[hli]
+    ld [wGhostSearchCount],a
+    and a
+    jr z,.restore
+    ld c,a
+    ld b,0
+    ld de,wGhostSearch
+    call CopyRAM
+.restore:
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+NextGhostSearch:
+    ld a,[wGhostSearchCount]
+    and a
+    jp z,NewPatrolGoal
+    call GhostRandomBelow
+    ld hl,wGhostSearch
+    call OffsetHL
+    ld a,[hl]
+    ld [wGhostGoal],a
+    push hl
+    ld hl,wGhostSearchCount
+    dec [hl]
+    ld a,[hl]
+    ld hl,wGhostSearch
+    call OffsetHL
+    ld a,[hl]
+    pop hl
+    ld [hl],a
+    jp Refresh
+
+GhostFootstep:
+    ld a,[wGhostMode]
+    cp GHOST_PATROL
+    jp nz,StepSound
+    call EnemyAdjacent
+    jp z,StepSound
+    ret
 
 ; Z if the enemy could reach the player in its very next step.
 EnemyAdjacent:
@@ -680,19 +867,26 @@ Caught:
     jp Refresh
 
 HideTick:
-    ld hl, wTimer
+    ld hl,wHideTimer
+    ld a,[hl]
+    and a
+    jr z,.waitClear
     dec [hl]
-    jr z, .pass
-    ld a, [hl]
-    cp 75
-    jp z, StepSound
-    ret
-.pass:
-    ld a, ST_EXPLORE
-    ld [wState], a
-    ld a, 1
-    ld [wShowArrival], a
-    ld hl, DemoTextRecovered
+    ret nz
+.waitClear:
+    ld a,[wGhostMode]
+    cp GHOST_PATROL
+    ret nz
+    ld a,[wLocation]
+    ld b,a
+    ld a,[wEnemy]
+    cp b
+    ret z
+    xor a ; ST_EXPLORE
+    ld [wState],a
+    ld a,1
+    ld [wShowArrival],a
+    ld hl,DemoTextRecovered
     jp ShowHint
 
 ; No continuous BGM; the footstep uses the hardware's finite length counter.
@@ -962,9 +1156,15 @@ DrawCompass:
     jp CopyRAM
 
 DrawSpirit:
+    ld a,[wGhostMode]
+    and a
+    ret z
     ld a,[wState]
+    cp ST_EXPLORE
+    jr z,.visible
     cp ST_CHASE
     ret nz
+.visible:
     call RoomExitDirection
     ret nz
     call PoseIndex
