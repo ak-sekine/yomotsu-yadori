@@ -19,6 +19,7 @@ def walk_ray(origin, heading, column):
     x, y = origin
     stepx, stepy = (1 if dx > 0 else -1), (1 if dy > 0 else -1)
     dist_x, dist_y = (0.5/abs(dx) if dx else math.inf), (0.5/abs(dy) if dy else math.inf)
+    from stages import DOORS, ROOM_SPECS, AT
     while True:
         if dist_x < dist_y:
             nxt, wall, dist = (x+stepx,y), (1 if stepx>0 else 3), dist_x
@@ -26,7 +27,9 @@ def walk_ray(origin, heading, column):
         else:
             nxt, wall, dist = (x,y+stepy), (2 if stepy>0 else 0), dist_y
             dist_y += 1/abs(dy)
-        if nxt not in CELLS:
+        pair=frozenset(((x,y),nxt))
+        shares_room = AT[x,y] in ROOM_SPECS or AT.get(nxt) in ROOM_SPECS
+        if nxt not in CELLS or pair in DOORS or shares_room:
             return CELLS.index((x,y)), wall, 2*dist
         x,y = nxt
 
@@ -87,7 +90,7 @@ class PrototypeViewTests(unittest.TestCase):
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 62)
+        self.assertEqual(len(CELLS), 80)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -96,12 +99,32 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(len(first),10)
             second = path_between(start,end,wing,first[1:-1])
             self.assertEqual(len(second),10)
-            self.assertTrue(set(first[1:-1]) & CLOSETS.keys())
-            self.assertTrue(set(second[1:-1]) & CLOSETS.keys())
+            for route in (first,second):
+                cover = {MODEL['neighbor'](CELLS[p],d) for p in route for d in range(4)}
+                self.assertTrue(cover & CLOSETS.keys())
         for x in (6,13):
             for y in (0,4):
                 self.assertEqual(MODEL['neighbor']((x,y),3), AT[x-1,y])
                 self.assertEqual(MODEL['neighbor']((x,y),1), AT[x+1,y])
+
+    def test_only_rooms_have_commands_and_each_has_a_real_partition(self):
+        from stages import AT, CLOSETS, DOORS, PROPS, ROOM_SPECS
+        neighbor, sight = MODEL['neighbor'], MODEL['sight_neighbor']
+        self.assertEqual(len(ROOM_SPECS), 22)
+        self.assertTrue(set(CLOSETS) | set(PROPS) <= ROOM_SPECS.keys())
+        self.assertEqual(len(DOORS), len(ROOM_SPECS))
+        for cell,(entry,_) in ROOM_SPECS.items():
+            pos=CELLS[cell]
+            direction=DIRS.index((entry[0]-pos[0],entry[1]-pos[1]))
+            opposite=(direction+2)%4
+            self.assertNotIn(AT[entry], ROOM_SPECS)
+            self.assertEqual([neighbor(pos,d) for d in range(4) if neighbor(pos,d)!=255], [AT[entry]])
+            self.assertEqual(neighbor(entry,opposite), cell)
+            for c,d in ((cell,direction),(AT[entry],opposite)):
+                self.assertEqual(sight(CELLS[c],d),255, 'partition blocks line of sight')
+                self.assertIn((c,d),MODEL['DOOR_ART'])
+                self.assertEqual(TRACE(tuple(WALLS(c,d)),79)[:2], (c,d))
+                self.assertIn(3, RENDER(c,d).crop((45,15,115,47)).tobytes(), 'door has visible art')
 
     def test_interactables_and_hiding_spaces_are_drawn_on_solid_walls(self):
         facing = MODEL['PROP_FACES'] | MODEL['HIDE_FACES']

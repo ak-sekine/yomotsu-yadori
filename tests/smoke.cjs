@@ -176,7 +176,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),0,'control returns after hiding');
     panelShows('Recovered');
   };
-  const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoRegions'));
+  const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
   const route = (...points) => {
     for (const point of points) {
       assert.notEqual(val('wState'),5,'route must remain alive');
@@ -196,7 +196,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const check = (cell, choice=0) => inspect(faceTarget(cell,0),choice);
   const cover = (cell) => hide(faceTarget(cell,1));
   const verifyView = () => {
-    const i=val('wViewActive');
+    const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
     assert.equal(i,val('wLocation')*4+val('wFacing'));
     const address=romOffset('DemoView'+i);
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),rom.subarray(address,address+viewTiles));
@@ -213,49 +213,48 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(0);
   panelShows('RiteMissing');
 
-  // The south bridge is present, but must not bypass the first stage.
-  route(1,2,27,28,29,30,59);
-  go([1],59); run(22); panelShows('NeedCloth');
-  route(30,29,28,27,2,1,25,23,22,3);
+  // The fusuma connects the first room to a movement-only corridor.
+  route(37);
+  run(24); verifyView();
+  keys('A','A'); run(24); panelShows('NoTargets');
+  keys('B','down','A'); run(24); panelShows('NoTargets');
+  keys('B','B');
+  route(2,38,39,40,41,77);
+  run(24); verifyView(); // the view index must work beyond 255
+  go([1],77); run(22); panelShows('NeedCloth');
+  route(41,40,39,38,2,37,35,33,31,25,3);
   check(3); panelShows('ReadLaundry',null,'far'); assert.equal(val('wState'),2);
-  run(1300);
-  panelShows('Caught');
+  run(1600); panelShows('Caught');
   press('A'); assert.equal(val('wLocation'),1); assert.equal(val('wInventory'),0);
-  route(25,23,22,3,18,19,20,5,21,4);
+  route(2,37,35,33,31,25,26,27,28,29,30,32,4);
   check(4,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
   check(4); panelShows('GotCloth',null,'far'); assert.equal(val('wInventory'),1);
-  // Retreat south: the guest starts north of the drying room.
-  route(24,26);
-  cover(26);
-  route(30,59,6); check(6); panelShows('ReadKitchen',null,'far');
-  // Find the empty bottle on the north side while the guest starts south.
-  route(40,7,37,31,32,33,9);
-  cover(9);
-  route(33,34,35,36,38,39,8);
+  route(32,34,36,19);
+  cover(19);
+  route(36,41,77,54,6); check(6); panelShows('ReadKitchen',null,'far');
+  route(54,52,50,48,42,43,44,9); cover(9);
+  route(44,45,46,47,49,51,53,8);
   check(8,1); panelShows('WrongOil');
   check(8); panelShows('NeedBottle');
-  route(39,38,36,35,34,33,9); check(9); assert.equal(val('wBottle'),1);
-  route(33,34,35,36,38,39,8); check(8); assert.equal(val('wInventory'),2);
-  run(1300); panelShows('Caught');
+  route(53,51,49,47,46,45,44,9); check(9); assert.equal(val('wBottle'),1);
+  route(44,45,46,47,49,51,53,8); check(8); assert.equal(val('wInventory'),2);
+  run(1700); panelShows('Caught');
   press('A'); assert.equal(val('wInventory'),2);
 
-  // Reach the old wing over the north bridge; go past the new landmarks.
-  route(25,23,22,3,18,19,20,5,21,58,31,32,33,34,35,36,60,11);
+  route(2,37,35,33,31,25,26,27,28,29,30,76,42,43,44,45,46,47,78,60,11);
   check(11); panelShows('ReadOld',null,'far');
-  route(49,51); cover(51);
-  route(53,17,54,55,56);
-  go([0],56); run(22); panelShows('NeedBolt');
-  route(57,16,13); check(13); panelShows('BoltOpen');
-  route(16,57,56,15); check(15); assert.equal(val('wInventory'),3);
+  route(60,65,67,22); cover(22);
+  route(67,69,17,71,72,73);
+  go([0],73); run(22); panelShows('NeedBolt');
+  route(74,75,70,13); check(13); panelShows('BoltOpen');
+  route(70,75,74,73,15); check(15); assert.equal(val('wInventory'),3);
   assert.equal(val('wEnemy'),16);
   assert.equal(val('wState'),2);
-  // The east fork leads towards that guest. Instead go west through the
-  // courtyard, wait long enough for the actor to start moving, then hide.
-  route(56,55,54,14);
+  route(73,72,71,14);
   run(160);
-  assert.notEqual(val('wEnemy'),16,'the guest moves during the retreat');
+  assert.notEqual(val('wEnemy'),16,'the guest follows through a room door');
   cover(14);
-  route(54,17,61,10,44,43,42,41,6,59,30,29,28,27,2,1,0);
+  route(71,17,79,59,58,57,56,55,54,77,41,40,39,38,2,37,0);
   verifyView(); shot('stage3-return');
   check(0);
   assert.equal(val('wState'),6);

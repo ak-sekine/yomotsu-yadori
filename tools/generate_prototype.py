@@ -4,7 +4,7 @@ import argparse
 import runpy
 import unicodedata
 from collections import Counter, deque
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -30,7 +30,15 @@ def offset(p, direction):
 
 def neighbor(p, d):
     dest = offset(p, d)
-    return CELLS.index(dest) if dest in CELLS else 255
+    nxt = AT.get(dest,255)
+    if nxt == 255:
+        return nxt
+    if AT[p] in ROOM_SPECS or nxt in ROOM_SPECS:
+        return nxt if frozenset((p,dest)) in DOORS else 255
+    return nxt
+
+def sight_neighbor(p, d):
+    return 255 if frozenset((p,offset(p,d))) in DOORS else neighbor(p,d)
 
 def next_step(enemy, player):
     todo = deque([(enemy, enemy)])
@@ -68,7 +76,9 @@ def wall_edges(pos, direction):
 
     for index,(x,y) in enumerate(CELLS):
         for heading,(dx,dy) in enumerate(DIRS):
-            if neighbor((x,y),heading) != 255:
+            if (origin[0]-x)*dx+(origin[1]-y)*dy > 0:
+                continue  # see the partition from the side facing the camera
+            if sight_neighbor((x,y),heading) != 255:
                 continue  # an open map edge cannot occlude the view
             cx,cy = 2*x+dx,2*y+dy
             a,b = sorted((camera(cx-dy,cy+dx),camera(cx+dy,cy-dx)))
@@ -167,6 +177,20 @@ def wall_art(kind):
         rect(47,20,81,49,1,2)
         dr.polygon([(58,44),(62,33),(67,27),(70,37),(75,44)],fill=0,outline=3)
         line(48,59,81,59,3)
+    elif kind in ('wooddoor','fusuma'):
+        if kind == 'fusuma':
+            dr.rectangle((5,2,122,63),fill=3)
+            for left,right in ((9,62),(65,118)):
+                rect(left,5,right,61,0,2)
+                rect(left+1,48,right-1,59,1)
+            dr.ellipse((54,32,60,39), fill=3)
+            dr.ellipse((67,32,73,39), fill=3)
+        else:
+            rect(20,2,107,63,3)
+            rect(24,6,103,63,1,3)
+            for x in (39,55,71,87):
+                line(x,7,x,62,2)
+            rect(87,32,95,39,3)
     elif kind == 'shelf':
         rect(23,12,105,57,2,3)
         for y in (28,52):
@@ -204,8 +228,18 @@ ART = {(c,PROP_FACES[c]):wall_art(kind) for c,(_,kind) in PROPS.items()}
 ART.update({(c,d):wall_art('closet') for c,d in HIDE_FACES.items()})
 for coord,(facing,kind) in LANDMARKS.items():
     cell = AT[coord]
-    assert neighbor(coord,facing) == 255 and (cell,facing) not in ART
-    ART[cell,facing] = wall_art(kind)
+    assert sight_neighbor(coord,facing) == 255 and (cell,facing) not in ART
+    if neighbor(coord,facing) == 255:
+        ART[cell,facing] = wall_art(kind)
+
+DOOR_ART = {}
+for room,(entry,kind) in ROOM_SPECS.items():
+    pos = CELLS[room]
+    dr = DIRS.index((entry[0]-pos[0],entry[1]-pos[1]))
+    for key in ((room,dr),(AT[entry],(dr+2)%4)):
+        assert key not in ART
+        DOOR_ART[key] = wall_art(kind)
+ART.update(DOOR_ART)
 
 def view(pos, direction):
     """Perspective view of the first solid map boundary along each column."""
@@ -225,9 +259,9 @@ def view(pos, direction):
         top,bottom = HORIZON-height,HORIZON-1+height
         dr.line((column,top,column,bottom),fill=1 if front else 2)
         art = ART.get((cell,heading))
-        if front and art is not None:
+        if art is not None and (front or (cell,heading) in DOOR_ART):
             u = min(127,int(across*128))
-            for py in range(top+1,bottom):
+            for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 im.putpixel((column,py),art[u,(py-top)*64//(2*height)])
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
@@ -353,6 +387,7 @@ def generate(out):
               'DemoViews:',dw([f'DemoView{i}' for i in range(len(scenes))]),
               'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
+              'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoRegions:',db(REGIONS),'DemoSpawns:',db(SPAWNS),
               'DemoPursuit:',dw([f'DemoPath{i}' for i in range(len(CELLS))])]
     for e in range(len(CELLS)):

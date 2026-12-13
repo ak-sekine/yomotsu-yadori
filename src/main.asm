@@ -37,7 +37,7 @@ DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
-DEF DEMO_CELL_COUNT EQU 62
+DEF DEMO_CELL_COUNT EQU 80
 DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
 SECTION "Prototype WRAM", WRAM0
@@ -53,8 +53,8 @@ wInventory:: ds 1 ; 0 → te-nugui → oil → lantern
 wBolt:: ds 1
 wBottle:: ds 1
 wClueChase:: ds 1 ; at most once per stage, restored on retry
-wViewActive:: ds 1
-wViewPending:: ds 1
+wViewActive:: ds 2
+wViewPending:: ds 2
 wUploadBank:: ds 1
 wUploadLeft:: ds 1 ; number of private art tiles
 wUploadSource:: ds 2
@@ -105,6 +105,7 @@ Main:
     call CopyRAM
     ld a, $ff
     ld [wViewActive], a
+    ld [wViewActive+1], a
     call BuildImage
 .bootArt:
     call UploadArt
@@ -113,6 +114,8 @@ Main:
     jr nz, .bootArt
     ld a, [wViewPending]
     ld [wViewActive], a
+    ld a,[wViewPending+1]
+    ld [wViewActive+1],a
     ld a, DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ld b, a
     ld de, $9800
@@ -307,14 +310,9 @@ Navigation:
     xor 2
     jr .turn
 .forward:
-    ld a, [wFacing]
-    ld b, a
-    ld a, [wLocation]
-    add a
-    add a
-    add b
-    ld hl, DemoNeighbors
-    call OffsetHL
+    call PoseIndex
+    ld de, DemoNeighbors
+    add hl, de
     ld a, [hl]
     cp $ff
     ret z
@@ -425,14 +423,7 @@ OpenTargets:
     add MENU_ITEM_NONE
     jr .open
 .local:
-    ld a, [wLocation]
-    add a
-    add a
-    ld b, a
-    ld a, [wFacing]
-    add b
-    ld l, a
-    ld h, 0
+    call PoseIndex
     add hl, hl
     ld bc, LocationTargets
     add hl, bc
@@ -690,6 +681,16 @@ OffsetHL:
     inc h
     ret
 
+; HL is the 16-bit pose index: location * 4 + facing.
+PoseIndex:
+    ld a,[wLocation]
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    ld a,[wFacing]
+    jp OffsetHL
+
 BuildImage:
     xor a
     ld [wDirty], a
@@ -699,26 +700,27 @@ BuildImage:
     jr z, .dark
     cp ST_CLEAR
     jr z,.ending
-    ld a, [wLocation]
-    add a
-    add a
-    ld b, a
-    ld a, [wFacing]
-    add b
+    call PoseIndex
     jr .view
 .dark:
-    ld a, DEMO_CELL_COUNT*4
+    ld hl, DEMO_CELL_COUNT*4
     jr .view
 .ending:
-    ld a,DEMO_CELL_COUNT*4+1
+    ld hl, DEMO_CELL_COUNT*4+1
 .view:
+    ld a,l
     ld [wViewPending],a
-    ld b,a
+    ld a,h
+    ld [wViewPending+1],a
     xor a
     ld [wUploadLeft],a
     ld a,[wViewActive]
-    cp b
+    cp l
+    jr nz,.new
+    ld a,[wViewActive+1]
+    cp h
     jr z,.viewBank
+.new:
     ld a,[wImageTileMode]
     xor LCDCF_BG8000
     ld [wImageTileMode],a
@@ -729,20 +731,20 @@ BuildImage:
     ld [wUploadDest+1],a
     xor a
     ld [wUploadDest],a
-    ld a,b
-    ld hl,DemoViewCounts
-    call OffsetHL
+    push hl
+    ld de,DemoViewCounts
+    add hl,de
     ld a,[hl]
     ld [wUploadLeft],a
+    pop hl
 .viewBank:
-    ld a,b
-    ld hl,DemoViewBanks
-    call OffsetHL
+    push hl
+    ld de,DemoViewBanks
+    add hl,de
     ld a,[hl]
     ld [wUploadBank],a
     ld [MBC5_ROM_BANK_LO],a
-    ld l,b
-    ld h,0
+    pop hl
     add hl,hl
     ld de,DemoViews
     add hl,de
@@ -810,14 +812,9 @@ DrawGuest:
     ld a,[wState]
     cp ST_CHASE
     ret nz
-    ld a,[wLocation]
-    add a
-    add a
-    ld b,a
-    ld a,[wFacing]
-    add b
-    ld hl,DemoNeighbors
-    call OffsetHL
+    call PoseIndex
+    ld de,DemoSightNeighbors
+    add hl,de
     ld a,[wEnemy]
     cp [hl]
     ret nz
@@ -1021,6 +1018,8 @@ DrawStep:
     ld [wDrawRow],a
     ld a,[wViewPending]
     ld [wViewActive],a
+    ld a,[wViewPending+1]
+    ld [wViewActive+1],a
     ld hl,wBgSelect
     ld a,[hl]
     xor LCDCF_BG9C00

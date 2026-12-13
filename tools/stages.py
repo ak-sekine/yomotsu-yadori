@@ -3,25 +3,43 @@
 # North is -Y. Inner courtyards are not walkable. Intermediate cells are real
 # steps, not room-to-room shortcuts.
 ANCHORS = [
-    (0,5),(0,4),(1,4),(0,0),(5,1),(4,0),
-    (7,4),(7,2),(12,3),(9,1),(12,4),
-    (14,0),(16,0),(19,3),(15,3),(17,3),(19,4),(14,4),
+    (0,5),(1,5),(1,4),(0,-1),(4,1),(4,-1),
+    (7,5),(8,2),(13,3),(9,1),(11,5),
+    (14,-1),(16,0),(20,3),(15,3),(17,3),(19,5),(14,4),
+]
+# Each room has one explicit doorway; other adjacent tiles are solid walls.
+# Kind denotes the partition, not a command or a hiding spot.
+ROOM_SPECS = {
+    0: ((0,4),'fusuma'), 1: ((1,4),'wooddoor'), 3: ((0,0),'wooddoor'),
+    4: ((5,1),'wooddoor'), 5: ((4,0),'fusuma'),
+    6: ((7,4),'wooddoor'), 7: ((7,2),'wooddoor'), 8: ((12,3),'wooddoor'),
+    9: ((9,0),'wooddoor'), 10: ((11,4),'wooddoor'),
+    11: ((14,0),'wooddoor'), 13: ((19,3),'wooddoor'),
+    14: ((15,4),'fusuma'), 15: ((17,4),'fusuma'), 16: ((19,4),'fusuma'),
+}
+EXTRA_ROOMS = [
+    ((-1,2),(0,2),'fusuma'), ((6,3),(5,3),'fusuma'),
+    ((8,5),(8,4),'wooddoor'), ((13,1),(12,1),'wooddoor'),
+    ((13,2),(14,2),'fusuma'), ((17,-1),(17,0),'fusuma'),
+    ((18,5),(18,4),'fusuma'),
 ]
 def ring(first_x):
-    return [(x,y) for y in range(5) for x in range(first_x, first_x+6)
+    return [(x,y) for y in range(5) for x in range(first_x,first_x+6)
             if y in (0,4) or x in (first_x,first_x+5)]
 
-CELLS = ANCHORS + [p for p in (ring(0)+ring(7)+ring(14)+
-    [(6,0),(6,4),(13,0),(13,4)]) if p not in ANCHORS]
-REGIONS = [1 if x <= 6 else 2 if x <= 13 else 3 for x,y in CELLS]
-SPAWNS = (5,10,16)
+CELLS = ANCHORS + [pos for pos,_,_ in EXTRA_ROOMS]
+ROOM_SPECS.update({len(ANCHORS)+i: (entry,kind)
+                   for i,(_,entry,kind) in enumerate(EXTRA_ROOMS)})
+CELLS += [p for p in ring(0)+ring(7)+ring(14)+[(6,0),(6,4),(13,0),(13,4)]
+          if p not in CELLS]
 AT = {p:i for i,p in enumerate(CELLS)}
-CLOSETS = {0:2,5:0,9:1,14:0,16:1}
-CLOSETS.update({AT[p]: d for p,d in [
-    ((0,2),3),((5,3),1),((8,4),2),((12,1),1),
-    ((14,2),3),((17,0),0),((18,4),2),
-]})
-# Visible landmarks have no associated commands.
+def wing(x):
+    return 1 if x <= 6 else 2 if x <= 13 else 3
+REGIONS = [wing(ROOM_SPECS[i][0][0] if i in ROOM_SPECS else x)
+           for i,(x,_) in enumerate(CELLS)]
+DOORS = {frozenset((CELLS[i], entry)):kind for i,(entry,kind) in ROOM_SPECS.items()}
+SPAWNS = (5,10,16)
+CLOSETS = {0:2,5:0,9:2,14:0,16:2, **{i:0 for i in range(18,25)}}
 LANDMARKS = {
     (0,1): (3,'shoji'), (2,0): (0,'shoji'), (3,4): (0,'alcove'),
     (4,4): (2,'shoji'), (7,1): (3,'shelf'), (8,0): (2,'shelf'),
@@ -35,13 +53,15 @@ PROPS = {0:('Rite','futa'),1:('Host','desk'),3:('LaundryNote','notice'),
          11:('OldNote','notice'),13:('Bolt','bolt'),15:('Lantern','lantern')}
 ARRIVALS = [
     'もとの きゃくしつ。','ちょうば。 おかみが いる。',
-    'ほんかんの ろうか。','ものほしばの うら。','ものほしば。','となりの きゃくしつ。',
-    'ちゅうぼうへ つづく ろうか。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
-    'はいぜんの ろうか。','きゅうかんの いりぐち。','きゅうかんの ろうか。',
-    'かわぞいの わたりろうか。','きゅうかんの きゃくしつ。','みおくりの ま。','はなれの きゃくしつ。','おくの ろうか。']
+    'ほんかんの ろうか。','せんたくべや。','ものほしば。','となりの きゃくしつ。',
+    'ちゅうぼうの しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
+    'なかいの へや。','きゅうかんの こべや。','きゅうかんの ろうか。',
+    'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','みおくりの ま。','はなれの きゃくしつ。','おくの ろうか。']
 # For corridor steps describe the branch, rather than naming every square a room.
-for x,y in CELLS[len(ANCHORS):]:
-    if x in (6,13):
+for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
+    if i in ROOM_SPECS:
+        line = 'あきべや。'
+    elif x in (6,13):
         line = 'わたりろうか。'
     elif x <= 5:
         line = {0:'ほんかんの きたろうか。',4:'ほんかんの みなみろうか。'}.get(y,
@@ -76,7 +96,7 @@ TEXT = {
     'OldNote': (' みおくりの まの ふだ',),
     'Bolt': (' かけがね',),
     'Lantern': (' とうろう',),
-    'Host1': ('「ものほしばの うらに',' わたしの メモが あるよ」',),
+    'Host1': ('「せんたくべやに',' わたしの メモが あるよ」',),
     'Host2': ('「つぎは あぶらだね。',' ちゅうぼうで さがしな」',),
     'Host3': ('「とうろうは きゅうかんの',' みおくりの まに あるよ」',),
     'Host4': ('「そろったね。 めを さました',' へやで ひを ともすんだよ」',),
@@ -89,7 +109,7 @@ TEXT = {
     'NeedBottle': ('あぶらを いれる','あきびんが ひつようだ。',),
     'WrongOil': ('かめの なかみは みずだ。',),
     'GotOil': ('あぶらを びんに いれた。','つぎは きゅうかんの とうろう。',),
-    'ReadOld': ('「みおくりの まの とびらは',' ひがしの かわろうかで',' かけがねを はずすこと」',),
+    'ReadOld': ('「みおくりの まの とびらは',' かわぞいの どうぐべやで',' かけがねを はずすこと」',),
     'BoltOpen': ('かけがねを はずした。','みおくりの まが ひらいた。',),
     'GotLantern': ('とうろうを とった。','もとの へやへ もどろう。',),
     'HaveItem': ('もう もっている。',),
