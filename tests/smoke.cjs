@@ -198,22 +198,27 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const cover = (cell) => hide(faceTarget(cell,1));
   const verifyView = () => {
     const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
-    assert.equal(i,val('wLocation')*4+val('wFacing'));
+    const intro = val('wState')===4;
+    assert.equal(i,intro && val('wIntroPage')>0 ? neighbors.length+2 : val('wLocation')*4+val('wFacing'));
     const address=romOffset('DemoView'+i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
     const hud=romOffset('DemoCompass')+val('wFacing')*4;
-    expected.set(rom.subarray(hud,hud+3),width-3);
+    if (!intro) expected.set(rom.subarray(hud,hud+3),width-3);
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
     for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),rom[address+viewTiles+n]);
   };
-  panelShows('IntroFall');
+  panelShows('IntroFall'); verifyView(); shot('intro-fusuma-closed');
   for(const name of ['IntroHost','IntroThreat','IntroReturn']) {
-    press('A'); run(18); panelShows(name);
+    press('A'); run(24); panelShows(name);
+    assert.equal(val('wLocation'),0,'dialogue stays in the first guest room');
+    assert.equal(val('wFacing'),0,'dialogue keeps facing the same fusuma');
+    verifyView();
+    if (name==='IntroHost') shot('intro-host');
   }
-  press('A'); run(22);
-  panelShows('Arrival0');
+  press('A'); run(24);
+  panelShows('Arrival0'); verifyView();
   check(0);
   panelShows('RiteMissing');
 

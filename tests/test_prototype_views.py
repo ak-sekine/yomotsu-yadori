@@ -45,6 +45,19 @@ class PrototypeViewTests(unittest.TestCase):
                     self.assertTrue(line.strip())
                     self.assertNotRegex(line, r'^\s*A\s*[:：]')
 
+    def test_intro_host_only_changes_the_opened_half_of_the_same_fusuma(self):
+        before = RENDER(0,0)
+        during = RENDER(0,0,opening_host=True)
+        # Other walls, floor, frame, and the right panel never move.
+        from PIL import ImageChops
+        box = ImageChops.difference(before,during).getbbox()
+        self.assertIsNotNone(box)
+        left,top,right,bottom = box
+        self.assertGreater(left,20)
+        self.assertLessEqual(right,80)
+        self.assertGreater(top,6)
+        self.assertLessEqual(bottom,57)
+
     def test_all_columns_at_all_poses_hit_the_first_solid_edge(self):
         for pos, origin in enumerate(CELLS):
             for direction in range(4):

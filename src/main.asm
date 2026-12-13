@@ -161,7 +161,7 @@ ResetPrologue:
     ld [wClueChase], a
     ld a, ST_INTRO
     ld [wState], a
-    jp ApplyIntroPage
+    jp Refresh
 
 Refresh:
     ld a, 1
@@ -228,20 +228,7 @@ AdvanceIntro:
     ld a, [hl]
     cp INTRO_PAGE_COUNT
     jr nc, BeginExplore
-ApplyIntroPage:
-    call IntroRecord
-    ld a, [hli]
-    ld [wLocation], a
-    ld a, [hl]
-    ld [wFacing], a
     jp Refresh
-
-IntroRecord:
-    ld a, [wIntroPage]
-    add a
-    add a
-    ld hl, IntroPages
-    jp OffsetHL
 
 BeginExplore:
     xor a
@@ -727,6 +714,14 @@ BuildImage:
     jr z, .dark
     cp ST_CLEAR
     jr z,.ending
+    cp ST_INTRO
+    jr nz,.pose
+    ld a,[wIntroPage]
+    and a
+    jr z,.pose
+    ld hl, DEMO_CELL_COUNT*4+2 ; same room, innkeeper at the fusuma
+    jr .view
+.pose:
     call PoseIndex
     jr .view
 .dark:
@@ -942,26 +937,19 @@ TextPointer:
     ret
 
 .intro:
-    call IntroRecord
-    inc hl
-    inc hl
-    ld a, [hli]
-    ld h, [hl]
-    ld l, a
+    ld a,[wIntroPage]
+    add a
+    ld hl,IntroPanels
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
     ret
 
-; Each page carries its view (room/facing, or a still) and its caption.
-MACRO intro_page
-    db \1, \2
-    dw \3
-ENDM
-IntroPages:
-    intro_page 0,0,DemoTextIntroFall
-    intro_page 1,0,DemoTextIntroHost
-    intro_page 1,0,DemoTextIntroThreat
-    intro_page 0,0,DemoTextIntroReturn
-ASSERT (@ - IntroPages) % 4 == 0
-DEF INTRO_PAGE_COUNT EQU (@ - IntroPages) / 4
+; Only the caption advances. The prologue does not alter the player's pose.
+IntroPanels:
+    dw DemoTextIntroFall,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn
+DEF INTRO_PAGE_COUNT EQU (@ - IntroPanels) / 2
 
 CopyRAM:
     ld a, [hli]

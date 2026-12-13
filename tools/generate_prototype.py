@@ -187,14 +187,29 @@ def wall_art(kind):
         line(70,33,59,46,2)
         line(61,26,66,26,2)
         line(49,48,77,48,2)
-    elif kind in ('wooddoor','fusuma'):
-        if kind == 'fusuma':
+    elif kind in ('wooddoor','fusuma','intro_host'):
+        if kind != 'wooddoor':
             dr.rectangle((5,2,122,63),fill=3)
             for left,right in ((9,62),(65,118)):
                 rect(left,5,right,61,0,2)
                 rect(left+1,48,right-1,59,1)
             dr.ellipse((54,32,60,39), fill=3)
             dr.ellipse((67,32,73,39), fill=3)
+            if kind == 'intro_host':
+                # Same frame and right panel. The left panel is slid behind it.
+                rect(9,5,62,61,2,3)
+                line(13,55,60,55,1)
+                dr.polygon([(27,61),(28,51),(31,45),(38,39),(49,39),
+                            (56,45),(61,50),(62,61)],fill=0,outline=3)
+                dr.ellipse((34,17,53,41),fill=3)
+                dr.ellipse((41,13,50,23),fill=3)
+                dr.ellipse((38,22,50,38),fill=0,outline=2)
+                line(40,28,42,28,3)
+                line(46,28,48,28,3)
+                line(43,34,46,34,2)
+                line(38,40,48,54,2)
+                line(49,40,39,54,2)
+                line(34,57,57,57,2)
         else:
             rect(20,2,107,63,3)
             rect(24,6,103,63,1,3)
@@ -254,8 +269,9 @@ for cell,(_,d) in RESIDENTS.items():
     assert cell in ROOM_SPECS and sight_neighbor(CELLS[cell],d)==255 and (cell,d) not in ART
     ART[cell,d] = wall_art('resident')
 
-def view(pos, direction):
+def view(pos, direction, *, opening_host=False):
     """Perspective view of the first solid map boundary along each column."""
+    intro_host = wall_art('intro_host') if opening_host else None
     edges = tuple(wall_edges(pos,direction))
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),1)
     dr = ImageDraw.Draw(im)
@@ -271,7 +287,7 @@ def view(pos, direction):
         height = max(1,round(WALL_HALF_HEIGHT/distance))
         top,bottom = HORIZON-height,HORIZON-1+height
         dr.line((column,top,column,bottom),fill=1 if front else 2)
-        art = ART.get((cell,heading))
+        art = intro_host if (cell,heading) == (0,0) and intro_host is not None else ART.get((cell,heading))
         if art is not None and (front or (cell,heading) in DOOR_ART):
             u = min(127,int(across*128))
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
@@ -348,7 +364,7 @@ def generate(out):
                 for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
     scenes = [scene_tiles(view(p,d)) for p in range(len(CELLS)) for d in range(4)]
-    scenes.extend(scene_tiles(im) for im in (Image.new('L',(160,64),3), mountain()))
+    scenes.extend(scene_tiles(im) for im in (Image.new('L',(160,64),3), mountain(), view(0,0,opening_host=True)))
     figure=Image.new('L',(16,24),1)
     pen=ImageDraw.Draw(figure)
     pen.ellipse((5,1,10,8),fill=3)
