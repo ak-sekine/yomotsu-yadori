@@ -31,6 +31,7 @@ DEF MENU_ITEM_OIL EQU 16
 DEF MENU_ITEM_ALL EQU 17
 DEF MENU_GUEST EQU 18
 DEF MENU_LAUNDRY_GUEST EQU 19
+DEF MENU_ROOM_COMMAND EQU 20
 DEF CHASE_GRACE_FRAMES EQU 150
 DEF CHASE_STEP_FRAMES EQU 78
 
@@ -273,9 +274,20 @@ AlertSpirit:
     ld [wTimer], a
     jp StepSound
 
+; Returns the heading of the room's only doorway, or $ff in a corridor.
+RoomExitDirection:
+    ld a,[wLocation]
+    ld hl,DemoRoomExits
+    call OffsetHL
+    ld a,[hl]
+    cp $ff
+    ret
+
 Navigation:
     ld a, [wJoyPressed]
     ld b, a
+    call RoomExitDirection
+    jr nz,.action
     bit 1, b ; left
     jr z, .notLeft
     ld a, [wFacing]
@@ -339,9 +351,22 @@ Navigation:
     ld [wCursor], a
     ld [wHint], a
     ld [wHint+1], a
-    ld a, MENU_COMMAND
-    ld [wMenu], a
+    jp OpenCommands
+
+OpenCommands:
+    call RoomExitDirection
+    ld a,MENU_COMMAND
+    jr z,.store
+    ld a,MENU_ROOM_COMMAND
+.store:
+    ld [wMenu],a
     jp Refresh
+
+LeaveRoom:
+    call RoomExitDirection
+    ret z
+    ld [wFacing],a
+    jp Navigation.forward
 
 MenuInput:
     ld a, [wJoyPressed]
@@ -351,11 +376,11 @@ MenuInput:
     ld a, [wMenu]
     cp MENU_COMMAND
     jr z, .close
+    cp MENU_ROOM_COMMAND
+    jr z,.close
     ld a, [wCommand]
     ld [wCursor], a
-    ld a, MENU_COMMAND
-    ld [wMenu], a
-    jp Refresh
+    jr OpenCommands
 .close:
     xor a
     ld [wMenu], a
@@ -393,6 +418,8 @@ MenuInput:
     ld a, [wMenu]
     cp MENU_COMMAND
     jr z, OpenTargets
+    cp MENU_ROOM_COMMAND
+    jr z, OpenTargets
     ld a, [wCursor]
     add a
     call OffsetHL
@@ -405,6 +432,12 @@ MenuInput:
 
 OpenTargets:
     ld a, [wCursor]
+    cp 3
+    jr nz,.target
+    xor a
+    ld [wMenu],a
+    jr LeaveRoom
+.target:
     ld [wCommand], a
     cp 2 ; inventory is independent of position
     jr nz,.local
@@ -412,8 +445,10 @@ OpenTargets:
     add MENU_ITEM_NONE
     jr .open
 .local:
-    call PoseIndex
-    add hl, hl
+    ld a,[wLocation]
+    add a
+    ld l,a
+    ld h,0
     ld bc, LocationTargets
     add hl, bc
     ld a, [wCommand]
@@ -438,16 +473,7 @@ MenuDefinition:
     add hl,de
     ret
 
-FaceResident:
-    ld a,[wLocation]
-    ld hl,ResidentFaces
-    call OffsetHL
-    ld a,[hl]
-    ld [wFacing],a
-    ret
-
 InspectResident:
-    call FaceResident
     ld a,[wLocation]
     add a
     ld hl,ResidentPanels
@@ -458,7 +484,6 @@ InspectResident:
     jp ShowHint
 
 InspectHost:
-    call FaceResident
     ld a,[wInventory]
     add a
     ld hl,HostPanels
@@ -602,6 +627,7 @@ MenuDefinitions:
     menu_record DemoTextItemAll, 0, 0, 0, 0
     menu_record DemoTextGuest, 1, InspectResident, 0, 0
     menu_record DemoTextLaundryGuest, 3, GiveCloth, WrongCloth, InspectResident
+    menu_record DemoTextRoomCommands, 4, 0, 0, 0
 
 ChaseTick:
     ld a, [wLocation]
@@ -717,13 +743,23 @@ BuildImage:
     jr z,.ending
     cp ST_INTRO
     jr nz,.pose
+    ld hl, DEMO_CELL_COUNT*4+2 ; innkeeper at the fusuma
     ld a,[wIntroPage]
     and a
-    jr z,.pose
-    ld hl, DEMO_CELL_COUNT*4+2 ; same room, innkeeper at the fusuma
+    jr nz,.view
+    inc hl ; same fusuma closed
     jr .view
 .pose:
+    call RoomExitDirection
+    jr nz,.room
     call PoseIndex
+    jr .view
+.room:
+    ld a,[wLocation]
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl ; room has one canonical image, independent of facing
     jr .view
 .dark:
     ld hl, DEMO_CELL_COUNT*4
@@ -834,6 +870,11 @@ DrawThreat:
     call PathStep
     cp b
     jr nz,.trace
+    ; An indoor approach always comes through the room's sole doorway.
+    push bc
+    call RoomExitDirection
+    pop bc
+    jr nz,.doorBearing
     ; D now holds the adjacent tile from which the spirit would arrive.
     ld l,b
     ld h,0
@@ -871,6 +912,19 @@ DrawThreat:
     xor a
 .band:
     add e
+    jr .row
+.doorBearing:
+    ld a,12
+    dec c
+    jr z,.row
+    inc a
+    ld b,a
+    ld a,c
+    cp 3
+    ld a,b
+    jr c,.row
+    inc a
+.row:
     ld hl,DemoThreatRows
     ld de,DEMO_ROW_WIDTH*2
 .offset:
@@ -881,6 +935,11 @@ DrawThreat:
     jr .offset
 .copy:
     ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
+    ld a,[wMenu]
+    cp MENU_ROOM_COMMAND
+    jr nz,.render
+    ld de,wImage ; four menu choices fill the lower panel
+.render:
     ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
 
@@ -891,6 +950,8 @@ DrawCompass:
     cp ST_EXPLORE
     ret nz
 .draw:
+    call RoomExitDirection
+    ret nz
     ld a,[wFacing]
     add a
     add a
@@ -903,6 +964,8 @@ DrawCompass:
 DrawSpirit:
     ld a,[wState]
     cp ST_CHASE
+    ret nz
+    call RoomExitDirection
     ret nz
     call PoseIndex
     ld de,DemoSightNeighbors

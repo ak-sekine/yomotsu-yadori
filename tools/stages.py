@@ -85,6 +85,7 @@ TEXT = {
     'IntroThreat':('「いきた からだを うばえば',' いきかえれると しんじる',' あくりょうが おそってくる。',' いきかえれないのに」'),
     'IntroReturn':('「おくりびを ともせば',' あんたは かえれる。',' まず ものほしばに ほした',' あんたの てぬぐいを」'),
     'Commands': (' しらべる',' かくれる',' どうぐ'),
+    'RoomCommands': (' しらべる',' かくれる',' どうぐ',' へやを でる'),
     'NoTargets': ('たいしょうが ありません',),
     'HideCloset': (' おしいれ',),
     'ItemNone': ('まだ なにも もっていない。',),
@@ -144,5 +145,7 @@ for i, line in enumerate(ARRIVALS):
 THREAT_ROWS = tuple(f'あくりょう：{bearing}  {distance}'
                     for distance in ('すぐそこ','ちかい','とおい')
                     for bearing in ('まえ','みぎ','うしろ','ひだり'))
+THREAT_ROWS += tuple(f'あくりょう：いりぐち  {distance}'
+                     for distance in ('すぐそこ','ちかい','とおい'))
 for i,line in enumerate(THREAT_ROWS):
     TEXT[f'ThreatRow{i}'] = ('','','',line)

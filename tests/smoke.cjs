@@ -143,13 +143,21 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
       actual[index] = expected[index];
     }
-    if (val('wState')===2) expected.set(threat().row,7*width);
+    if (val('wState')===2 && name!=='RoomCommands') expected.set(threat().row,7*width);
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
   const keys = (...sequence) => sequence.forEach(press);
+  const roomExit = cell => rom[romOffset('DemoRoomExits')+cell];
+  const leaveRoom = () => keys('A','up','A'); // wrap to へやを でる
   const go = (directions, location) => {
     for (const direction of directions) {
+      if(roomExit(val("wLocation"))!==255) {
+        assert.equal(roomExit(val("wLocation")),direction);
+        leaveRoom();
+        assert.equal(val("wFacing"),direction,"exit faces outward");
+        continue;
+      }
       const facing = val('wFacing');
       const diff = (direction-facing+4)%4;
       if (diff) press(['','right','down','left'][diff]);
@@ -161,18 +169,16 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const diff = (direction-val('wFacing')+4)%4;
     if(diff) press(['','right','down','left'][diff]);
   };
-  const inspect = (direction, choice=0) => {
-    face(direction);
+  const inspect = (choice=0) => {
     keys('A','A');
     for (let i=0;i<choice;i++) press('down');
     press('A');
     run(14);
   };
-  const hide = direction => {
-    face(direction);
+  const hide = () => {
     keys('A','down','A','A');
     assert.equal(val('wState'),3,'the guest can be evaded');
-    run(105);
+    run(142);
     assert.equal(val('wState'),0,'control returns after hiding');
     panelShows('Recovered');
   };
@@ -191,7 +197,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
           assert.notEqual(dir,-1);
           const relative=(dir-val('wFacing')+4)%4;
           const band=distance===0 ? 0 : distance<3 ? 1 : 2;
-          const start=romOffset('DemoThreatRows')+(band*4+relative)*2*width;
+          const row = roomExit(target)===255 ? band*4+relative : 12+band;
+          const start=romOffset('DemoThreatRows')+row*2*width;
           return {band,relative,row:rom.subarray(start,start+2*width)};
         }
         visited.add(next);
@@ -202,7 +209,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const threatShows = () => {
     const expected=threat();
-    const start=viewTiles+7*width;
+    const start=val("wMenu")===20 ? 0 : viewTiles+7*width;
     assert.deepEqual(Buffer.from(background().slice(start,start+2*width)), expected.row);
     return expected;
   };
@@ -215,24 +222,25 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       go([direction],point);
     }
   };
-  const faceTarget = (cell, command) => {
+  const check = (cell, choice=0) => {
     assert.equal(val('wLocation'),cell);
-    const table=romOffset('LocationTargets');
-    const menu = d=>rom[table+cell*8+d*2+command];
-    const dirs=[0,1,2,3].filter(d=>cell===4 && command===0 ? menu(d)===19 : menu(d)!==2);
-    assert.equal(dirs.length,1,'target works above the old 8-bit table boundary');
-    return dirs[0];
+    assert.notEqual(roomExit(cell),255);
+    inspect(choice);
   };
-  const check = (cell, choice=0) => inspect(faceTarget(cell,0),choice);
-  const cover = (cell) => hide(faceTarget(cell,1));
+  const cover = cell => {
+    assert.equal(val('wLocation'),cell);
+    hide();
+  };
   const verifyView = () => {
     const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
     const intro = val('wState')===4;
-    assert.equal(i,intro && val('wIntroPage')>0 ? neighbors.length+2 : val('wLocation')*4+val('wFacing'));
+    const room = roomExit(val('wLocation'))!==255;
+    assert.equal(i,intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
+                  val('wLocation')*4+(room ? 0 : val('wFacing')));
     const address=romOffset('DemoView'+i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
     const hud=romOffset('DemoCompass')+val('wFacing')*4;
-    if (!intro) expected.set(rom.subarray(hud,hud+3),width-3);
+    if (!intro && !room) expected.set(rom.subarray(hud,hud+3),width-3);
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
@@ -248,6 +256,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   press('A'); run(24);
   panelShows('Arrival0'); verifyView();
+  const roomFacing=val('wFacing'), fixed=background().slice(0,viewTiles);
+  keys('up','down','left','right'); run(24);
+  assert.equal(val('wLocation'),0);
+  assert.equal(val('wFacing'),roomFacing);
+  assert.deepEqual(background().slice(0,viewTiles),fixed);
+  keys('A','up'); run(24); panelShows('RoomCommands',3);
+  shot('room-exit-menu');
+  keys('down','down','A','B'); run(24); panelShows('RoomCommands',1);
+  keys('B');
   check(0);
   panelShows('RiteMissing');
 
@@ -269,16 +286,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   route(41,40,39,38,2,37,35,33,31,25,3);
   check(3); panelShows('ReadLaundry'); assert.equal(val('wState'),2);
   assert.equal(threatShows().band,2,'chase starts with the distant warning');
-  // One tile of movement and turning are enough to update the hint. The
-  // camera in this fixture faces a closed wall; the threat is at its door.
-  const turns=new Set();
-  for(let i=0;i<4;i++) {
-    face(i); run(20);
-    turns.add(threatShows().relative);
-  }
-  assert.equal(turns.size,4);
-  shot('pursuit-bearing');
-  keys('A'); run(18); panelShows('Commands',0);
+  // The warning remains available with the four-choice room menu visible.
+  const same=threatShows();
+  keys('right','down','left'); run(16);
+  assert.equal(threatShows().relative,same.relative);
+  shot('room-pursuit');
+  keys('A'); run(18); panelShows('RoomCommands',0); threatShows();
   keys('B'); run(16);
   const bands=new Set([threatShows().band]);
   for (let n=0;n<80 && val('wState')===2;n++) {
@@ -288,23 +301,24 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.deepEqual(bands,new Set([2,1,0]),'warning moves from distant to close to adjacent');
   panelShows('Caught');
   press('A'); assert.equal(val('wLocation'),1); assert.equal(val('wInventory'),0);
-  // The innkeeper can be talked to from the door-facing view too.
-  inspect(0); panelShows('Host1');
+  inspect(); panelShows('Host1');
   route(2,37,35,33,31,25,26,27,28,29,30,32,4);
-  face(1); keys('A','A'); run(20); panelShows('Guest',0);
-  press('A'); run(24); panelShows('GuestLaundry');
-  assert.equal(val('wFacing'),2,'conversation turns toward the guest');
-  verifyView(); shot('guest-compass'); assert.equal(val('wState'),0);
-  face(faceTarget(4,0)); keys('A','A','down','down'); run(20);
+  run(24);
+  const guestView=background().slice(0,viewTiles);
+  keys('right','up','A','A','up'); run(20);
   panelShows('LaundryGuest',2);
-  press('A'); run(20); panelShows('GuestLaundry'); assert.equal(val('wInventory'),0);
+  press('A'); run(20); panelShows('GuestLaundry');
+  assert.equal(val('wInventory'),0);
+  verifyView(); shot('guest-room');
+  assert.deepEqual(background().slice(0,viewTiles),guestView,'conversation does not turn the room camera');
+  assert.equal(val('wState'),0);
   check(4,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
   check(4); panelShows('GotCloth'); assert.equal(val('wInventory'),1);
   route(32,34,36,19);
   cover(19);
   panelShows('Recovered');
   route(36,41,77,54,55,20);
-  inspect(3); panelShows('GuestStaff');
+  inspect(); panelShows('GuestStaff');
   route(55,54,6); check(6); panelShows('ReadKitchen');
   route(54,52,50,48,42,43,44,9); cover(9);
   route(44,45,46,47,49,51,53,8);
@@ -319,7 +333,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(11); panelShows('ReadOld');
   route(60,65,67,22); cover(22);
   route(67,65,60,61,12,62,23);
-  inspect(2); panelShows('GuestOld');
+  inspect(); panelShows('GuestOld');
   route(62,12,61,60,65,67,69,17,71,72,73);
   go([0],73); run(22); panelShows('NeedBolt');
   route(74,75,70,13); check(13); panelShows('BoltOpen');
@@ -327,11 +341,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wEnemy'),16);
   assert.equal(val('wState'),2);
   route(73,72,71,14);
-  run(160);
+  run(125);
   assert.notEqual(val('wEnemy'),16,'the guest follows through a room door');
   cover(14);
   route(71,17,79,59,58,57,56,55,54,77,41,40,39,38,2,37,0);
-  verifyView(); shot('stage3-return');
+  run(24); verifyView(); shot('stage3-return');
   check(0);
   assert.equal(val('wState'),6);
   panelShows('Clear');

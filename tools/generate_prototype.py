@@ -269,6 +269,40 @@ for cell,(_,d) in RESIDENTS.items():
     assert cell in ROOM_SPECS and sight_neighbor(CELLS[cell],d)==255 and (cell,d) not in ART
     ART[cell,d] = wall_art('resident')
 
+def room_scene(cell):
+    """One room illustration with its doorway and all interactive features."""
+    im = Image.new('L', (160,64), 1)
+    dr = ImageDraw.Draw(im)
+    dr.polygon(((0,0),(18,7),(18,48),(0,63)),fill=2,outline=3)
+    dr.polygon(((159,0),(141,7),(141,48),(159,63)),fill=2,outline=3)
+    dr.rectangle((18,7,141,48),outline=3)
+    dr.polygon(((0,63),(18,48),(141,48),(159,63)),fill=0,outline=3)
+    for x, van in ((33,47),(81,81),(127,115)):
+        dr.line((x,63,van,49),fill=2)
+    dr.line((4,59,155,59),fill=2)
+    dr.line((52,8,52,47),fill=2)
+    dr.line((107,8,107,47),fill=2)
+
+    def place(kind, box):
+        pixels = wall_art(kind)
+        art = Image.frombytes('L',(128,64),bytes(pixels[x,y] for y in range(64) for x in range(128)))
+        bounds = art.point(lambda p: 255 if p != 1 else 0).getbbox()
+        x,y,w,h = box
+        art = art.crop(bounds).resize((w,h), Image.Resampling.NEAREST)
+        im.paste(art,(x,y))
+
+    place(ROOM_SPECS[cell][1], (19,11,32,38))
+    if cell in PROPS:
+        place(PROPS[cell][1], (57,18 if cell == 1 else 24,51,32))
+    elif cell not in RESIDENTS:
+        place('shoji', (67,12,30,34))
+    if cell in CLOSETS:
+        place('closet', (109,11,31,38))
+    if cell == 1 or cell in RESIDENTS:
+        place('resident', (112,25,26,30) if cell not in CLOSETS else (66,25,34,32))
+    return im
+
+
 def view(pos, direction, *, opening_host=False):
     """Perspective view of the first solid map boundary along each column."""
     intro_host = wall_art('intro_host') if opening_host else None
@@ -363,8 +397,11 @@ def generate(out):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
                 for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
-    scenes = [scene_tiles(view(p,d)) for p in range(len(CELLS)) for d in range(4)]
-    scenes.extend(scene_tiles(im) for im in (Image.new('L',(160,64),3), mountain(), view(0,0,opening_host=True)))
+    scenes = [scene_tiles(room_scene(p) if p in ROOM_SPECS else view(p,d))
+              if p not in ROOM_SPECS or d == 0 else None
+              for p in range(len(CELLS)) for d in range(4)]
+    scenes.extend(scene_tiles(im) for im in
+                  (Image.new('L',(160,64),3), mountain(), view(0,0,opening_host=True), view(0,0)))
     figure=Image.new('L',(16,24),1)
     pen=ImageDraw.Draw(figure)
     pen.ellipse((5,1,10,8),fill=3)
@@ -377,7 +414,7 @@ def generate(out):
                (edge(0,1),glyph(GLYPHS[name]),edge(0,1,right=True),blank)]
     captions_used = {cursor,*figure_tiles,*compass}.union(*map(set, captions.values()))
     assert len(captions_used)<=128
-    freq=Counter(t for scene in scenes for t in set(scene))
+    freq=Counter(t for scene in scenes if scene is not None for t in set(scene))
     common=sorted(captions_used)
     common.extend(t for t,_ in freq.most_common() if t not in captions_used)
     common=common[:128]
@@ -411,7 +448,13 @@ def generate(out):
         if name.startswith('Arrival'):
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
     counts=[]
+    scene_names = []
     for idx,scene in enumerate(scenes):
+        if scene is None:
+            scene_names.append(scene_names[idx-idx%4])
+            counts.append(counts[idx-idx%4])
+            continue
+        scene_names.append(f'DemoView{idx}')
         local=sorted(set(scene)-shared.keys())
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))
@@ -419,11 +462,12 @@ def generate(out):
         parts += [f'SECTION "View {idx}", ROMX',f'DemoView{idx}:',
                   db([owners[k] for k in scene]),db(encode(local))]
     parts += ['SECTION "Prototype map", ROM0',
-              'DemoViewBanks:', '    db '+','.join(f'BANK(DemoView{i})' for i in range(len(scenes))),
-              'DemoViews:',dw([f'DemoView{i}' for i in range(len(scenes))]),
+              'DemoViewBanks:', '    db '+','.join(f'BANK({name})' for name in scene_names),
+              'DemoViews:',dw(scene_names),
               'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
               'DemoCompass:',db([shared[t] for t in compass]),
-              'ResidentFaces:',db([RESIDENTS[c][1] if c in RESIDENTS else PROP_FACES.get(c,0) for c in range(len(CELLS))]),
+              'DemoRoomExits:',db([next((d for d in range(4) if neighbor(CELLS[c],d) != 255),255)
+                                   if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
               'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
@@ -433,15 +477,12 @@ def generate(out):
         parts.extend((f'DemoPath{e}:',db([next_step(e,p) for p in range(len(CELLS))])))
     parts += ['LocationTargets:']
     for c in range(len(CELLS)):
-        for d in range(4):
-            inspect='MENU_'+PROPS[c][0].upper() if PROP_FACES.get(c)==d else 'MENU_EMPTY'
-            if c == 1:
-                inspect = 'MENU_HOST'
-            elif c in RESIDENTS:
-                assert inspect in ('MENU_EMPTY','MENU_LAUNDRY'), 'resident shares an unsupported menu'
-                inspect = 'MENU_GUEST' if inspect == 'MENU_EMPTY' else 'MENU_LAUNDRY_GUEST'
-            hide='MENU_HIDE_CLOSET' if HIDE_FACES.get(c)==d else 'MENU_EMPTY'
-            parts += ['    db '+inspect+', '+hide]
+        inspect = 'MENU_'+PROPS[c][0].upper() if c in PROPS else 'MENU_EMPTY'
+        if c in RESIDENTS:
+            assert inspect in ('MENU_EMPTY','MENU_LAUNDRY'), 'resident shares an unsupported menu'
+            inspect = 'MENU_GUEST' if inspect == 'MENU_EMPTY' else 'MENU_LAUNDRY_GUEST'
+        hide = 'MENU_HIDE_CLOSET' if c in CLOSETS else 'MENU_EMPTY'
+        parts += ['    db '+inspect+', '+hide]
     parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text('\n'.join(parts)+'\n')
