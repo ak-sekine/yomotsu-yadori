@@ -4,7 +4,7 @@ import argparse
 import runpy
 import unicodedata
 from collections import Counter, deque
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -400,8 +400,12 @@ def generate(out):
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}']
     for name,data in captions.items():
-        if not name.startswith('Arrival'):
+        if not name.startswith(('Arrival','ThreatRow')):
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
+    parts += ['DemoThreatRows:']
+    cols = VIEW_WIDTH//TILE_SIZE
+    for i in range(len(THREAT_ROWS)):
+        parts += [db([shared[k] for k in captions[f'ThreatRow{i}'][7*cols:9*cols]])]
     parts += ['SECTION "Arrival captions", ROMX, BANK[2]']
     for name,data in captions.items():
         if name.startswith('Arrival'):

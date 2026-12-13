@@ -131,8 +131,6 @@ TEXT = {
     'ChaseStart': ('「その からだを よこせ」','あくりょうが おってくる！',),
     'ChaseNear': ('ドン… ドン…','あくりょうが すぐ そこに いる！',),
     'ChaseFar': ('あくりょうの あしおとが する。',),
-    'MenuFar': ('','','','あくりょうが おってくる！'),
-    'MenuNear': ('','','','あくりょうが ちかい！'),
     'Hidden': ('おしいれに かくれた。','… いきを ひそめる …',),
     'Recovered': ('あしおとが とおざかった。','おしいれから でた。',),
     'Caught': ('あくりょうに つかまった。','A：ちょうばから やりなおす',),
@@ -141,3 +139,10 @@ TEXT = {
 }
 for i, line in enumerate(ARRIVALS):
     TEXT[f'Arrival{i}'] = (line,)
+
+# Distance band first (the shortest pursuit route), facing-relative bearing second.
+THREAT_ROWS = tuple(f'あくりょう：{bearing}  {distance}'
+                    for distance in ('すぐそこ','ちかい','とおい')
+                    for bearing in ('まえ','みぎ','うしろ','ひだり'))
+for i,line in enumerate(THREAT_ROWS):
+    TEXT[f'ThreatRow{i}'] = ('','','',line)

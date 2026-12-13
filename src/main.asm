@@ -633,6 +633,7 @@ PursuitStep:
     ld a, [wLocation]
     ld b, a
     ld a, [wEnemy]
+PathStep: ; A = start, B = destination; preserves BC and DE.
     add a
     ld hl, DemoPursuit
     call OffsetHL
@@ -795,14 +796,14 @@ BuildImage:
     ret nz
     ld a, [wMenu]
     and a
-    jr z,.messageWarning
+    jr z,DrawThreat
     cp MENU_ITEM_NONE
     jr c,.selection
     cp MENU_ITEM_ALL+1
-    jr c,.menuWarning
+    jr c,DrawThreat
 .selection:
     cp MENU_EMPTY
-    jr z, .menuWarning
+    jr z, DrawThreat
     ld a, [wCursor]
     ld hl, wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+2)+1
     ld de, DEMO_ROW_WIDTH*2
@@ -814,24 +815,73 @@ BuildImage:
     jr .cursorRow
 .drawCursor:
     ld [hl], DEMO_MENU_CURSOR
-    jr .menuWarning
-.messageWarning:
-    ld hl,wHint
-    ld a,[hli]
-    or [hl]
-    ret z
-.menuWarning:
-    ld a, [wState]
+    ; Fall through so the fourth line remains visible even in a menu.
+
+DrawThreat:
+    ld a,[wState]
     cp ST_CHASE
     ret nz
-    call EnemyAdjacent
-    ; Hints and menus never mask a chase, including when the sound is muted.
-    ld hl, DemoTextMenuNear+DEMO_ROW_WIDTH*7
-    jr z,.warningCopy
-    ld hl, DemoTextMenuFar+DEMO_ROW_WIDTH*7
-.warningCopy:
-    ld de, wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
-    ld bc, DEMO_ROW_WIDTH*2
+    ld a,[wLocation]
+    ld b,a
+    ld a,[wEnemy]
+    cp b
+    ret z
+    ld c,0
+.trace:
+    ; Follow the same path as the spirit, not a straight line through walls.
+    ld d,a
+    inc c
+    call PathStep
+    cp b
+    jr nz,.trace
+    ; D now holds the adjacent tile from which the spirit would arrive.
+    ld l,b
+    ld h,0
+    add hl,hl
+    add hl,hl
+    push de
+    ld de,DemoNeighbors
+    add hl,de
+    pop de
+    ld e,0
+.find:
+    ld a,[hli]
+    cp d
+    jr z,.bearing
+    inc e
+    bit 2,e
+    jr z,.find
+    ret
+.bearing:
+    ld a,[wFacing]
+    ld d,a
+    ld a,e
+    sub d
+    and 3
+    ld e,a
+    ld a,c
+    cp 2
+    jr c,.near
+    cp 4
+    ld a,4
+    jr c,.band
+    ld a,8
+    jr .band
+.near:
+    xor a
+.band:
+    add e
+    ld hl,DemoThreatRows
+    ld de,DEMO_ROW_WIDTH*2
+.offset:
+    and a
+    jr z,.copy
+    add hl,de
+    dec a
+    jr .offset
+.copy:
+    ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
+    ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
 
 DrawCompass:

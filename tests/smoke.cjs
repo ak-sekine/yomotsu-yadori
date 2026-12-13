@@ -135,7 +135,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const viewTiles = width * viewRows;
   const textTiles = width * textRows;
   const panel = name => rom.subarray(romOffset('DemoText' + name), romOffset('DemoText' + name) + textTiles);
-  const panelShows = (name, cursor = null, near = false) => {
+  const panelShows = (name, cursor = null) => {
     const actual = Buffer.from(background().slice(viewTiles));
     const expected = Buffer.from(panel(name));
     if (cursor !== null) {
@@ -143,7 +143,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
       actual[index] = expected[index];
     }
-    if (near) expected.set(panel(near === "far" ? 'MenuFar' : 'MenuNear').subarray(7*width, 9*width), 7*width);
+    if (val('wState')===2) expected.set(threat().row,7*width);
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
@@ -177,6 +177,35 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     panelShows('Recovered');
   };
   const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
+  const threat = () => {
+    // Independent breadth-first route over door/corridor adjacencies. Record
+    // the last approach tile, not the straight-line bearing to the spirit.
+    const source=val('wEnemy'), target=val('wLocation');
+    const queue=[[source,0]];
+    const visited=new Set([source]);
+    for (const [cell,distance] of queue) {
+      for (const next of neighbors.subarray(cell*4,cell*4+4)) {
+        if (next===255 || visited.has(next)) continue;
+        if (next===target) {
+          const dir=neighbors.subarray(target*4,target*4+4).indexOf(cell);
+          assert.notEqual(dir,-1);
+          const relative=(dir-val('wFacing')+4)%4;
+          const band=distance===0 ? 0 : distance<3 ? 1 : 2;
+          const start=romOffset('DemoThreatRows')+(band*4+relative)*2*width;
+          return {band,relative,row:rom.subarray(start,start+2*width)};
+        }
+        visited.add(next);
+        queue.push([next,distance+1]);
+      }
+    }
+    throw new Error('spirit must be on a reachable tile, not inside the player');
+  };
+  const threatShows = () => {
+    const expected=threat();
+    const start=viewTiles+7*width;
+    assert.deepEqual(Buffer.from(background().slice(start,start+2*width)), expected.row);
+    return expected;
+  };
   const route = (...points) => {
     for (const point of points) {
       assert.notEqual(val('wState'),5,'route must remain alive');
@@ -238,8 +267,26 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(24); verifyView(); // the view index must work beyond 255
   go([1],77); run(22); panelShows('NeedCloth');
   route(41,40,39,38,2,37,35,33,31,25,3);
-  check(3); panelShows('ReadLaundry',null,'far'); assert.equal(val('wState'),2);
-  run(1600); panelShows('Caught');
+  check(3); panelShows('ReadLaundry'); assert.equal(val('wState'),2);
+  assert.equal(threatShows().band,2,'chase starts with the distant warning');
+  // One tile of movement and turning are enough to update the hint. The
+  // camera in this fixture faces a closed wall; the threat is at its door.
+  const turns=new Set();
+  for(let i=0;i<4;i++) {
+    face(i); run(20);
+    turns.add(threatShows().relative);
+  }
+  assert.equal(turns.size,4);
+  shot('pursuit-bearing');
+  keys('A'); run(18); panelShows('Commands',0);
+  keys('B'); run(16);
+  const bands=new Set([threatShows().band]);
+  for (let n=0;n<80 && val('wState')===2;n++) {
+    run(val('wTimer')+16);
+    if (val('wState')===2) bands.add(threatShows().band);
+  }
+  assert.deepEqual(bands,new Set([2,1,0]),'warning moves from distant to close to adjacent');
+  panelShows('Caught');
   press('A'); assert.equal(val('wLocation'),1); assert.equal(val('wInventory'),0);
   // The innkeeper can be talked to from the door-facing view too.
   inspect(0); panelShows('Host1');
@@ -252,12 +299,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   panelShows('LaundryGuest',2);
   press('A'); run(20); panelShows('GuestLaundry'); assert.equal(val('wInventory'),0);
   check(4,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
-  check(4); panelShows('GotCloth',null,'far'); assert.equal(val('wInventory'),1);
+  check(4); panelShows('GotCloth'); assert.equal(val('wInventory'),1);
   route(32,34,36,19);
   cover(19);
+  panelShows('Recovered');
   route(36,41,77,54,55,20);
   inspect(3); panelShows('GuestStaff');
-  route(55,54,6); check(6); panelShows('ReadKitchen',null,'far');
+  route(55,54,6); check(6); panelShows('ReadKitchen');
   route(54,52,50,48,42,43,44,9); cover(9);
   route(44,45,46,47,49,51,53,8);
   check(8,1); panelShows('WrongOil');
@@ -268,7 +316,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('A'); assert.equal(val('wInventory'),2);
 
   route(2,37,35,33,31,25,26,27,28,29,30,76,42,43,44,45,46,47,78,60,11);
-  check(11); panelShows('ReadOld',null,'far');
+  check(11); panelShows('ReadOld');
   route(60,65,67,22); cover(22);
   route(67,65,60,61,12,62,23);
   inspect(2); panelShows('GuestOld');
