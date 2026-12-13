@@ -1,48 +1,43 @@
 INCLUDE "hardware.inc"
 INCLUDE "input.inc"
 
-; MBC5 write registers. The prototype keeps ROM bank 1 mapped and SRAM
-; disabled; future save/load code must enable it only around an access.
 DEF MBC5_RAM_ENABLE EQU $0000
 DEF MBC5_ROM_BANK_LO EQU $2000
 DEF MBC5_ROM_BANK_HI EQU $3000
 DEF MBC5_RAM_BANK EQU $4000
 
 DEF ST_EXPLORE EQU 0
-DEF ST_BOOK EQU 1
 DEF ST_CHASE EQU 2
 DEF ST_HIDE EQU 3
 DEF ST_INTRO EQU 4
 DEF ST_CAUGHT EQU 5
+DEF ST_CLEAR EQU 6
 DEF MENU_COMMAND EQU 1
 DEF MENU_EMPTY EQU 2
-DEF MENU_DESK EQU 3
-DEF MENU_INSPECT_CLOSET EQU 4
-DEF MENU_DOOR EQU 5
-DEF MENU_HIDE_CLOSET EQU 6
-DEF MENU_ITEMS EQU 7
-
-DEF HINT_NO_HIDE EQU 1
-DEF HINT_BELL EQU 2
-DEF HINT_CLOSET EQU 3
-DEF HINT_DOOR EQU 4
-DEF HINT_KEY EQU 5
-DEF HINT_NO_CHASE EQU 6
-DEF HINT_NO_BOOK EQU 7
-DEF HINT_CHASE_START EQU 8
-DEF HINT_RECOVERED EQU 9
-DEF INTRO_KEY EQU $ff
-DEF INTRO_BEDDING EQU $fe
-DEF INTRO_LATCH_SOUND EQU $80
-DEF CHASE_GRACE_FRAMES EQU 240
-DEF CHASE_STEP_FRAMES EQU 115
+DEF MENU_HIDE_CLOSET EQU 3
+DEF MENU_HOST EQU 4
+DEF MENU_RITE EQU 5
+DEF MENU_LAUNDRYNOTE EQU 6
+DEF MENU_LAUNDRY EQU 7
+DEF MENU_KITCHENNOTE EQU 8
+DEF MENU_OIL EQU 9
+DEF MENU_OLDNOTE EQU 10
+DEF MENU_BOLT EQU 11
+DEF MENU_LANTERN EQU 12
+DEF MENU_BOTTLE EQU 13
+DEF MENU_ITEM_NONE EQU 14
+DEF MENU_ITEM_CLOTH EQU 15
+DEF MENU_ITEM_OIL EQU 16
+DEF MENU_ITEM_ALL EQU 17
+DEF CHASE_GRACE_FRAMES EQU 225
+DEF CHASE_STEP_FRAMES EQU 145
 
 DEF DEMO_ROW_WIDTH EQU 20
 DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
-DEF DEMO_CELL_COUNT EQU 5
+DEF DEMO_CELL_COUNT EQU 18
 DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
 SECTION "Prototype WRAM", WRAM0
@@ -53,7 +48,17 @@ wIntroPage:: ds 1
 wEnemy:: ds 1
 wTimer:: ds 1
 wPaused:: ds 1
-wHint:: ds 1
+wHint:: ds 2
+wInventory:: ds 1 ; 0 → te-nugui → oil → lantern
+wBolt:: ds 1
+wBottle:: ds 1
+wClueChase:: ds 1 ; at most once per stage, restored on retry
+wViewActive:: ds 1
+wViewPending:: ds 1
+wUploadBank:: ds 1
+wUploadLeft:: ds 1 ; number of private art tiles
+wUploadSource:: ds 2
+wUploadDest:: ds 2
 wShowArrival:: ds 1
 wMenu:: ds 1
 wCursor:: ds 1
@@ -89,21 +94,25 @@ Main:
     ldh [rSCX], a
     ldh [rSCY], a
     ld [wBgSelect], a
+    ld a, LCDCF_BG8000
+    ld [wImageTileMode],a
     call Input_Init
     call ResetPrologue
     call SoundInit
-    ld hl, DemoTiles
-    ld de, $8000
-    ld bc, DemoTilesEnd-DemoTiles
-.tiles:
-    ld a, [hli]
-    ld [de], a
-    inc de
-    dec bc
-    ld a, b
-    or c
-    jr nz, .tiles
+    ld hl, DemoCommon
+    ld de, $8800
+    ld bc, DemoCommonEnd-DemoCommon
+    call CopyRAM
+    ld a, $ff
+    ld [wViewActive], a
     call BuildImage
+.bootArt:
+    call UploadArt
+    ld a, [wUploadLeft]
+    and a
+    jr nz, .bootArt
+    ld a, [wViewPending]
+    ld [wViewActive], a
     ld a, DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ld b, a
     ld de, $9800
@@ -138,8 +147,13 @@ ResetPrologue:
     ld [wPaused], a
     ld [wTimer], a
     ld [wHint], a
+    ld [wHint+1], a
     ld [wShowArrival], a
     ld [wMenu], a
+    ld [wInventory], a
+    ld [wBolt], a
+    ld [wBottle], a
+    ld [wClueChase], a
     ld a, ST_INTRO
     ld [wState], a
     jp ApplyIntroPage
@@ -176,8 +190,8 @@ UpdateDemo:
     ld a, [wState]
     cp ST_INTRO
     jp z, AdvanceIntro
-    cp ST_BOOK
-    jp z, CloseBook
+    cp ST_CLEAR
+    ret z
     cp ST_HIDE
     jp z, HideTick
     cp ST_CAUGHT
@@ -197,7 +211,7 @@ UpdateDemo:
 .retry:
     ld a, [wJoyPressed]
     and PAD_A
-    jp nz, StartChaseCheckpoint
+    jp nz, RetryStage
     ret
 
 AdvanceIntro:
@@ -208,17 +222,13 @@ AdvanceIntro:
     inc [hl]
     ld a, [hl]
     cp INTRO_PAGE_COUNT
-    jr nc, StartChaseCheckpoint
+    jr nc, BeginExplore
 ApplyIntroPage:
     call IntroRecord
     ld a, [hli]
     ld [wLocation], a
     ld a, [hl]
-    ld b, a
-    and 3
     ld [wFacing], a
-    bit 7, b
-    call nz, KeysSound
     jp Refresh
 
 IntroRecord:
@@ -228,32 +238,48 @@ IntroRecord:
     ld hl, IntroPages
     jp OffsetHL
 
-; Shared checkpoint for the intro exit and a retry after being caught.
-; No intro pages are replayed and no data is written to cartridge SRAM.
-StartChaseCheckpoint:
+BeginExplore:
     xor a
+    jr SpawnSafe
+RetryStage:
+    ld a, 1
+SpawnSafe:
     ld [wLocation], a
+    xor a
     ld [wMenu], a
-    ld [wShowArrival], a
-    ld a, 2
     ld [wFacing], a
+    ld [wClueChase], a
+    ld [wState], a
+    ld [wHint], a
+    ld [wHint+1], a
+    inc a
+    ld [wShowArrival], a
+    jp Refresh
+
+; Once per stage, reading the local clue also alerts a nearby guest.
+; After obtaining the item, another guest can appear only if not already chased.
+AlertClue:
+    ld a, [wClueChase]
+    and a
+    ret nz
+    inc a
+    ld [wClueChase], a
+    ld a, [wInventory]
+AlertGuest:
+    ld b,a
+    ld a, [wState]
+    cp ST_CHASE
+    ret z
+    ld a, b
+    ld hl, DemoSpawns
+    call OffsetHL
+    ld a, [hl]
+    ld [wEnemy], a
     ld a, ST_CHASE
     ld [wState], a
-    ld a, 4
-    ld [wEnemy], a
     ld a, CHASE_GRACE_FRAMES
     ld [wTimer], a
-    call KeysSound
-    ld a, HINT_CHASE_START
-    jp ShowHint
-
-CloseBook:
-    ld a, [wJoyPressed]
-    and PAD_A
-    ret z
-    ld a, ST_EXPLORE
-    ld [wState], a
-    jp Refresh
+    jp StepSound
 
 Navigation:
     ld a, [wJoyPressed]
@@ -292,12 +318,32 @@ Navigation:
     ld a, [hl]
     cp $ff
     ret z
+    ld b,a
+    cp 15
+    jr nz, .region
+    ld a,[wBolt]
+    and a
+    jp z, HintNeedBolt
+.region:
+    ld a,b
+    ld hl,DemoRegions
+    call OffsetHL
+    ld a,[wInventory]
+    inc a
+    cp [hl]
+    jr nc,.enter
+    dec a
+    jp z, HintNeedCloth
+    jp HintNeedOil
+.enter:
+    ld a,b
     ld [wLocation], a
     ld a, 1
     ld [wShowArrival], a
 .changed:
     xor a
     ld [wHint], a
+    ld [wHint+1], a
     jp Refresh
 .action:
     bit 4, b ; A opens the menu; never execute a command directly.
@@ -305,6 +351,7 @@ Navigation:
     xor a
     ld [wCursor], a
     ld [wHint], a
+    ld [wHint+1], a
     ld a, MENU_COMMAND
     ld [wMenu], a
     jp Refresh
@@ -373,8 +420,11 @@ OpenTargets:
     ld a, [wCursor]
     ld [wCommand], a
     cp 2 ; inventory is independent of position
-    ld a, MENU_ITEMS
-    jr z, .open
+    jr nz,.local
+    ld a,[wInventory]
+    add MENU_ITEM_NONE
+    jr .open
+.local:
     ld a, [wLocation]
     add a
     add a
@@ -404,62 +454,123 @@ MenuDefinition:
     ld hl, MenuDefinitions
     jp OffsetHL
 
-InspectBook:
-    ld a, [wState]
-    cp ST_EXPLORE
-    jr nz, .alreadyOpen
-    ld a, ST_BOOK
-    ld [wState], a
-    jp Refresh
-.alreadyOpen:
-    ld a, HINT_NO_BOOK
-    jr ShowHint
+InspectHost:
+    ld a,[wInventory]
+    add a
+    ld hl,HostPanels
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    jp ShowHint
+HostPanels:
+    dw DemoTextHost1,DemoTextHost2,DemoTextHost3,DemoTextHost4
 
-InspectBell:
-    ld a, HINT_BELL
-    jr ShowHint
-InspectCloset:
-    ld a, HINT_CLOSET
-    jr ShowHint
-InspectDoor:
-    ld a, HINT_DOOR
-    jr ShowHint
-InspectKey:
-    ld a, HINT_KEY
-    jr ShowHint
+InspectRite:
+    ld a,[wInventory]
+    cp 3
+    ld hl,DemoTextRiteMissing
+    jp nz,ShowHint
+    ld a,ST_CLEAR
+    ld [wState],a
+    jp Refresh
+
+ReadLaundry:
+    ld hl,DemoTextReadLaundry
+    ld b,0
+    jr Clue
+ReadKitchen:
+    ld hl,DemoTextReadKitchen
+    ld b,1
+    jr Clue
+ReadOld:
+    ld hl,DemoTextReadOld
+    ld b,2
+Clue:
+    ld a,[wInventory]
+    cp b
+    jp nz,ShowHint
+    push hl
+    call AlertClue
+    pop hl
+    jp ShowHint
+
+GiveCloth:
+    ld b,0
+    ld hl,DemoTextGotCloth
+    jr Collect
+TakeBottle:
+    ld a,1
+    ld [wBottle],a
+    ld hl,DemoTextGotBottle
+    jp ShowHint
+GiveOil:
+    ld a,[wBottle]
+    and a
+    ld hl,DemoTextNeedBottle
+    jp z,ShowHint
+    ld b,1
+    ld hl,DemoTextGotOil
+    jr Collect
+GiveLantern:
+    ld b,2
+    ld hl,DemoTextGotLantern
+Collect:
+    ld a,[wInventory]
+    cp b
+    jr nz,HintHaveItem
+    inc a
+    ld [wInventory],a
+    xor a
+    ld [wClueChase],a
+    push hl
+    ld a,b
+    call AlertGuest
+    pop hl
+    jp ShowHint
+OpenBolt:
+    ld a,1
+    ld [wBolt],a
+    ld hl,DemoTextBoltOpen
+    jp ShowHint
+HintHaveItem:
+    ld hl,DemoTextHaveItem
+    jp ShowHint
+HintNeedBolt:
+    ld hl,DemoTextNeedBolt
+    jp ShowHint
+HintNeedCloth:
+    ld hl,DemoTextNeedCloth
+    jp ShowHint
+HintNeedOil:
+    ld hl,DemoTextNeedOil
+    jp ShowHint
+WrongCloth:
+    ld hl,DemoTextWrongCloth
+    jp ShowHint
+WrongOil:
+    ld hl,DemoTextWrongOil
+    jp ShowHint
 HideInCloset:
     ld a, [wState]
     cp ST_CHASE
-    jr nz, .noChase
-    ld a, [wEnemy]
-    ld b, a
-    ld a, [wLocation]
-    cp b
-    jr z, .refused
+    ld hl,DemoTextNoChase
+    jr nz, ShowHint
+    ; Hiding buys time only if the guest has not already come close enough.
     call EnemyAdjacent
-    jr z, .refused
+    ld hl,DemoTextNoHide
+    jr z, ShowHint
     ld a, ST_HIDE
     ld [wState], a
-    ld a, 120
+    ld a, 95
     ld [wTimer], a
     jp Refresh
-.refused:
-    ld a, HINT_NO_HIDE
-    jr ShowHint
-.noChase:
-    ld a, HINT_NO_CHASE
 ShowHint:
-    ld [wHint], a
+    ld a,l
+    ld [wHint],a
+    ld a,h
+    ld [wHint+1],a
     jp Refresh
-
-; Two target menu IDs (inspect, hide) per facing: north, east, south, west.
-LocationTargets:
-    db MENU_DESK, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
-    db MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
-    db MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
-    db MENU_INSPECT_CLOSET, MENU_HIDE_CLOSET, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
-    db MENU_EMPTY, MENU_EMPTY, MENU_DOOR, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY, MENU_EMPTY
-ASSERT @ - LocationTargets == DEMO_CELL_COUNT * 4 * 2
 
 MACRO menu_record
     dw \1
@@ -470,11 +581,21 @@ ENDM
 MenuDefinitions:
     menu_record DemoTextCommands, 3, 0, 0
     menu_record DemoTextNoTargets, 0, 0, 0
-    menu_record DemoTextInspectDesk, 2, InspectBook, InspectBell
-    menu_record DemoTextInspectCloset, 1, InspectCloset, 0
-    menu_record DemoTextInspectDoor, 1, InspectDoor, 0
     menu_record DemoTextHideCloset, 1, HideInCloset, 0
-    menu_record DemoTextItems, 1, InspectKey, 0
+    menu_record DemoTextHost, 1, InspectHost, 0
+    menu_record DemoTextRite, 1, InspectRite, 0
+    menu_record DemoTextLaundryNote, 1, ReadLaundry, 0
+    menu_record DemoTextLaundry, 2, GiveCloth, WrongCloth
+    menu_record DemoTextKitchenNote, 1, ReadKitchen, 0
+    menu_record DemoTextOil, 2, GiveOil, WrongOil
+    menu_record DemoTextOldNote, 1, ReadOld, 0
+    menu_record DemoTextBolt, 1, OpenBolt, 0
+    menu_record DemoTextLantern, 1, GiveLantern, 0
+    menu_record DemoTextBottle, 1, TakeBottle, 0
+    menu_record DemoTextItemNone, 0, 0, 0
+    menu_record DemoTextItemCloth, 0, 0, 0
+    menu_record DemoTextItemOil, 0, 0, 0
+    menu_record DemoTextItemAll, 0, 0, 0
 
 ChaseTick:
     ld a, [wLocation]
@@ -492,7 +613,8 @@ ChaseTick:
     jr z, Caught
     xor a
     ld [wHint], a
-    call KeysSound
+    ld [wHint+1], a
+    call StepSound
     jp Refresh
 
 ; Z if the enemy could reach the player in its very next step.
@@ -505,12 +627,13 @@ PursuitStep:
     ld a, [wLocation]
     ld b, a
     ld a, [wEnemy]
-    ld c, a
     add a
-    add a
-    add c
-    add b
     ld hl, DemoPursuit
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    ld a,b
     call OffsetHL
     ld a, [hl]
     ret
@@ -520,7 +643,7 @@ Caught:
     ld [wMenu], a
     ld a, ST_CAUGHT
     ld [wState], a
-    call KeysSound
+    call StepSound
     jp Refresh
 
 HideTick:
@@ -529,17 +652,17 @@ HideTick:
     jr z, .pass
     ld a, [hl]
     cp 75
-    jp z, KeysSound
+    jp z, StepSound
     ret
 .pass:
     ld a, ST_EXPLORE
     ld [wState], a
     ld a, 1
     ld [wShowArrival], a
-    ld a, HINT_RECOVERED
+    ld hl, DemoTextRecovered
     jp ShowHint
 
-; No continuous BGM; the key cue uses the hardware's finite length counter.
+; No continuous BGM; the footstep uses the hardware's finite length counter.
 SoundInit:
     ld a, $80
     ldh [rAUDENA], a
@@ -548,7 +671,7 @@ SoundInit:
     ld a, $88 ; noise to both speakers
     ldh [rAUDTERM], a
     ret
-KeysSound:
+StepSound:
     ld a, $35
     ldh [rAUD4LEN], a
     ld a, $73
@@ -573,54 +696,79 @@ BuildImage:
     ld a, [wState]
     cp ST_HIDE
     jr z, .dark
+    cp ST_CLEAR
+    jr z,.ending
     ld a, [wLocation]
-    cp INTRO_KEY
-    jr z, .key
-    cp INTRO_BEDDING
-    jr z, .bedding
     add a
     add a
     ld b, a
     ld a, [wFacing]
     add b
-    jr .selectView
+    jr .view
 .dark:
     ld a, DEMO_CELL_COUNT*4
-    jr .selectView
-.key:
-    ld a, DEMO_CELL_COUNT*4+1
-    jr .selectView
-.bedding:
-    ld a, DEMO_CELL_COUNT*4+2
-.selectView:
-    ld b, a
-    ld hl, DemoTileModes
+    jr .view
+.ending:
+    ld a,DEMO_CELL_COUNT*4+1
+.view:
+    ld [wViewPending],a
+    ld b,a
+    xor a
+    ld [wUploadLeft],a
+    ld a,[wViewActive]
+    cp b
+    jr z,.viewBank
+    ld a,[wImageTileMode]
+    xor LCDCF_BG8000
+    ld [wImageTileMode],a
+    ld a,$90
+    jr z,.dest
+    ld a,$80
+.dest:
+    ld [wUploadDest+1],a
+    xor a
+    ld [wUploadDest],a
+    ld a,b
+    ld hl,DemoViewCounts
     call OffsetHL
-    ld a, [hl]
-    ld [wImageTileMode], a
-    ld a, b
-    ld hl, DemoViews
-    ld de, DEMO_VIEW_SIZE
-    and a
-    jr z, .copyView
-.viewLoop:
-    add hl, de
-    dec a
-    jr nz, .viewLoop
-.copyView:
-    ld de, wImage
-    ld bc, DEMO_VIEW_SIZE
+    ld a,[hl]
+    ld [wUploadLeft],a
+.viewBank:
+    ld a,b
+    ld hl,DemoViewBanks
+    call OffsetHL
+    ld a,[hl]
+    ld [wUploadBank],a
+    ld [MBC5_ROM_BANK_LO],a
+    ld a,b
+    add a
+    ld hl,DemoViews
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    ld de,wImage
+    ld bc,DEMO_VIEW_SIZE
     call CopyRAM
+    ld a,l
+    ld [wUploadSource],a
+    ld a,h
+    ld [wUploadSource+1],a
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
     call TextPointer
     ld de, wImage+DEMO_VIEW_SIZE
     ld bc, DEMO_TEXT_SIZE
     call CopyRAM
+    call DrawGuest
     ld a, [wPaused]
     and a
     ret nz
     ld a, [wMenu]
     and a
-    ret z
+    jr z,.messageWarning
+    cp MENU_ITEM_NONE
+    jr nc, .menuWarning
     cp MENU_EMPTY
     jr z, .menuWarning
     ld a, [wCursor]
@@ -634,6 +782,12 @@ BuildImage:
     jr .cursorRow
 .drawCursor:
     ld [hl], DEMO_MENU_CURSOR
+    jr .menuWarning
+.messageWarning:
+    ld hl,wHint
+    ld a,[hli]
+    or [hl]
+    ret z
 .menuWarning:
     ld a, [wState]
     cp ST_CHASE
@@ -646,14 +800,48 @@ BuildImage:
     ld bc, DEMO_ROW_WIDTH*2
     jp CopyRAM
 
+DrawGuest:
+    ld a,[wState]
+    cp ST_CHASE
+    ret nz
+    ld a,[wLocation]
+    add a
+    add a
+    ld b,a
+    ld a,[wFacing]
+    add b
+    ld hl,DemoNeighbors
+    call OffsetHL
+    ld a,[wEnemy]
+    cp [hl]
+    ret nz
+    ld de,wImage+DEMO_ROW_WIDTH*3+9
+    ld hl,DemoFigure
+    ld b,3
+.row:
+    ld a,[hli]
+    ld [de],a
+    inc de
+    ld a,[hli]
+    ld [de],a
+    ld a,e
+    add DEMO_ROW_WIDTH-1
+    ld e,a
+    jr nc,.within
+    inc d
+.within:
+    dec b
+    jr nz,.row
+    ret
+
 TextPointer:
     ld a, [wPaused]
     and a
     ld hl, DemoTextPaused
     ret nz
     ld a, [wState]
-    cp ST_BOOK
-    ld hl, DemoTextBook
+    cp ST_CLEAR
+    ld hl, DemoTextClear
     ret z
     cp ST_HIDE
     ld hl, DemoTextHidden
@@ -672,17 +860,12 @@ TextPointer:
     ld l, a
     ret
 .hint:
-    ld a, [wHint]
-    and a
-    jr z, .ambient
-    dec a
-    add a
-    ld hl, HintPanels
-    call OffsetHL
-    ld a, [hli]
-    ld h, [hl]
-    ld l, a
-    ret
+    ld hl,wHint
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    or h
+    ret nz
 .ambient:
     ld a, [wState]
     cp ST_CHASE
@@ -721,30 +904,12 @@ MACRO intro_page
     dw \3
 ENDM
 IntroPages:
-    intro_page INTRO_KEY, 0, DemoTextIntroKey
-    intro_page INTRO_KEY, 0, DemoTextIntroTag
-    intro_page INTRO_KEY, 0, DemoTextIntroJourney
-    intro_page 0, 0, DemoTextIntroWelcome
-    intro_page 0, 0, DemoTextIntroSister
-    intro_page INTRO_BEDDING, 0, DemoTextIntroRoom
-    intro_page INTRO_BEDDING, 0, DemoTextIntroNames
-    intro_page 3, 0, DemoTextIntroLeave
-    intro_page 4, 1, DemoTextIntroDoor
-    intro_page 4, 1 | INTRO_LATCH_SOUND, DemoTextIntroLock
-    intro_page 0, 2, DemoTextIntroEscape
+    intro_page 0,0,DemoTextIntroFall
+    intro_page 1,0,DemoTextIntroHost
+    intro_page 1,0,DemoTextIntroThreat
+    intro_page 0,0,DemoTextIntroReturn
 ASSERT (@ - IntroPages) % 4 == 0
 DEF INTRO_PAGE_COUNT EQU (@ - IntroPages) / 4
-
-; Match the location order used by DemoNeighbors.
-ArrivalPanels:
-    dw DemoTextArrivalDesk, DemoTextArrivalHall, DemoTextArrivalCorner
-    dw DemoTextArrivalRoom, DemoTextArrivalEntry
-ASSERT @ - ArrivalPanels == DEMO_CELL_COUNT * 2
-
-HintPanels:
-    dw DemoTextNoHide, DemoTextLookBell, DemoTextLookCloset, DemoTextLookDoor
-    dw DemoTextLookKey, DemoTextNoChase, DemoTextNoBook, DemoTextChaseStart
-    dw DemoTextRecovered
 
 CopyRAM:
     ld a, [hli]
@@ -756,52 +921,106 @@ CopyRAM:
     jr nz, CopyRAM
     ret
 
-; Copy only 3 tile-map rows at each VBlank, then swap to the finished map.
-; 60 byte stores using unrolled code stay comfortably inside VBlank.
+; Stream private tiles into the inactive addressing window and the
+; composition into the inactive map. Shared text tiles never change.
+UploadArt:
+    ld a,[wUploadLeft]
+    and a
+    ret z
+    cp 5
+    jr c,.count
+    ld a,4
+.count:
+    ld b,a
+    ld hl,wUploadLeft
+    ld a,[hl]
+    sub b
+    ld [hl],a
+    ld a,[wUploadBank]
+    ld [MBC5_ROM_BANK_LO],a
+    ld a,[wUploadSource]
+    ld l,a
+    ld a,[wUploadSource+1]
+    ld h,a
+    ld a,[wUploadDest]
+    ld e,a
+    ld a,[wUploadDest+1]
+    ld d,a
+.tile:
+    REPT 16
+        ld a,[hli]
+        ld [de],a
+        inc de
+    ENDR
+    dec b
+    jr nz,.tile
+    ld a,l
+    ld [wUploadSource],a
+    ld a,h
+    ld [wUploadSource+1],a
+    ld a,e
+    ld [wUploadDest],a
+    ld a,d
+    ld [wUploadDest+1],a
+    ret
+
 DrawStep:
-    ld a, [wDrawRow]
+    ld a,[wDrawRow]
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ret z
-    ld b, a
-    ld de, DEMO_ROW_WIDTH
-    ld hl, wImage
+    call UploadArt
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS+1
+    jr z,.ready
+    ld b,a
+    ld de,DEMO_ROW_WIDTH
+    ld hl,wImage
     and a
-    jr z, .sourceReady
+    jr z,.sourceReady
 .sourceLoop:
-    add hl, de
+    add hl,de
     dec a
-    jr nz, .sourceLoop
+    jr nz,.sourceLoop
 .sourceReady:
     push hl
-    ld h, 0
-    ld l, b
+    ld h,0
+    ld l,b
     REPT 5
-        add hl, hl
+        add hl,hl
     ENDR
-    ld a, [wBgSelect]
+    ld a,[wBgSelect]
     xor LCDCF_BG9C00
-    srl a ; LCDC bit 3 corresponds to a $0400 map offset
+    srl a
     add $98
     add h
-    ld d, a
-    ld e, l
+    ld d,a
+    ld e,l
     pop hl
-    ld b, 3
+    ld b,3
     call CopyRows
-    ld hl, wDrawRow
-    ld a, [hl]
+    ld hl,wDrawRow
+    ld a,[hl]
     add 3
-    ld [hl], a
+    ld [hl],a
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ret nz
-    ld hl, wBgSelect
-    ld a, [hl]
+    inc [hl]
+.ready:
+    ld a,[wUploadLeft]
+    and a
+    ret nz
+    ld a,DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    ld [wDrawRow],a
+    ld a,[wViewPending]
+    ld [wViewActive],a
+    ld hl,wBgSelect
+    ld a,[hl]
     xor LCDCF_BG9C00
-    ld [hl], a
-    ld a, [wImageTileMode]
+    ld [hl],a
+    ld a,[wImageTileMode]
     or [hl]
     or DEMO_DMG_LCD
-    ldh [rLCDC], a
+    ldh [rLCDC],a
     ret
 
 CopyRows:

@@ -3,7 +3,8 @@
 import argparse
 import runpy
 import unicodedata
-from collections import deque
+from collections import Counter, deque
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -19,52 +20,9 @@ ASCII_7PX = {
     'T': (0xfe, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x00),
 }
 GLYPHS.update(ASCII_7PX)
-# Coordinates: desk, corridor elbow, guest room entry, guest room, entrance.
-CELLS = [(1, 1), (1, 2), (0, 2), (0, 1), (2, 1)]
-DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]
+DIRS = [(0,-1),(1,0),(0,1),(-1,0)]
 MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)}
-TEXT = {
-    'Idle': (),
-    'IntroKey': ('ははが なくなったあと、', 'みおは ふるい カギを', 'みつけた。', 'カギには ふだが ついていた。'),
-    'IntroTag': ('ふだには', '「たまゆらの やどに', ' かえすこと」と', 'かいてあった。'),
-    'IntroJourney': ('ちちに ふだを みせた。', '「やまの おくに ある やどだ」', 'みおは カギを かえしに', 'やまみちを たどった。'),
-    'IntroWelcome': ('たまゆらの やどに ついた。', '「おかえりなさいませ。', ' いもうとさんは', ' おやすみです」'),
-    'IntroSister': ('「いもうと？', ' わたしには いません」', 'おかみは こたえず、', 'みおを へやへ あんないした。'),
-    'IntroRoom': ('へやには', 'こどもようの ふとんが', 'ふたくみ しいてあった。', 'どちらにも なふだが あった。'),
-    'IntroNames': ('ひとつには「みお」。', 'もう ひとつには「ちよ」。', 'ちよって だれだろう。', 'どうして わたしの なまえが。'),
-    'IntroLeave': ('カギを かえすだけの', 'つもりだった。', 'みおは へやを でて、', 'げんかんへ もどった。'),
-    'IntroDoor': ('「カギを おかえしします。', ' わたしは かえります」', 'カギを さしだすと、', 'おかみが とびらの まえに。'),
-    'IntroLock': ('カチリ。', 'おかみが うちカギを かけた。', '「おかえりは', ' おつれさまと ごいっしょに」'),
-    'IntroEscape': ('てくびを つかまれた。', 'みおは てを ふりほどき、', 'ちょうばまで とびのいた。', 'ろうかは すぐ そこだ。'),
-    'ArrivalDesk': ('のれんが たれている。', 'ちょうばには だれも いない。'),
-    'ArrivalHall': ('ふみだすと', 'ろうかの ゆかが きしむ。'),
-    'ArrivalCorner': ('ろうかが おれている。', 'まがりかどの さきは うすぐらい。'),
-    'ArrivalRoom': ('たたみが しめっている。', 'ふすまの すきまは まっくらだ。'),
-    'ArrivalEntry': ('げんかんは ひえきっている。', 'とびらの むこうは しずかだ。'),
-    'Commands': (' しらべる', ' かくれる', ' どうぐ'),
-    'NoTargets': ('たいしょうが ありません',),
-    'InspectDesk': (' しゅくちょう', ' すず'),
-    'InspectCloset': (' おしいれ',),
-    'InspectDoor': (' とびら',),
-    'HideCloset': (' おしいれ',),
-    'Items': (' ははの カギ',),
-    'Book': ('しゅくちょうを ひらいた。', 'みお … たいざいちゅう', 'なぜ ここに なまえが。', 'A：とじる'),
-    'ChaseStart': ('うしろから カギのおと！', 'ろうかの さきの', 'きゃくしつへ にげよう。'),
-    'MenuNear': ('', '', '', 'カチャ… おかみが ちかい！'),
-    'ChaseNear': ('カチャ… カチャ…', 'おかみが すぐそこに いる！'),
-    'ChaseFar': ('ちかくで カギのおと。',),
-    'LookBell': ('ちいさな すずが ある。',),
-    'LookCloset': ('おしいれが ある。',),
-    'LookDoor': ('とびらに カギが かかっている',),
-    'LookKey': ('ははの カギだ。',),
-    'NoChase': ('いまは かくれる ひつようが ない',),
-    'NoBook': ('しゅくちょうは ひらいたままだ',),
-    'Hidden': ('おしいれに かくれた。', '… いきを ひそめる …'),
-    'Recovered': ('カギのおとが とおざかった。', 'おしいれから でた。'),
-    'Caught': ('「おへやへ おもどりを」', 'おかみに みつかった。', 'A：にげる ところから'),
-    'Paused': ('ポーズ', 'START：もどる'),
-    'NoHide': ('おかみに みられている！', 'ここでは かくれられない'),
-}
+
 
 def offset(p, direction):
     dx, dy = DIRS[direction % 4]
@@ -175,6 +133,40 @@ def wall_art(kind):
         rect(56,36,59,40,3)
         rect(67,36,70,40,3)
         line(28,56,98,56,2)
+    elif kind == 'futa':
+        dr.polygon([(14,60),(37,30),(84,30),(111,60)], fill=0, outline=3)
+        rect(48,24,78,33,0,3)
+        for y in (45,51,57): line(31,y,95,y,2)
+    elif kind in ('notice','bolt'):
+        rect(38,9,89,52,0 if kind == 'notice' else 2,3)
+        for y in (17,24,31,38,45): line(44,y,80 if y != 38 else 69,y,2)
+        if kind == 'bolt':
+            rect(31,25,102,40,3)
+            rect(45,28,92,35,0,3)
+    elif kind == 'linen':
+        rect(13,16,116,20,3)
+        rect(28,18,56,54,0,3)
+        rect(68,18,97,54,0,3)
+        for x in (34,41,48): line(x,21,x,51,2)
+    elif kind in ('jars','hearth'):
+        for x in (23,70):
+            dr.ellipse((x,25,x+34,58),fill=2,outline=3)
+            dr.ellipse((x+5,23,x+29,32),fill=0,outline=3)
+            if x == 23:
+                dr.line([(x+8,46),(x+16,37),(x+24,46)], fill=3,width=2)
+            else:
+                dr.line([(x+7,43),(x+12,40),(x+18,44),(x+23,41)],fill=3,width=2)
+    elif kind == 'bottle':
+        rect(10,53,118,59,3)
+        rect(56,21,72,32,0,3)
+        dr.polygon([(56,31),(72,31),(81,39),(81,52),(48,52),(48,39)],fill=0,outline=3)
+        rect(53,42,76,48,2,3)
+    elif kind == 'lantern':
+        rect(37,10,91,55,3)
+        rect(44,18,84,51,0,3)
+        rect(47,20,81,49,1,2)
+        dr.polygon([(58,44),(62,33),(67,27),(70,37),(75,44)],fill=0,outline=3)
+        line(48,59,81,59,3)
     else:
         rect(32,6,95,63,3)
         rect(37,11,90,57,0,2)
@@ -186,7 +178,18 @@ def wall_art(kind):
     return im.load()
 
 
-ART = {(0,0):wall_art('desk'), (3,0):wall_art('closet'), (4,1):wall_art('entrance')}
+def wall_for(cell, start):
+    return next((d % 4 for d in range(start, start+4)
+                 if neighbor(CELLS[cell], d) == 255), None)
+
+PROP_FACES = {cell: wall_for(cell, 0) for cell in PROPS}
+HIDE_FACES = {cell: wall_for(cell, start) for cell, start in CLOSETS.items()}
+for cell in CLOSETS.keys() & PROPS.keys():
+    if HIDE_FACES[cell] == PROP_FACES[cell]:
+        HIDE_FACES[cell] = wall_for(cell, HIDE_FACES[cell]+1)
+assert all(d is not None for d in (*PROP_FACES.values(), *HIDE_FACES.values()))
+ART = {(c,PROP_FACES[c]):wall_art(kind) for c,(_,kind) in PROPS.items()}
+ART.update({(c,d):wall_art('closet') for c,d in HIDE_FACES.items()})
 
 def view(pos, direction):
     """Perspective view of the first solid map boundary along each column."""
@@ -231,42 +234,12 @@ def view(pos, direction):
     return im
 
 
-def opening_key():
-    """A still of the mother's key and its paper tag on the table."""
-    im = Image.new('L', (VIEW_WIDTH, VIEW_HEIGHT), 2)
-    d = ImageDraw.Draw(im)
-    d.rectangle((0,0,159,7),fill=3)
-    d.rectangle((0,56,159,63),fill=3)
-    d.rectangle((24,16,71,47),fill=0,outline=3)
-    for y in (24,32,40):
-        d.line((32,y,55,y),fill=2)
-    d.point((65,32),fill=3)
-    d.line((65,32,80,32),fill=3)
-    d.ellipse((80,24,95,39),fill=1,outline=3)
-    d.ellipse((84,28,91,35),fill=2,outline=3)
-    d.polygon([(95,30),(127,30),(127,36),(123,36),(123,39),
-               (119,39),(119,36),(115,36),(115,39),(111,39),
-               (111,36),(95,36)],fill=1,outline=3)
-    return im
-
-
-def opening_bedding():
-    """Two children's futons, with matching folds and separate name slips."""
-    im = Image.new('L', (VIEW_WIDTH, VIEW_HEIGHT), 1)
-    d = ImageDraw.Draw(im)
-    d.rectangle((0,0,159,15),fill=2)
-    d.line((0,15,159,15),fill=3)
-    d.line((0,39,159,39),fill=2)
-    d.line((0,63,159,63),fill=2)
-    for left in (24,88):
-        right = left + 47
-        d.rectangle((left,22,right,57),fill=0,outline=3)
-        d.rectangle((left+8,24,right-8,31),fill=1,outline=2)
-        d.rectangle((left+1,34,right-1,56),fill=2,outline=3)
-        d.line((left+2,36,right-2,36),fill=1)
-        d.line((left+2,52,right-2,52),fill=1)
-        d.rectangle((left+16,9,left+31,18),fill=0,outline=3)
-        d.line((left+19,13,left+28,13),fill=2)
+def mountain():
+    im=Image.new('L',(160,64),0)
+    d=ImageDraw.Draw(im)
+    d.polygon([(0,42),(28,16),(52,36),(77,9),(119,39),(143,23),(159,38),
+               (159,63),(0,63)],fill=2,outline=3)
+    d.polygon([(34,63),(91,36),(115,39),(86,63)],fill=0,outline=3)
     return im
 
 
@@ -286,7 +259,6 @@ def generate(out):
         if arrow: d.polygon([(2,2),(5,2),(3,5)],fill=3)
         return tile(im.tobytes())
     blank=solid(0)
-    dark=solid(3)
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
     for name, lines in TEXT.items():
@@ -295,7 +267,7 @@ def generate(out):
         mat=[
             [edge(1,1)]+[edge(1,0)]*18+[edge(1,1,right=True)],
             *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(TEXT_LINES*2)]),
-            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Book','Caught') or name.startswith('Intro')))],
+            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name == 'Caught' or name.startswith('Intro')))],
         ]
         for r,line in enumerate(lines):
             i=1
@@ -313,76 +285,67 @@ def generate(out):
                 for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
     scenes = [scene_tiles(view(p,d)) for p in range(len(CELLS)) for d in range(4)]
-    scenes.append([dark]*((VIEW_HEIGHT//TILE_SIZE)*(VIEW_WIDTH//TILE_SIZE)))
-    scenes.extend(scene_tiles(im) for im in (opening_key(), opening_bedding()))
-    captions_used = {cursor}.union(*map(set, captions.values()))
-    # DMG BG addressing has two 256-tile windows sharing the middle 128
-    # slots. Put text + shared art in that middle block; each complete
-    # view uses just one window, so we never rewrite live tiles.
-    common_mask = sum(1<<i for i in captions_used)
-    masks = [sum(1<<i for i in set(scene)) for scene in scenes]
-    union_mask = (1<<len(tw))-1
-    if len(tw)>384:
-        raise ValueError(f'{len(tw)} tiles exceed the DMG BG tile capacity')
+    scenes.extend(scene_tiles(im) for im in (Image.new('L',(160,64),3), mountain()))
+    figure=Image.new('L',(16,24),1)
+    pen=ImageDraw.Draw(figure)
+    pen.ellipse((5,1,10,8),fill=3)
+    pen.polygon([(1,22),(3,12),(6,9),(10,9),(13,12),(15,22)],fill=3)
+    pen.line((7,11,8,21),fill=2)
+    figure_tiles=[tile(figure.crop((x,y,x+8,y+8)).tobytes())
+                  for y in range(0,24,8) for x in range(0,16,8)]
+    captions_used = {cursor,*figure_tiles}.union(*map(set, captions.values()))
+    assert len(captions_used)<=128
+    freq=Counter(t for scene in scenes for t in set(scene))
+    common=sorted(captions_used)
+    common.extend(t for t,_ in freq.most_common() if t not in captions_used)
+    common=common[:128]
+    shared={t:128+i for i,t in enumerate(common)}
+    pixels=list(tw)
 
-    def partition(n, a, b):
-        shared = a & b
-        if (shared.bit_count()>128 or a.bit_count()>256 or b.bit_count()>256):
-            return None
-        if n == len(masks):
-            spare = 128-shared.bit_count()
-            overflow = max(0,(a & ~b).bit_count()-128) + max(0,(b & ~a).bit_count()-128)
-            return [] if overflow<=spare and (a|b)==union_mask else None
-        mask = masks[n]
-        # Prefer the group where the scene requires fewer new tiles.
-        choices = sorted((0,1),key=lambda g: (mask & ~(a,b)[g]).bit_count())
-        for g in choices:
-            rest = partition(n+1,a|mask if not g else a,b|mask if g else b)
-            if rest is not None:
-                return [g]+rest
-        return None
-
-    groups = partition(1, common_mask|masks[0], common_mask)
-    if groups is None:
-        raise ValueError('The art cannot be packed into the two DMG BG windows')
-    groups.insert(0,0)  # the initial view uses unsigned addressing
-    used = [set(captions_used),set(captions_used)]
-    for group,scene in zip(groups,scenes):
-        used[group].update(scene)
-    shared = used[0] & used[1]
-    separate = [sorted(g-shared) for g in used]
-    for bank in separate:
-        shared.update(bank[128:])
-        del bank[128:]
-    shared = sorted(shared)
-    assert len(shared)<=128 and all(len(bank)<=128 for bank in separate)
-    remaps = [{**{k:i for i,k in enumerate(bank)},
-               **{k:128+i for i,k in enumerate(shared)}} for bank in separate]
-    gameset = list(tw)
-    physical = separate[0]+[blank]*(128-len(separate[0]))+shared+[blank]*(128-len(shared))+separate[1]
-    bitplanes = [sum(((px>>b)&1) << (7-j) for j,px in enumerate(gameset[t][row:row+8]))
-                 for t in physical for row in range(0,64,8) for b in range(2)]
-
+    def encode(indices):
+        return [sum(((px>>b)&1) << (7-j) for j,px in enumerate(pixels[t][r:r+8]))
+                for t in indices for r in range(0,64,8) for b in range(2)]
     def db(values):
         return '\n'.join('    db '+','.join(f'${x:02x}' for x in values[k:k+20]) for k in range(0,len(values),20))
+    def dw(values):
+        return '\n'.join('    dw '+','.join(values[k:k+10]) for k in range(0,len(values),10))
     parts=['; Generated. Do not edit.',
+           f'ASSERT DEMO_CELL_COUNT == {len(CELLS)}',
            f'ASSERT DEMO_ROW_WIDTH == {VIEW_WIDTH//TILE_SIZE}',
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
-           '; MBC5: the prototype keeps bank 1 mapped at $4000–$7fff.',
-           'SECTION "Prototype art", ROMX, BANK[1]',
-           'DemoTiles:', db(bitplanes), 'DemoTilesEnd:',
-           'DemoTileModes:', db([0x00 if g else 0x10 for g in groups]),
-           'DemoViews:', db([remaps[g][k] for g,scene in zip(groups,scenes) for k in scene]),
-           'SECTION "Prototype maps and captions", ROM0',
-           'DemoNeighbors:', db([neighbor(p,d) for p in CELLS for d in range(4)]),
-           'DemoPursuit:',db([next_step(e,p) for e in range(len(CELLS)) for p in range(len(CELLS))])]
-    parts += [f'DEF DEMO_MENU_CURSOR EQU ${remaps[0][cursor]:02x}']
-    for name, data in captions.items():
-        parts += [f'DemoText{name}:',db([remaps[0][k] for k in data])]
+           'SECTION "Prototype panels", ROMX, BANK[1]',
+           'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
+           f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}']
+    for name,data in captions.items():
+        parts += [f'DemoText{name}:',db([shared[k] for k in data])]
+    counts=[]
+    for idx,scene in enumerate(scenes):
+        local=sorted(set(scene)-shared.keys())
+        assert len(local)<=128,(idx,len(local))
+        counts.append(len(local))
+        owners={**shared, **{t:i for i,t in enumerate(local)}}
+        parts += [f'SECTION "View {idx}", ROMX',f'DemoView{idx}:',
+                  db([owners[k] for k in scene]),db(encode(local))]
+    parts += ['SECTION "Prototype map", ROM0',
+              'DemoViewBanks:', '    db '+','.join(f'BANK(DemoView{i})' for i in range(len(scenes))),
+              'DemoViews:',dw([f'DemoView{i}' for i in range(len(scenes))]),
+              'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
+              'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
+              'DemoRegions:',db(REGIONS),'DemoSpawns:',db(SPAWNS),
+              'DemoPursuit:',dw([f'DemoPath{i}' for i in range(len(CELLS))])]
+    for e in range(len(CELLS)):
+        parts.extend((f'DemoPath{e}:',db([next_step(e,p) for p in range(len(CELLS))])))
+    parts += ['LocationTargets:']
+    for c in range(len(CELLS)):
+        for d in range(4):
+            inspect='MENU_'+PROPS[c][0].upper() if PROP_FACES.get(c)==d else 'MENU_EMPTY'
+            hide='MENU_HIDE_CLOSET' if HIDE_FACES.get(c)==d else 'MENU_EMPTY'
+            parts += ['    db '+inspect+', '+hide]
+    parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text('\n'.join(parts)+'\n')
-    print(f'{len(tw)} tiles: {len(shared)} shared, banks {list(map(len,separate))}; {len(scenes)} views, {len(captions)} panels')
+    print(f'{len(common)} shared tiles and up to {max(counts)} per view; {len(scenes)} views, {len(captions)} panels')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)

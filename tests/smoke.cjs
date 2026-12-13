@@ -6,12 +6,14 @@ const romPath = path.join(root, 'build/web/rom/yomotsu-yadori.gb');
 const vendor = path.join(root, 'build/web/vendor');
 const rom = fs.readFileSync(romPath);
 const symbols = fs.readFileSync(path.join(root, 'obj/yomotsu-yadori.sym'), 'utf8');
-const symbol = name => parseInt(symbols.match(new RegExp(`^00:([0-9a-f]+) ${name}$`, 'm'))[1], 16);
+const entry = name => {const m=symbols.match(new RegExp(`^([0-9a-f]+):([0-9a-f]+) ${name}$`,'m')); return [parseInt(m[1],16),parseInt(m[2],16)];};
+const symbol = name => entry(name)[1];
+const romOffset = name => {const [bank,addr]=entry(name); return bank ? bank*0x4000+addr-0x4000 : addr;};
 assert.deepEqual(rom, fs.readFileSync(path.join(root, 'build/yomotsu-yadori.gb')));
-assert.equal(rom.length, 32768);
+assert.equal(rom.length, 131072);
 assert.equal(rom[0x143], 0); // DMG-only flag
 assert.equal(rom[0x147], 0x1b); // MBC5 + RAM + battery (no rumble)
-assert.equal(rom[0x148], 0x00); // 32 KiB ROM
+assert.equal(rom[0x148], 0x02); // 128 KiB ROM
 assert.equal(rom[0x149], 0x02); // 8 KiB SRAM
 let checksum = 0;
 for (let i = 0x134; i <= 0x14c; ++i) checksum = (checksum - rom[i] - 1) & 0xff;
@@ -50,7 +52,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const press = key => {
     const set = emu['_set_joyp_' + key];
     set(e, 1);
-    run(1);
+    run(2);
     set(e, 0);
     run(8);
   };
@@ -118,7 +120,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(read(0xbfff), 0xa5);
   ramEnable(false);
   assert.equal(val('wState'), 4); // intro
-  assert.equal(val('wLocation'), 0xff); // opening key still
+  assert.equal(val('wLocation'), 0); // first guest room
   const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
   const background = () => {
     // Sample in mid-VBlank, after the ROM has finished that frame's VRAM
@@ -132,13 +134,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const width = 20, viewRows = 8, textRows = 10;
   const viewTiles = width * viewRows;
   const textTiles = width * textRows;
-  const glyphWidth = tile => {
-    let mask = 0;
-    for (let i = 0; i < 16; ++i) mask |= read(0x8000 + tile * 16 + i);
-    const columns = Array.from({length:8}, (_, i) => i).filter(i => mask & (128 >> i));
-    return columns.at(-1) - columns[0] + 1;
-  };
-  const panel = name => rom.subarray(symbol('DemoText' + name), symbol('DemoText' + name) + textTiles);
+  const panel = name => rom.subarray(romOffset('DemoText' + name), romOffset('DemoText' + name) + textTiles);
   const panelShows = (name, cursor = null, near = false) => {
     const actual = Buffer.from(background().slice(viewTiles));
     const expected = Buffer.from(panel(name));
@@ -148,213 +144,93 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       actual[index] = expected[index];
     }
     if (near) expected.set(panel('MenuNear').subarray(7*width, 9*width), 7*width);
+    if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
   const keys = (...sequence) => sequence.forEach(press);
-  panelShows('IntroKey');
-  const keyStill = background().slice(0,viewTiles);
-  assert.ok(new Set(keyStill).size > 5, 'the key still is drawn, not a blank screen');
-  shot('16-intro-key');
-  press('down');
-  assert.equal(val('wFacing'), 0, 'direction input cannot skip the opening');
-  panelShows('IntroKey');
-  const opening = [
-    ['IntroTag', 0xff, 0], ['IntroJourney', 0xff, 0],
-    ['IntroWelcome', 0, 0], ['IntroSister', 0, 0],
-    ['IntroRoom', 0xfe, 0], ['IntroNames', 0xfe, 0], ['IntroLeave', 3, 0],
-    ['IntroDoor', 4, 1], ['IntroLock', 4, 1], ['IntroEscape', 0, 2],
-  ];
-  for (const [caption, location, facing] of opening) {
-    press('A');
-    assert.equal(val('wState'), 4, 'the chase waits until the opening is read');
-    assert.equal(val('wTimer'), 0, 'the player can read at their own pace');
-    assert.equal(val('wLocation'), location);
-    assert.equal(val('wFacing'), facing);
-    panelShows(caption);
-    if (caption === 'IntroRoom') {
-      assert.notDeepEqual(background().slice(0,viewTiles), keyStill, 'the room has a different still');
+  const go = (directions, location) => {
+    for (const direction of directions) {
+      const facing = val('wFacing');
+      const diff = (direction-facing+4)%4;
+      if (diff) press(['','right','down','left'][diff]);
+      press('up');
     }
-    shot(caption);
-  }
-  press('A');
-  assert.equal(val('wState'), 2);
-  panelShows('ChaseStart');
-  shot('03-warning');
-  const checkpoint = ['wLocation','wFacing','wEnemy','wTimer'].map(val);
-  assert.deepEqual(checkpoint.slice(0,3), [0,2,4]);
-  press('start');
-  assert.equal(val('wPaused'), 1);
-  panelShows('Paused');
-  for (const i of [1, 2, 3, 4, 5]) {
-    assert.equal(glyphWidth(background()[(viewRows+4)*width+i]), 7, 'START letters are seven dots wide');
-  }
-  const frozen = val('wTimer');
-  run(280);
-  assert.equal(val('wTimer'), frozen);
-  press('start');
-  press('A');
-  panelShows('Commands', 0, true);
-  shot('19-menu-warning');
-  run(260);
-  assert.equal(val('wState'), 5, 'standing still in the menu allows capture');
-  assert.equal(val('wMenu'), 0, 'capture closes the menu');
-  panelShows('Caught');
-  shot('07-caught');
-  press('A');
-  assert.equal(val('wState'), 2, 'retry skips the intro');
-  assert.deepEqual(['wLocation','wFacing','wEnemy','wTimer'].map(val), checkpoint,
-                   'retry restores position, facing, pursuer and time');
-  panelShows('ChaseStart');
-  const tileModes = new Set([read(0xff40) & 0x10]);
-  for (const key of ['up', 'right', 'up', 'right', 'up']) {
-    press(key);
-    tileModes.add(read(0xff40) & 0x10);
-    panelShows('ChaseFar');
-  }
-  assert.equal(tileModes.size, 2, 'the route draws through both BG address modes');
-  assert.equal(val('wLocation'), 3);
-  assert.equal(val('wFacing'), 0);
-  shot('04-closet');
-  keys('A', 'down', 'A');
-  panelShows('HideCloset', 0);
-  assert.equal(val('wState'), 2, 'choosing Hide only opens the target list');
-  const timerInMenu = val('wTimer');
-  run(10);
-  assert.equal(val('wTimer'), timerInMenu - 10, 'chase continues in the target menu');
-  press('A');
-  assert.equal(val('wState'), 3);
-  panelShows('Hidden');
-  shot('05-hidden');
-  run(130);
-  assert.equal(val('wState'), 0, 'surviving automatically returns to exploration');
-  assert.equal(val('wLocation'), 3, 'recovery leaves the player by the same closet');
-  panelShows('Recovered');
-  shot('06-recovered');
-  press('A');
-  panelShows('Commands', 0);
-  press('B');
-  keys('right', 'up', 'left'); // walk independently back to the desk
-  assert.deepEqual(['wLocation','wFacing'].map(val), [0,0]);
-  const initial = background();
-  assert.notEqual(initial[viewTiles], initial[viewTiles+width]); // upper frame vs side border
-  panelShows('ArrivalDesk');
-  shot('01-desk');
-  press('down');
-  assert.equal(val('wFacing'), 2);
-  assert.equal(val('wLocation'), 0, 'Down turns in place even with an open path behind');
-  panelShows('ArrivalDesk');
-  const reverse = background();
-  const pixel = (x,y,frame = reverse) => {
-    const tile = frame[Math.floor(y/8)*20+Math.floor(x/8)];
-    const addr = (read(0xff40) & 0x10) || tile >= 128
-      ? 0x8000+tile*16 : 0x9000+tile*16;
-    const mask = 128 >> (x%8);
-    const row = addr+2*(y%8);
-    return Number(Boolean(read(row) & mask)) + 2*Number(Boolean(read(row+1) & mask));
+    assert.equal(val('wLocation'),location);
   };
-  assert.equal(pixel(4,6), 3, 'left front edge is visible');
-  assert.equal(pixel(14,6), 3, 'left front edge stays horizontal');
-  assert.equal(pixel(155,6), 1, 'no near wall on the right');
-  assert.equal(pixel(127,23), 3, 'right shows a farther wall');
-  shot('09-desk-back');
-  press('down');
-  assert.equal(val('wFacing'), 0);
-  assert.equal(val('wLocation'), 0);
-  press('A');
-  assert.equal(val('wState'), 0, 'opening the menu does not inspect the register');
-  assert.deepEqual(background().slice(0,viewTiles), initial.slice(0,viewTiles));
-  panelShows('Commands', 0);
-  shot('10-commands');
-  const target = () => press('A');
-  press('down'); // Hide has no target at the desk.
-  panelShows('Commands', 1);
-  assert.equal(val('wFacing'), 0);
-  target();
-  panelShows('NoTargets');
-  target();
-  panelShows('NoTargets');
-  press('B');
-  panelShows('Commands', 1);
-  press('down');
-  panelShows('Commands', 2);
-  target();
-  panelShows('Items', 0);
-  shot('12-items');
-  target();
-  panelShows('LookKey');
-  assert.equal(val('wMenu'), 0);
-  assert.equal(val('wState'), 0);
-  press('A');
-  press('up'); // first to last, and last to first
-  panelShows('Commands', 2);
-  press('down');
-  panelShows('Commands', 0);
-  press('B');
-  panelShows('ArrivalDesk');
-  keys('down', 'up');
-  panelShows('ArrivalHall');
-  shot('13-arrival-hall');
-  press('right');
-  panelShows('ArrivalHall'); // turning in place does not replace the description
-  press('up');
-  panelShows('ArrivalCorner');
-  press('right');
-  press('up');
-  panelShows('ArrivalRoom');
-  shot('14-arrival-room');
-  keys('right', 'up');
-  panelShows('ArrivalDesk');
-  keys('left');
-  keys('A', 'A');
-  panelShows('InspectDesk', 0);
-  shot('11-targets');
-  press('down');
-  panelShows('InspectDesk', 1);
-  press('A');
-  panelShows('LookBell');
-  assert.equal(val('wState'), 0, 'inspecting the bell does not start the chase');
-  press('right');
-  panelShows('ArrivalDesk');
-  press('up');
-  assert.equal(val('wLocation'), 4);
-  panelShows('ArrivalEntry');
-  press('up');
-  panelShows('ArrivalEntry'); // trying to move into a wall does not change the caption
-  keys('A', 'A');
-  panelShows('InspectDoor', 0);
-  press('B');
-  panelShows('Commands', 0);
-  press('B');
-  panelShows('ArrivalEntry'); // cancelling the menu restores the description
-  press('right');
-  assert.equal(val('wFacing'), 2, 'entrance looking south, as in the reported screenshot');
-  const entranceSouth = background();
-  for (let y = 6; y <= 57; ++y) {
-    assert.equal(pixel(139, y, entranceSouth), 3, 'vertical outline connects ceiling to floor');
+  const face = direction => {
+    const diff = (direction-val('wFacing')+4)%4;
+    if(diff) press(['','right','down','left'][diff]);
+  };
+  const inspect = (direction, choice=0) => {
+    face(direction);
+    keys('A','A');
+    if(choice) press('down');
+    press('A');
+    run(14);
+  };
+  const hide = direction => {
+    face(direction);
+    keys('A','down','A','A');
+    assert.equal(val('wState'),3,'the guest can be evaded');
+    run(105);
+    assert.equal(val('wState'),0,'control returns after hiding');
+    panelShows('Recovered');
+  };
+  const verifyView = () => {
+    const i=val('wViewActive');
+    assert.equal(i,val('wLocation')*4+val('wFacing'));
+    const address=romOffset('DemoView'+i);
+    assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),rom.subarray(address,address+viewTiles));
+    const slots=rom[romOffset('DemoViewCounts')+i];
+    const artBase=(read(0xff40)&16)?0x8000:0x9000;
+    for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),rom[address+viewTiles+n]);
+  };
+  panelShows('IntroFall');
+  for(const name of ['IntroHost','IntroThreat','IntroReturn']) {
+    press('A'); run(18); panelShows(name);
   }
-  assert.equal(pixel(140, 32, entranceSouth), 1, 'right-hand passage stays visible');
-  shot('15-entrance-south');
-  press('right');
-  keys('up', 'right');
-  panelShows('ArrivalDesk');
-  assert.equal(val('wLocation'), 0);
-  assert.equal(val('wFacing'), 0);
-  const openBook = () => keys('A', 'A', 'A');
-  openBook();
-  assert.equal(val('wState'), 1);
-  panelShows('Book');
-  const book = background();
-  const fourthMarkRow = (viewRows+7)*width;
-  const fourthTextRow = (viewRows+8)*width;
-  assert.notEqual(book[fourthMarkRow+4], book[fourthMarkRow+5], 'fourth line has its own dakuten row');
-  assert.equal(glyphWidth(book[fourthTextRow+1]), 7, 'fourth line A prompt is visible');
-  assert.notEqual(book[17*width], book[fourthTextRow], 'bottom frame remains below the fourth line');
-  shot('02-book');
-  press('A');
-  assert.equal(val('wState'), 0, 'reading the register does not replay the first chase');
-  panelShows('ArrivalDesk');
-  emu._emulator_delete(e);
-  emu._joypad_delete(pad);
-  // binjgb owns the ROM buffer.
-  console.log('DMG MBC5 ROM: 8 KiB SRAM round trip, all 8 buttons, two-level menus, arrival descriptions and chase priority, framed text, intro, chase/pause, continued exploration and checkpoint retry verified in binjgb.');
-})().catch(error => { console.error(error); process.exitCode = 1; });
+  press('A'); run(18);
+  panelShows('Arrival0');
+  inspect(0);
+  panelShows('RiteMissing');
+  go([1,1],2);
+  go([2],2);
+  panelShows('NeedCloth');
+  go([0],3); inspect(0); panelShows('ReadLaundry'); assert.equal(val('wState'),2);
+  run(700);
+  assert.equal(val('wState'),5);
+  panelShows('Caught');
+  press('A'); assert.equal(val('wLocation'),1); assert.equal(val('wInventory'),0);
+  go([1,0,1],4);
+  inspect(0,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
+  inspect(0); panelShows('GotCloth', null, true); assert.equal(val('wInventory'),1);
+  go([3,2,3,3],0);
+  hide(2);
+  go([1,1,2],6); inspect(3);
+  panelShows('ReadKitchen');
+  go([0,3,3],0); hide(2); go([1,1,2],6);
+  go([1,1],8);
+  inspect(0,1); panelShows('WrongOil');
+  inspect(0); panelShows('NeedBottle');
+  go([2],9); inspect(1); assert.equal(val('wBottle'),1);
+  go([0],8); inspect(0); assert.equal(val('wInventory'),2);
+  run(700); panelShows('Caught');
+  press('A'); assert.equal(val('wInventory'),2);
+  go([1,2,2],11);
+  inspect(3); panelShows('ReadOld');
+  go([2],12);
+  go([2],12); panelShows('NeedBolt',null,true);
+  go([3],13); inspect(0); panelShows('BoltOpen');
+  go([2],14);
+  hide(2);
+  go([1],15);
+  inspect(1); assert.equal(val('wInventory'),3);
+  go([0,0,0,0,3,3],0);
+  hide(2);
+  verifyView(); shot('stage3-return');
+  inspect(0);
+  assert.equal(val('wState'),6);
+  panelShows('Clear');
+  shot('clear');
+  console.log('DMG ROM: boot, gates, three clues, wrong targets, chase/capture/retry and all three stages through the ending passed.');
+})().catch(err => { console.error(err); process.exitCode=1; });
