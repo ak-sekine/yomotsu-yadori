@@ -69,6 +69,40 @@ class PrototypeViewTests(unittest.TestCase):
                     transitions+=1
         self.assertGreater(transitions,15)
 
+    def test_each_wing_has_two_routes_and_both_bridges_are_walkable(self):
+        from collections import deque
+        from stages import AT, CLOSETS
+        region = MODEL['REGIONS']
+        def path_between(start, end, wing, blocked=()):
+            todo, visited = deque([[start]]), {start, *blocked}
+            while todo:
+                path = todo.popleft()
+                if path[-1] == end:
+                    return path
+                for heading in range(4):
+                    nxt = MODEL['neighbor'](CELLS[path[-1]],heading)
+                    if nxt != 255 and region[nxt] == wing and nxt not in visited:
+                        visited.add(nxt)
+                        todo.append(path+[nxt])
+            return None
+
+        self.assertEqual(len(CELLS), len(set(CELLS)))
+        self.assertEqual(len(CELLS), 62)
+        # From opposite corners, block all internal cells of the first route.
+        # The player must still be able to get there without reusing its corridor.
+        for wing, left in enumerate((0,7,14), 1):
+            start, end = AT[left,0], AT[left+5,4]
+            first = path_between(start,end,wing)
+            self.assertEqual(len(first),10)
+            second = path_between(start,end,wing,first[1:-1])
+            self.assertEqual(len(second),10)
+            self.assertTrue(set(first[1:-1]) & CLOSETS.keys())
+            self.assertTrue(set(second[1:-1]) & CLOSETS.keys())
+        for x in (6,13):
+            for y in (0,4):
+                self.assertEqual(MODEL['neighbor']((x,y),3), AT[x-1,y])
+                self.assertEqual(MODEL['neighbor']((x,y),1), AT[x+1,y])
+
     def test_interactables_and_hiding_spaces_are_drawn_on_solid_walls(self):
         facing = MODEL['PROP_FACES'] | MODEL['HIDE_FACES']
         for cell,direction in facing.items():

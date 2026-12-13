@@ -10,10 +10,10 @@ const entry = name => {const m=symbols.match(new RegExp(`^([0-9a-f]+):([0-9a-f]+
 const symbol = name => entry(name)[1];
 const romOffset = name => {const [bank,addr]=entry(name); return bank ? bank*0x4000+addr-0x4000 : addr;};
 assert.deepEqual(rom, fs.readFileSync(path.join(root, 'build/yomotsu-yadori.gb')));
-assert.equal(rom.length, 131072);
+assert.equal(rom.length, 262144);
 assert.equal(rom[0x143], 0); // DMG-only flag
 assert.equal(rom[0x147], 0x1b); // MBC5 + RAM + battery (no rumble)
-assert.equal(rom[0x148], 0x02); // 128 KiB ROM
+assert.equal(rom[0x148], 0x03); // 256 KiB ROM
 assert.equal(rom[0x149], 0x02); // 8 KiB SRAM
 let checksum = 0;
 for (let i = 0x134; i <= 0x14c; ++i) checksum = (checksum - rom[i] - 1) & 0xff;
@@ -143,7 +143,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
       actual[index] = expected[index];
     }
-    if (near) expected.set(panel('MenuNear').subarray(7*width, 9*width), 7*width);
+    if (near) expected.set(panel(near === "far" ? 'MenuFar' : 'MenuNear').subarray(7*width, 9*width), 7*width);
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
@@ -176,6 +176,25 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),0,'control returns after hiding');
     panelShows('Recovered');
   };
+  const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoRegions'));
+  const route = (...points) => {
+    for (const point of points) {
+      assert.notEqual(val('wState'),5,'route must remain alive');
+      const from=val('wLocation');
+      const direction=neighbors.subarray(from*4,from*4+4).indexOf(point);
+      assert.notEqual(direction,-1,'fixture must be a contiguous route: '+from+' → '+point);
+      go([direction],point);
+    }
+  };
+  const faceTarget = (cell, command) => {
+    assert.equal(val('wLocation'),cell);
+    const table=romOffset('LocationTargets');
+    const dirs=[0,1,2,3].filter(d=>rom[table+cell*8+d*2+command]!==2);
+    assert.equal(dirs.length,1,'target works above the old 8-bit table boundary');
+    return dirs[0];
+  };
+  const check = (cell, choice=0) => inspect(faceTarget(cell,0),choice);
+  const cover = (cell) => hide(faceTarget(cell,1));
   const verifyView = () => {
     const i=val('wViewActive');
     assert.equal(i,val('wLocation')*4+val('wFacing'));
@@ -189,46 +208,56 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   for(const name of ['IntroHost','IntroThreat','IntroReturn']) {
     press('A'); run(18); panelShows(name);
   }
-  press('A'); run(18);
+  press('A'); run(22);
   panelShows('Arrival0');
-  inspect(0);
+  check(0);
   panelShows('RiteMissing');
-  go([1,1],2);
-  go([2],2);
-  panelShows('NeedCloth');
-  go([0],3); inspect(0); panelShows('ReadLaundry'); assert.equal(val('wState'),2);
-  run(700);
-  assert.equal(val('wState'),5);
+
+  // The south bridge is present, but must not bypass the first stage.
+  route(1,2,27,28,29,30,59);
+  go([1],59); run(22); panelShows('NeedCloth');
+  route(30,29,28,27,2,1,25,23,22,3);
+  check(3); panelShows('ReadLaundry',null,'far'); assert.equal(val('wState'),2);
+  run(1300);
   panelShows('Caught');
   press('A'); assert.equal(val('wLocation'),1); assert.equal(val('wInventory'),0);
-  go([1,0,1],4);
-  inspect(0,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
-  inspect(0); panelShows('GotCloth', null, true); assert.equal(val('wInventory'),1);
-  go([3,2,3,3],0);
-  hide(2);
-  go([1,1,2],6); inspect(3);
-  panelShows('ReadKitchen');
-  go([0,3,3],0); hide(2); go([1,1,2],6);
-  go([1,1],8);
-  inspect(0,1); panelShows('WrongOil');
-  inspect(0); panelShows('NeedBottle');
-  go([2],9); inspect(1); assert.equal(val('wBottle'),1);
-  go([0],8); inspect(0); assert.equal(val('wInventory'),2);
-  run(700); panelShows('Caught');
+  route(25,23,22,3,18,19,20,5,21,4);
+  check(4,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
+  check(4); panelShows('GotCloth',null,'far'); assert.equal(val('wInventory'),1);
+  // Retreat south: the guest starts north of the drying room.
+  route(24,26);
+  cover(26);
+  route(30,59,6); check(6); panelShows('ReadKitchen',null,'far');
+  // Find the empty bottle on the north side while the guest starts south.
+  route(40,7,37,31,32,33,9);
+  cover(9);
+  route(33,34,35,36,38,39,8);
+  check(8,1); panelShows('WrongOil');
+  check(8); panelShows('NeedBottle');
+  route(39,38,36,35,34,33,9); check(9); assert.equal(val('wBottle'),1);
+  route(33,34,35,36,38,39,8); check(8); assert.equal(val('wInventory'),2);
+  run(1300); panelShows('Caught');
   press('A'); assert.equal(val('wInventory'),2);
-  go([1,2,2],11);
-  inspect(3); panelShows('ReadOld');
-  go([2],12);
-  go([2],12); panelShows('NeedBolt',null,true);
-  go([3],13); inspect(0); panelShows('BoltOpen');
-  go([2],14);
-  hide(2);
-  go([1],15);
-  inspect(1); assert.equal(val('wInventory'),3);
-  go([0,0,0,0,3,3],0);
-  hide(2);
+
+  // Reach the old wing over the north bridge; go past the new landmarks.
+  route(25,23,22,3,18,19,20,5,21,58,31,32,33,34,35,36,60,11);
+  check(11); panelShows('ReadOld',null,'far');
+  route(49,51); cover(51);
+  route(53,17,54,55,56);
+  go([0],56); run(22); panelShows('NeedBolt');
+  route(57,16,13); check(13); panelShows('BoltOpen');
+  route(16,57,56,15); check(15); assert.equal(val('wInventory'),3);
+  assert.equal(val('wEnemy'),16);
+  assert.equal(val('wState'),2);
+  // The east fork leads towards that guest. Instead go west through the
+  // courtyard, wait long enough for the actor to start moving, then hide.
+  route(56,55,54,14);
+  run(160);
+  assert.notEqual(val('wEnemy'),16,'the guest moves during the retreat');
+  cover(14);
+  route(54,17,61,10,44,43,42,41,6,59,30,29,28,27,2,1,0);
   verifyView(); shot('stage3-return');
-  inspect(0);
+  check(0);
   assert.equal(val('wState'),6);
   panelShows('Clear');
   shot('clear');

@@ -29,15 +29,15 @@ DEF MENU_ITEM_NONE EQU 14
 DEF MENU_ITEM_CLOTH EQU 15
 DEF MENU_ITEM_OIL EQU 16
 DEF MENU_ITEM_ALL EQU 17
-DEF CHASE_GRACE_FRAMES EQU 225
-DEF CHASE_STEP_FRAMES EQU 145
+DEF CHASE_GRACE_FRAMES EQU 150
+DEF CHASE_STEP_FRAMES EQU 78
 
 DEF DEMO_ROW_WIDTH EQU 20
 DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
-DEF DEMO_CELL_COUNT EQU 18
+DEF DEMO_CELL_COUNT EQU 62
 DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
 SECTION "Prototype WRAM", WRAM0
@@ -431,11 +431,12 @@ OpenTargets:
     ld b, a
     ld a, [wFacing]
     add b
-    add a
-    ld b, a
+    ld l, a
+    ld h, 0
+    add hl, hl
+    ld bc, LocationTargets
+    add hl, bc
     ld a, [wCommand]
-    add b
-    ld hl, LocationTargets
     call OffsetHL
     ld a, [hl]
 .open:
@@ -740,10 +741,11 @@ BuildImage:
     ld a,[hl]
     ld [wUploadBank],a
     ld [MBC5_ROM_BANK_LO],a
-    ld a,b
-    add a
-    ld hl,DemoViews
-    call OffsetHL
+    ld l,b
+    ld h,0
+    add hl,hl
+    ld de,DemoViews
+    add hl,de
     ld a,[hli]
     ld h,[hl]
     ld l,a
@@ -760,6 +762,8 @@ BuildImage:
     ld de, wImage+DEMO_VIEW_SIZE
     ld bc, DEMO_TEXT_SIZE
     call CopyRAM
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
     call DrawGuest
     ld a, [wPaused]
     and a
@@ -793,9 +797,11 @@ BuildImage:
     cp ST_CHASE
     ret nz
     call EnemyAdjacent
-    ret nz
-    ; The fourth line is free in every command/target menu.
+    ; Hints and menus never mask a chase, including when the sound is muted.
     ld hl, DemoTextMenuNear+DEMO_ROW_WIDTH*7
+    jr z,.warningCopy
+    ld hl, DemoTextMenuFar+DEMO_ROW_WIDTH*7
+.warningCopy:
     ld de, wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
     ld bc, DEMO_ROW_WIDTH*2
     jp CopyRAM
@@ -880,6 +886,8 @@ TextPointer:
     and a
     ld hl, DemoTextIdle
     ret z
+    ld a, 2
+    ld [MBC5_ROM_BANK_LO],a
     ld a, [wLocation]
     add a
     ld hl, ArrivalPanels

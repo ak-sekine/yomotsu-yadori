@@ -4,7 +4,7 @@ import argparse
 import runpy
 import unicodedata
 from collections import Counter, deque
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -167,6 +167,18 @@ def wall_art(kind):
         rect(47,20,81,49,1,2)
         dr.polygon([(58,44),(62,33),(67,27),(70,37),(75,44)],fill=0,outline=3)
         line(48,59,81,59,3)
+    elif kind == 'shelf':
+        rect(23,12,105,57,2,3)
+        for y in (28,52):
+            rect(24,y,104,y+3,3)
+        for x in (32,54,74):
+            rect(x,17,x+12,27,0,3)
+            rect(x+3,39,x+18,51,1,3)
+    elif kind == 'alcove':
+        rect(31,6,97,57,3)
+        rect(36,10,92,54,0,2)
+        rect(53,17,75,41,1,3)
+        line(48,49,81,49,3)
     else:
         rect(32,6,95,63,3)
         rect(37,11,90,57,0,2)
@@ -190,6 +202,10 @@ for cell in CLOSETS.keys() & PROPS.keys():
 assert all(d is not None for d in (*PROP_FACES.values(), *HIDE_FACES.values()))
 ART = {(c,PROP_FACES[c]):wall_art(kind) for c,(_,kind) in PROPS.items()}
 ART.update({(c,d):wall_art('closet') for c,d in HIDE_FACES.items()})
+for coord,(facing,kind) in LANDMARKS.items():
+    cell = AT[coord]
+    assert neighbor(coord,facing) == 255 and (cell,facing) not in ART
+    ART[cell,facing] = wall_art(kind)
 
 def view(pos, direction):
     """Perspective view of the first solid map boundary along each column."""
@@ -318,7 +334,12 @@ def generate(out):
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}']
     for name,data in captions.items():
-        parts += [f'DemoText{name}:',db([shared[k] for k in data])]
+        if not name.startswith('Arrival'):
+            parts += [f'DemoText{name}:',db([shared[k] for k in data])]
+    parts += ['SECTION "Arrival captions", ROMX, BANK[2]']
+    for name,data in captions.items():
+        if name.startswith('Arrival'):
+            parts += [f'DemoText{name}:',db([shared[k] for k in data])]
     counts=[]
     for idx,scene in enumerate(scenes):
         local=sorted(set(scene)-shared.keys())
