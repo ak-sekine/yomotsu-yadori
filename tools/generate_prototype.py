@@ -4,7 +4,7 @@ import argparse
 import runpy
 import unicodedata
 from collections import Counter, deque
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -177,6 +177,16 @@ def wall_art(kind):
         rect(47,20,81,49,1,2)
         dr.polygon([(58,44),(62,33),(67,27),(70,37),(75,44)],fill=0,outline=3)
         line(48,59,81,59,3)
+    elif kind == 'resident':
+        # A seated person in a pale kimono, distinct from the standing spirit.
+        rect(36,53,94,59,2,3)
+        dr.ellipse((53,13,73,37), fill=3)
+        dr.ellipse((57,19,69,33), fill=0,outline=2)
+        dr.polygon([(56,32),(70,32),(80,42),(91,53),(40,53),(49,42)],fill=0,outline=3)
+        line(57,33,68,46,2)
+        line(70,33,59,46,2)
+        line(61,26,66,26,2)
+        line(49,48,77,48,2)
     elif kind in ('wooddoor','fusuma'):
         if kind == 'fusuma':
             dr.rectangle((5,2,122,63),fill=3)
@@ -240,6 +250,9 @@ for room,(entry,kind) in ROOM_SPECS.items():
         assert key not in ART
         DOOR_ART[key] = wall_art(kind)
 ART.update(DOOR_ART)
+for cell,(_,d) in RESIDENTS.items():
+    assert cell in ROOM_SPECS and sight_neighbor(CELLS[cell],d)==255 and (cell,d) not in ART
+    ART[cell,d] = wall_art('resident')
 
 def view(pos, direction):
     """Perspective view of the first solid map boundary along each column."""
@@ -343,7 +356,10 @@ def generate(out):
     pen.line((7,11,8,21),fill=2)
     figure_tiles=[tile(figure.crop((x,y,x+8,y+8)).tobytes())
                   for y in range(0,24,8) for x in range(0,16,8)]
-    captions_used = {cursor,*figure_tiles}.union(*map(set, captions.values()))
+    # A boxed one-kanji label; the fourth byte pads each lookup entry.
+    compass = [t for name in '北東南西' for t in
+               (edge(0,1),glyph(GLYPHS[name]),edge(0,1,right=True),blank)]
+    captions_used = {cursor,*figure_tiles,*compass}.union(*map(set, captions.values()))
     assert len(captions_used)<=128
     freq=Counter(t for scene in scenes for t in set(scene))
     common=sorted(captions_used)
@@ -386,6 +402,9 @@ def generate(out):
               'DemoViewBanks:', '    db '+','.join(f'BANK(DemoView{i})' for i in range(len(scenes))),
               'DemoViews:',dw([f'DemoView{i}' for i in range(len(scenes))]),
               'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
+              'DemoCompass:',db([shared[t] for t in compass]),
+              'ResidentFaces:',db([RESIDENTS[c][1] if c in RESIDENTS else PROP_FACES.get(c,0) for c in range(len(CELLS))]),
+              'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoRegions:',db(REGIONS),'DemoSpawns:',db(SPAWNS),
@@ -396,6 +415,11 @@ def generate(out):
     for c in range(len(CELLS)):
         for d in range(4):
             inspect='MENU_'+PROPS[c][0].upper() if PROP_FACES.get(c)==d else 'MENU_EMPTY'
+            if c == 1:
+                inspect = 'MENU_HOST'
+            elif c in RESIDENTS:
+                assert inspect in ('MENU_EMPTY','MENU_LAUNDRY'), 'resident shares an unsupported menu'
+                inspect = 'MENU_GUEST' if inspect == 'MENU_EMPTY' else 'MENU_LAUNDRY_GUEST'
             hide='MENU_HIDE_CLOSET' if HIDE_FACES.get(c)==d else 'MENU_EMPTY'
             parts += ['    db '+inspect+', '+hide]
     parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]

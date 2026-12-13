@@ -126,6 +126,16 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertEqual(TRACE(tuple(WALLS(c,d)),79)[:2], (c,d))
                 self.assertIn(3, RENDER(c,d).crop((45,15,115,47)).tobytes(), 'door has visible art')
 
+    def test_talkable_guests_stay_inside_rooms(self):
+        from stages import RESIDENTS, ROOM_SPECS, SPAWNS
+        self.assertEqual(len(RESIDENTS),3)
+        self.assertTrue(RESIDENTS.keys() <= ROOM_SPECS.keys())
+        self.assertFalse(RESIDENTS.keys() & set(SPAWNS))
+        for room,(panel,facing) in RESIDENTS.items():
+            self.assertIn((room,facing),MODEL['ART'])
+            self.assertNotIn((room,facing),MODEL['DOOR_ART'])
+            self.assertEqual(len(MODEL['TEXT'][panel]),3)
+
     def test_interactables_and_hiding_spaces_are_drawn_on_solid_walls(self):
         facing = MODEL['PROP_FACES'] | MODEL['HIDE_FACES']
         for cell,direction in facing.items():

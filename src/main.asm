@@ -29,6 +29,8 @@ DEF MENU_ITEM_NONE EQU 14
 DEF MENU_ITEM_CLOTH EQU 15
 DEF MENU_ITEM_OIL EQU 16
 DEF MENU_ITEM_ALL EQU 17
+DEF MENU_GUEST EQU 18
+DEF MENU_LAUNDRY_GUEST EQU 19
 DEF CHASE_GRACE_FRAMES EQU 150
 DEF CHASE_STEP_FRAMES EQU 78
 
@@ -259,8 +261,8 @@ SpawnSafe:
     ld [wShowArrival], a
     jp Refresh
 
-; Once per stage, reading the local clue also alerts a nearby guest.
-; After obtaining the item, another guest can appear only if not already chased.
+; Once per stage, reading the local clue also alerts a nearby spirit.
+; After obtaining the item, another spirit can appear only if not already chased.
 AlertClue:
     ld a, [wClueChase]
     and a
@@ -268,7 +270,7 @@ AlertClue:
     inc a
     ld [wClueChase], a
     ld a, [wInventory]
-AlertGuest:
+AlertSpirit:
     ld b,a
     ld a, [wState]
     cp ST_CHASE
@@ -437,16 +439,39 @@ OpenTargets:
     jp Refresh
 
 MenuDefinition:
-    ; Each record is 8 bytes: text pointer, count, two action pointers, padding.
-    ld a, [wMenu]
+    ; 16-byte record: panel, count, three action pointers, reserved bytes.
+    ld a,[wMenu]
     dec a
+    ld l,a
+    ld h,0
+    REPT 4
+        add hl,hl
+    ENDR
+    ld de,MenuDefinitions
+    add hl,de
+    ret
+
+FaceResident:
+    ld a,[wLocation]
+    ld hl,ResidentFaces
+    call OffsetHL
+    ld a,[hl]
+    ld [wFacing],a
+    ret
+
+InspectResident:
+    call FaceResident
+    ld a,[wLocation]
     add a
-    add a
-    add a
-    ld hl, MenuDefinitions
-    jp OffsetHL
+    ld hl,ResidentPanels
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    jp ShowHint
 
 InspectHost:
+    call FaceResident
     ld a,[wInventory]
     add a
     ld hl,HostPanels
@@ -517,7 +542,7 @@ Collect:
     ld [wClueChase],a
     push hl
     ld a,b
-    call AlertGuest
+    call AlertSpirit
     pop hl
     jp ShowHint
 OpenBolt:
@@ -548,7 +573,7 @@ HideInCloset:
     cp ST_CHASE
     ld hl,DemoTextNoChase
     jr nz, ShowHint
-    ; Hiding buys time only if the guest has not already come close enough.
+    ; Hiding buys time only if the spirit has not already come close enough.
     call EnemyAdjacent
     ld hl,DemoTextNoHide
     jr z, ShowHint
@@ -567,27 +592,29 @@ ShowHint:
 MACRO menu_record
     dw \1
     db \2
-    dw \3, \4
-    db 0
+    dw \3, \4, \5
+    ds 7, 0
 ENDM
 MenuDefinitions:
-    menu_record DemoTextCommands, 3, 0, 0
-    menu_record DemoTextNoTargets, 0, 0, 0
-    menu_record DemoTextHideCloset, 1, HideInCloset, 0
-    menu_record DemoTextHost, 1, InspectHost, 0
-    menu_record DemoTextRite, 1, InspectRite, 0
-    menu_record DemoTextLaundryNote, 1, ReadLaundry, 0
-    menu_record DemoTextLaundry, 2, GiveCloth, WrongCloth
-    menu_record DemoTextKitchenNote, 1, ReadKitchen, 0
-    menu_record DemoTextOil, 2, GiveOil, WrongOil
-    menu_record DemoTextOldNote, 1, ReadOld, 0
-    menu_record DemoTextBolt, 1, OpenBolt, 0
-    menu_record DemoTextLantern, 1, GiveLantern, 0
-    menu_record DemoTextBottle, 1, TakeBottle, 0
-    menu_record DemoTextItemNone, 0, 0, 0
-    menu_record DemoTextItemCloth, 0, 0, 0
-    menu_record DemoTextItemOil, 0, 0, 0
-    menu_record DemoTextItemAll, 0, 0, 0
+    menu_record DemoTextCommands, 3, 0, 0, 0
+    menu_record DemoTextNoTargets, 0, 0, 0, 0
+    menu_record DemoTextHideCloset, 1, HideInCloset, 0, 0
+    menu_record DemoTextHost, 1, InspectHost, 0, 0
+    menu_record DemoTextRite, 1, InspectRite, 0, 0
+    menu_record DemoTextLaundryNote, 1, ReadLaundry, 0, 0
+    menu_record DemoTextLaundry, 2, GiveCloth, WrongCloth, 0
+    menu_record DemoTextKitchenNote, 1, ReadKitchen, 0, 0
+    menu_record DemoTextOil, 2, GiveOil, WrongOil, 0
+    menu_record DemoTextOldNote, 1, ReadOld, 0, 0
+    menu_record DemoTextBolt, 1, OpenBolt, 0, 0
+    menu_record DemoTextLantern, 1, GiveLantern, 0, 0
+    menu_record DemoTextBottle, 1, TakeBottle, 0, 0
+    menu_record DemoTextItemNone, 0, 0, 0, 0
+    menu_record DemoTextItemCloth, 0, 0, 0, 0
+    menu_record DemoTextItemOil, 0, 0, 0, 0
+    menu_record DemoTextItemAll, 0, 0, 0, 0
+    menu_record DemoTextGuest, 1, InspectResident, 0, 0
+    menu_record DemoTextLaundryGuest, 3, GiveCloth, WrongCloth, InspectResident
 
 ChaseTick:
     ld a, [wLocation]
@@ -766,7 +793,8 @@ BuildImage:
     call CopyRAM
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
-    call DrawGuest
+    call DrawSpirit
+    call DrawCompass
     ld a, [wPaused]
     and a
     ret nz
@@ -774,7 +802,10 @@ BuildImage:
     and a
     jr z,.messageWarning
     cp MENU_ITEM_NONE
-    jr nc, .menuWarning
+    jr c,.selection
+    cp MENU_ITEM_ALL+1
+    jr c,.menuWarning
+.selection:
     cp MENU_EMPTY
     jr z, .menuWarning
     ld a, [wCursor]
@@ -808,7 +839,23 @@ BuildImage:
     ld bc, DEMO_ROW_WIDTH*2
     jp CopyRAM
 
-DrawGuest:
+DrawCompass:
+    ld a,[wState]
+    cp ST_CHASE
+    jr z,.draw
+    cp ST_EXPLORE
+    ret nz
+.draw:
+    ld a,[wFacing]
+    add a
+    add a
+    ld hl,DemoCompass
+    call OffsetHL
+    ld de,wImage+DEMO_ROW_WIDTH-3
+    ld bc,3
+    jp CopyRAM
+
+DrawSpirit:
     ld a,[wState]
     cp ST_CHASE
     ret nz
