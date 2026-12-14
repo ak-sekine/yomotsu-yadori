@@ -151,6 +151,33 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertNotIn((pos,3),MODEL['DOOR_ART'])
         self.assertEqual(MODEL['neighbor'](CELLS[pos],3),255)
 
+    def test_same_shoji_wall_is_visible_from_both_sides_and_straight_on(self):
+        from unittest.mock import patch
+        from PIL import ImageChops
+        pos = CELLS.index((0,3))
+        key = (pos,3)
+        windows = MODEL['SHOJI_WALLS']
+        self.assertIn(key,windows)
+        # The reported view, the view across the window, and the opposite
+        # approach must all show the same fixed decoration.
+        for origin,direction in (((0,4),0),((0,3),3),((0,2),2)):
+            with self.subTest(origin=origin,direction=direction):
+                camera = CELLS.index(origin)
+                scene = RENDER(camera,direction)
+                with patch.dict(RENDER.__globals__, {'SHOJI_WALLS': windows-{key}}):
+                    plain = RENDER(camera,direction)
+                diff = ImageChops.difference(scene,plain).getbbox()
+                self.assertIsNotNone(diff)
+                self.assertLessEqual(diff[3],MODEL['HORIZON'])
+                edges = tuple(WALLS(camera,direction))
+                self.assertTrue(all(TRACE(edges,x)[:2] == key
+                                    for x in range(diff[0],diff[2])))
+        # A plain north face in the main wing must not acquire a window
+        # just because the player sees it from the side.
+        plain_wall = (CELLS.index((3,4)),2)
+        self.assertNotIn(plain_wall,windows)
+        self.assertEqual(MODEL['sight_neighbor']((3,4),2),255)
+
     def test_view_bank_tile_reuse_cannot_move_the_dark_outline(self):
         # Tiles 0 and 1 share the outline; tile 2 has it in another pixel.
         pixels=[bytes([3,1,0]),bytes([3,2,0]),bytes([0,1,3])]

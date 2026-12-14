@@ -40,12 +40,19 @@ REGIONS = [wing(ROOM_SPECS[i][0][0] if i in ROOM_SPECS else x)
 DOORS = {frozenset((CELLS[i], entry)):kind for i,(entry,kind) in ROOM_SPECS.items()}
 SPAWNS = (5,10,16)
 CLOSETS = {0:2,5:0,9:2,14:0,16:2, **{i:0 for i in range(18,25)}}
+# Decorations are attached to a particular map cell and wall direction.
+# Each window belongs to the same solid wall from every camera angle.
+SHOJI_EDGES = {
+    ((0,0),3), ((0,1),3), ((0,3),3), ((0,4),3),
+    ((1,0),0), ((2,0),0), ((3,0),0), ((5,0),0), ((6,0),0),
+    ((1,4),0), ((2,4),0), ((4,4),0), ((4,4),2), ((6,4),0),
+    ((5,2),3), ((5,3),3),
+    ((14,1),3), ((18,0),0), ((19,1),1),
+}
 LANDMARKS = {
-    (0,1): (3,'shoji'), (2,0): (0,'shoji'), (3,4): (0,'alcove'),
-    (4,4): (2,'shoji'), (7,1): (3,'shelf'), (8,0): (2,'shelf'),
+    (3,4): (0,'alcove'), (7,1): (3,'shelf'), (8,0): (2,'shelf'),
     (10,4): (2,'shelf'), (11,0): (0,'shelf'), (12,2): (1,'shelf'),
-    (14,1): (3,'shoji'), (16,4): (2,'alcove'), (18,0): (0,'shoji'),
-    (19,1): (1,'shoji'), (19,2): (1,'alcove'),
+    (16,4): (2,'alcove'), (19,2): (1,'alcove'),
 }
 # For inspect menus, props are normally placed at the first nearby solid edge.
 PROPS = {0:('Rite','futa'),1:('Host','desk'),3:('LaundryNote','notice'),

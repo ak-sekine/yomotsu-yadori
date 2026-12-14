@@ -5,7 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
 from pathlib import Path
 from PIL import Image, ImageDraw
 from photo_art import PEOPLE, photo, wooddoor, shoji_window, mountain as photo_mountain
@@ -190,15 +190,15 @@ for cell in CLOSETS.keys() & PROPS.keys():
 assert all(d is not None for d in (*PROP_FACES.values(), *HIDE_FACES.values()))
 ART = {(c,PROP_FACES[c]):wall_art(kind) for c,(_,kind) in PROPS.items()}
 ART.update({(c,d):wall_art('closet') for c,d in HIDE_FACES.items()})
-SHOJI_WALLS = set()
 for coord,(facing,kind) in LANDMARKS.items():
     cell = AT[coord]
     assert sight_neighbor(coord,facing) == 255 and (cell,facing) not in ART
     if neighbor(coord,facing) == 255:
-        if kind=='shoji':
-            SHOJI_WALLS.add((cell,facing))
-        else:
-            ART[cell,facing] = wall_art(kind)
+        ART[cell,facing] = wall_art(kind)
+SHOJI_WALLS = {(AT[coord], facing) for coord, facing in SHOJI_EDGES}
+assert SHOJI_WALLS.isdisjoint(ART)
+assert all(cell not in ROOM_SPECS and neighbor(CELLS[cell],facing)==255
+           for cell,facing in SHOJI_WALLS)
 
 # The concept scene is material reference, not a camera image. Project
 # this door onto the real north face of corridor cell (4,0), just like
@@ -464,11 +464,7 @@ def view(pos, direction):
         has_prop = art is not None and (front or (cell,heading) in DOOR_ART)
         if height >= 6 or has_prop:
             wall_mats = corridor_texture_samples(REGIONS[cell])
-            # Shoji are opaque decorative panels on real solid walls,
-            # never new room entrances. The opposite wall keeps plaster.
-            shoji = (cell,heading) in SHOJI_WALLS or (
-                REGIONS[cell]==1 and heading in (0,3) and not front and not has_prop
-            )
+            shoji = (cell,heading) in SHOJI_WALLS
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 v=(py-top)*64//(2*height)
                 if has_prop and 14<=u<=115:
