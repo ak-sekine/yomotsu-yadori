@@ -114,14 +114,28 @@ class PrototypeViewTests(unittest.TestCase):
         samples=MODEL['corridor_texture_samples']
         pose=(CELLS.index((0,4)),0)
         reference=RENDER(*pose)
-        for kind in ('floor','ceiling','plaster','wainscot'):
+        for kind in ('floor','ceiling','plaster','wainscot','paper'):
             with self.subTest(kind=kind):
-                flat=Image.new('L',(48,48),2)
+                flat=Image.new('L',(48,48),3 if kind in ('paper','plaster') else 0)
                 with patch.dict(RENDER.__globals__,{'corridor_texture_samples':
-                                lambda: {**samples(),kind:flat.load()}}):
+                                lambda region: {**samples(region),kind:flat.load()}}):
                     no_texture=RENDER(*pose)
                 changes=sum(a!=b for a,b in zip(reference.tobytes(),no_texture.tobytes()))
                 self.assertGreater(changes,35,'photo material must visibly affect its own surface')
+
+    def test_main_corridor_materials_are_from_the_approved_concept(self):
+        from PIL import Image
+        concept=MODEL['corridor_concept']()
+        materials=MODEL['corridor_texture_samples'](1)
+        self.assertEqual(set(materials),{'floor','ceiling','plaster','wainscot','paper'})
+        for name,rect in MODEL['MAIN_MATERIALS'].items():
+            expected=concept.crop(rect).resize((16,16),Image.Resampling.NEAREST)
+            self.assertEqual([materials[name][x,y] for y in range(16) for x in range(16)],
+                             list(expected.tobytes()),name)
+        render=MODEL['panel_wall']
+        # Opaque shoji and plaster treat the same solid wall differently.
+        self.assertEqual(render(materials,True,28,24,22),3)
+        self.assertNotEqual(render(materials,False,28,24,22),3)
 
     def test_view_bank_tile_reuse_cannot_move_the_dark_outline(self):
         # Tiles 0 and 1 share the outline; tile 2 has it in another pixel.

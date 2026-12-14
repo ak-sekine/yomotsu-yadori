@@ -595,6 +595,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   for (let direction=0; direction<4;direction++) {
     face(direction); run(24); verifyView();
     directionCodes.add(background()[width-2]);
+    if (direction===0) shot('south-corridor-north');
   }
   assert.equal(directionCodes.size,4,'all four labels are visible and distinct');
   face(0); run(24);

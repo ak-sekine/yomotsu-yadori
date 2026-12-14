@@ -4,6 +4,7 @@ import argparse
 import runpy
 import unicodedata
 from collections import Counter, deque
+from functools import lru_cache
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -208,7 +209,8 @@ for coord,(facing,kind) in LANDMARKS.items():
 NORTH_CORRIDOR_FUSUMA = (AT[(4,0)],0)
 
 
-def photo_fusuma():
+@lru_cache(maxsize=1)
+def corridor_concept():
     name = 'honkan-north-fusuma.png'
     with Image.open(ROOT / 'assets' / 'views' / name) as source:
         if source.size != (VIEW_WIDTH,VIEW_HEIGHT):
@@ -218,8 +220,11 @@ def photo_fusuma():
         if len(tones) != 4:
             raise ValueError(f'{name}: expected exactly four distinct grayscale levels')
         levels = {tone: level for level,tone in enumerate(tones)}
-        concept = luminance.point([levels.get(tone,0) for tone in range(256)])
+        return luminance.point([levels.get(tone,0) for tone in range(256)])
 
+
+def photo_fusuma():
+    concept = corridor_concept()
     im = Image.new('L',(128,64),1)
     d = ImageDraw.Draw(im)
     d.rectangle((0,0,127,5),fill=3)
@@ -353,16 +358,69 @@ def material_samples():
 
 # These maps are projected as surfaces. Floor/ceiling grain follows the
 # ground-plane coordinates; wall materials are mapped inside ray hits.
-def corridor_texture_samples():
-    sizes = {'floor':(24,24), 'ceiling':(24,24), 'plaster':(16,16),
-             'oldplaster':(16,16), 'wainscot':(24,16)}
-    return {kind:photo(kind,size).load() for kind,size in sizes.items()}
+# The approved concept is the source for the main building's surfaces.
+# Only sample material patches, not the scene or its vanishing point.
+MAIN_MATERIALS = {
+    'floor': (57,56,101,63),
+    'ceiling': (65,0,95,15),
+    'plaster': (123,12,155,31),
+    'wainscot': (123,44,157,63),
+    'paper': (2,6,17,21),
+}
+
+@lru_cache(maxsize=3)
+def corridor_texture_samples(region=1):
+    if region==1:
+        concept = corridor_concept()
+        return {key: concept.crop(box).resize((16,16),Image.Resampling.NEAREST).load()
+                for key,box in MAIN_MATERIALS.items()}
+    return {key:photo(kind,(16,16)).load() for key,kind in (
+        ('floor','floor'), ('ceiling','ceiling'), ('plaster','oldplaster' if region==3 else 'plaster'),
+        ('wainscot','wainscot'), ('paper','plaster'),
+    )}
 
 
-FLOOR_TONES = (0,1,1,2)
-CEILING_TONES = (1,2,2,2)
-PLASTER_TONES = ((0,1,1,1),(1,2,2,2))
-WOOD_TONES = ((1,1,2,3),(1,2,2,3))
+def timber_floor(material, across, along, depth):
+    # Dark joints, fine lengthwise grain. A light patch from the concept
+    # is reflected as a small highlight, not as a full white floor stripe.
+    plank=(across+.18)%0.36
+    if min(plank,.36-plank)<min(.011*depth,.064):
+        return 3
+    raw=material[int(across*32)%16,int(along*7)%16]
+    return (1,1,2,2)[raw]
+
+
+def beam_ceiling(material, across, along, depth):
+    # The concept has a continuous ridge and transverse beams. Place
+    # both on the ceiling plane; their on-screen size is set by distance.
+    if abs((across+1)%2-1)<.10:
+        return 2
+    edge=(along+.2)%1.34
+    if edge<.14:
+        return 3
+    if edge<.20:
+        return 1
+    if depth>4:
+        return 2
+    return (1,2,2,3)[material[int(across*6)%16,int(along*14)%16]]
+
+
+def panel_wall(mats, shoji, u, v, height):
+    if u<6 or u>121 or v in (5,6,43,44,59,60):
+        return 3
+    if v in (8,45,58):
+        return 1
+    if v>45:
+        if u%18 in (0,1):
+            return 3
+        return (1,2,2,3)[mats['wainscot'][u//4%16,v%16]]
+    if shoji:
+        if u%28 in (0,1,2) or v in (16,24,33):
+            return 3
+        return (0,0,1,1)[mats['paper'][u//4%16,v%16]]
+    if height<12:
+        return 1
+    return (0,0,1,1)[mats['plaster'][u//4%16,v//2%16]]
 
 
 def view(pos, direction):
@@ -370,30 +428,29 @@ def view(pos, direction):
     edges = tuple(wall_edges(pos,direction))
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),1)
     dr = ImageDraw.Draw(im)
-    mats = corridor_texture_samples()
-    # Floor and ceiling use the same vanishing point as the wall rays.
-    # Use world-aligned floor coordinates so turning does not rotate the
-    # actual grain or create seams between adjacent corridor cells.
+    mats = corridor_texture_samples(REGIONS[pos])
     ox,oy = CELLS[pos]
     fx,fy = DIRS[direction]
     rx,ry = DIRS[(direction+1)%4]
+    # Orient the beams by the corridor, not by a texture pictured in the
+    # concept. At a junction use the axis of the branch being viewed.
+    links = [d for d in range(4) if sight_neighbor(CELLS[pos],d)!=255]
+    axis = links[0]%2 if links and all(d%2==links[0]%2 for d in links) else direction%2
     for y in range(VIEW_HEIGHT):
         rise = abs(y+0.5-HORIZON)
         ceiling = y < HORIZON
         depth = WALL_HALF_HEIGHT / rise
         mat = mats['ceiling' if ceiling else 'floor']
-        tones = CEILING_TONES if ceiling else FLOOR_TONES
+        shade = beam_ceiling if ceiling else timber_floor
         for x in range(VIEW_WIDTH):
             if rise<4:
-                im.putpixel((x,y),1 if ceiling else 2)
+                im.putpixel((x,y),2)
                 continue
             lateral = (2*x+1-VIEW_WIDTH)*depth/PROJECTION
             wx = ox*2+fx*depth+rx*lateral
             wy = oy*2+fy*depth+ry*lateral
-            tone = tones[mat[int(wx*20)%24,int(wy*7)%24]]
-            if abs(wx%0.72-.36) < min(.012*depth,.10) or abs(wy%2.4-1.2) < min(.007*depth,.08):
-                tone = min(3,tone+1)
-            im.putpixel((x,y),tone)
+            across,along = (wy,wx) if axis else (wx,wy)
+            im.putpixel((x,y),shade(mat,across,along,depth))
     previous = None
     for column in range(VIEW_WIDTH):
         cell,heading,distance,front,across = trace(edges,column)
@@ -404,22 +461,16 @@ def view(pos, direction):
         u = min(127,int(across*128))
         has_prop = art is not None and (front or (cell,heading) in DOOR_ART)
         if height >= 6 or has_prop:
+            wall_mats = corridor_texture_samples(REGIONS[cell])
+            # Shoji are opaque decorative panels on real solid walls,
+            # never new room entrances. The opposite wall keeps plaster.
+            shoji = REGIONS[cell]==1 and heading in (0,3) and not front and not has_prop
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 v=(py-top)*64//(2*height)
-                # Do not overwrite the photographed door/prop or its frame.
                 if has_prop and 14<=u<=115:
                     tone=art[u,v]
-                elif v in (7,45,60) or u<4 or u>123:
-                    tone=3
-                elif v in (9,47,58):
-                    tone=0 if front else 1
-                elif v>45:
-                    raw=mats['wainscot'][u*24//128,(v-45)*16//19]
-                    tone=WOOD_TONES[not front][raw]
                 else:
-                    kind='oldplaster' if REGIONS[cell]==3 else 'plaster'
-                    raw=mats[kind][u//4%16,v//2%16] if height>=12 else 2
-                    tone=PLASTER_TONES[not front][raw]
+                    tone=panel_wall(wall_mats,shoji,u,v,height)
                 im.putpixel((column,py),tone)
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
