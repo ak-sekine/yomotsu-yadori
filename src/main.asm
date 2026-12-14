@@ -52,7 +52,8 @@ DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
-DEF CRYSTAL_PANEL EQU DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+DEMO_TEXT_ROWS-3)+DEMO_ROW_WIDTH-3
+DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
+DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 80
 DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
@@ -77,6 +78,7 @@ wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
 wHideTimer:: ds 1
 wHasCrystal:: ds 1
 wCrystalFrame:: ds 1
+wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wGhostWarn:: ds 1
 wStamina:: ds 1
 wStaminaWait:: ds 1
@@ -121,6 +123,18 @@ Main:
     ldh [rSCX], a
     ldh [rSCY], a
     ld [wBgSelect], a
+    ld hl,OAM_BASE
+    ld b,OAM_SIZE
+.clearOAM:
+    ld [hli],a
+    dec b
+    jr nz,.clearOAM
+    ld hl,CrystalSpritePositions
+    ld de,OAM_BASE
+    ld bc,16
+    call CopyRAM
+    ld a,%11100100
+    ldh [rOBP0],a
     ld a, LCDCF_BG8000
     ld [wImageTileMode],a
     call Input_Init
@@ -1037,6 +1051,7 @@ BuildImage:
     xor a
     ld [wDirty], a
     ld [wDrawRow], a
+    ld [wCrystalSprites],a
     ld a, [wState]
     cp ST_HIDE
     jr z, .dark
@@ -1376,29 +1391,39 @@ DrawCrystal:
 .phase:
     ld a,[wCrystalFrame]
     and e
-    ld hl,DemoCrystalTiles+1
+    ld de,DemoCrystalTiles+4 ; bright, one tile per quadrant
     jr z,.tiles
-    inc hl
+    ld de,DemoCrystalTiles+8 ; dim
 .tiles:
-    ld b,[hl] ; active tile in this phase
-    ld a,[DemoCrystalTiles]
-    ld d,a ; inactive tile
-    ld hl,wImage+CRYSTAL_PANEL
-    call .row
-    push de
-    ld de,DEMO_ROW_WIDTH-2
-    add hl,de
-    pop de
-    ; Continue with the lower pair.
-.row:
-    call .cell
-.cell:
-    srl c
-    ld a,d
-    jr nc,.put
-    ld a,b
-.put:
-    ld [hli],a
+    ld hl,DemoCrystalTiles ; unlit
+    FOR I,4
+        srl c
+        ld a,[hli]
+        jr nc,.put{d:I}
+        ld a,[de]
+.put{d:I}:
+        ld [wCrystalSprites+I],a
+        inc de
+    ENDR
+    ret
+
+CrystalSpritePositions:
+    db CRYSTAL_Y+16,CRYSTAL_X+8,0,0
+    db CRYSTAL_Y+16,CRYSTAL_X+16,0,0
+    db CRYSTAL_Y+24,CRYSTAL_X+8,0,0
+    db CRYSTAL_Y+24,CRYSTAL_X+16,0,0
+
+; Called only at the VBlank map swap, so the orb and scene change together.
+CommitCrystal:
+    ld a,[wCrystalSprites]
+    and a
+    ret z
+    ld hl,wCrystalSprites
+    FOR I,4
+        ld a,[hli]
+        ld [OAM_BASE+4*I+2],a
+    ENDR
+    ld a,LCDCF_OBJON
     ret
 
 DrawCompass:
@@ -1646,7 +1671,10 @@ DrawStep:
     ld a,[hl]
     xor LCDCF_BG9C00
     ld [hl],a
-    ld a,[wImageTileMode]
+    call CommitCrystal ; also returns the sprite-enable flag
+    ld hl,wBgSelect
+    or [hl]
+    ld hl,wImageTileMode
     or [hl]
     or DEMO_DMG_LCD
     ldh [rLCDC],a

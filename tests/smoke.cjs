@@ -145,7 +145,6 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       actual[index] = expected[index];
     }
     if (val('wState')===2 && !['RoomCommands','ItemAll'].includes(name)) expected.set(threat().row,7*width);
-    includeCrystal(expected,viewTiles,actual);
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
@@ -218,7 +217,6 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const start=[17,20].includes(val("wMenu")) ? width : viewTiles+7*width;
     const actual=Buffer.from(background().slice(start,start+2*width));
     const row=Buffer.from(expected.row);
-    includeCrystal(row,start,actual);
     assert.deepEqual(actual, row);
     return expected;
   };
@@ -243,27 +241,37 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.notEqual(roomExit(cell),255);
     inspect(choice);
   };
-  const crystalCells=[15*width+17,15*width+18,16*width+17,16*width+18];
-  const crystalTiles=rom.subarray(romOffset('DemoCrystalTiles'),romOffset('DemoCrystalTiles')+3);
-  const crystalGrid = (mask,dim) => [...Array(4).keys()].map(i => crystalTiles[mask & (1<<i) ? (dim ? 2 : 1) : 0]);
-  const crystalShows = (mask,dim) => {
-    const bg=background();
-    assert.deepEqual(crystalCells.map(i=>bg[i]),crystalGrid(mask,dim));
+  const crystalTiles=rom.subarray(romOffset('DemoCrystalTiles'),romOffset('DemoCrystalTiles')+12);
+  const crystalGrid = (mask,dim) => [...Array(4).keys()].map(i =>
+    crystalTiles[i+(mask & (1<<i) ? (dim ? 8 : 4) : 0)]);
+  const crystalSprites = () => {
+    background(); // sample after the VBlank OAM update
+    assert.ok(read(0xff40)&2,'the orb sprites are enabled');
+    return [...Array(4).keys()].map(i=>{
+      const base=0xfe00+4*i;
+      assert.equal(read(base)-16,46+(i>>1)*8,'the orb is inside the illustrated area');
+      assert.equal(read(base+1)-8,142+(i&1)*8,'the orb is at the right edge');
+      assert.equal(read(base+3),0,'the orb draws above the illustration');
+      return read(base+2);
+    });
   };
-  const includeCrystal = (expected,offset,actual) => {
+  const crystalShows = (mask,dim) => assert.deepEqual(crystalSprites(),crystalGrid(mask,dim));
+  const verifyCrystal = () => {
     if (!val('wHasCrystal') || !val('wGhostMode') || val('wPaused') ||
-        ![0,2].includes(val('wState')) || val('wLocation')===val('wEnemy') ||
-        !crystalCells.every(i=>i>=offset && i<offset+actual.length)) return;
+        ![0,2].includes(val('wState')) || val('wLocation')===val('wEnemy')) {
+      background();
+      assert.equal(read(0xff40)&2,0,'the orb is not shown outside exploration');
+      return;
+    }
     const xy=romOffset('DemoCrystalXY');
     const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
     const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1], facing=val('wFacing');
     const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
     const mask=[[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
       bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0);
-    const rendered=crystalCells.map(i=>actual[i-offset]);
-    // The visible map can be one phase behind WRAM during a double-buffer swap.
-    assert.deepEqual(rendered,crystalGrid(mask,rendered.includes(crystalTiles[2])));
-    crystalCells.forEach((i,j)=>expected[i-offset]=rendered[j]);
+    const rendered=crystalSprites();
+    // The visible orb can be one phase behind WRAM during a double-buffer swap.
+    assert.deepEqual(rendered,crystalGrid(mask,rendered.some((tile,i)=>tile===crystalTiles[i+8])));
   };
   const verifyView = () => {
     const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
@@ -281,6 +289,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
     for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),rom[address+viewTiles+n]);
+    verifyCrystal();
   };
   assert.equal(val('wHasCrystal'),0);
   panelShows('IntroFall'); verifyView(); shot('intro-empty-room');

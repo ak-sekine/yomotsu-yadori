@@ -405,14 +405,10 @@ def generate(out):
             i=1
             for ch in unicodedata.normalize('NFD',line):
                 if ch in MARKS:
-                    if r==TEXT_LINES-1 and i-1>16:
-                        raise ValueError(f'{name}: fourth line mark overlaps crystal display: {line}')
                     mat[r*2+1][i-1]=glyph(MARKS[ch])
                     continue
                 if i>18:
                     raise ValueError(f'{name}: line too long: {line}')
-                if r==TEXT_LINES-1 and i>16 and ch!=' ':
-                    raise ValueError(f'{name}: fourth line overlaps crystal display: {line}')
                 mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
                 i+=1
         captions[name]=sum(mat,[])
@@ -445,13 +441,16 @@ def generate(out):
     stamina_cells = [gauge_tile(i) for i in range(3)]
     stamina_label = [glyph(GLYPHS[ch]) for ch in 'たいりょく']+[blank]
     stamina = [*stamina_cells,*stamina_label]
-    def crystal_cell(level):
-        im = Image.new('L',(8,8),0)
+    def orb_quadrants(level):
+        # Sprite color 0 is transparent, preserving the scene at the corners.
+        im = Image.new('L',(16,16),0)
         d = ImageDraw.Draw(im)
-        d.rectangle((0,0,6,6),outline=2,fill=level)
-        return tile(im.tobytes())
+        d.ellipse((0,0,15,15),fill=3)
+        d.ellipse((1,1,14,14),fill=1)
+        d.ellipse((2,2,13,13),fill=level)
+        return [tile(im.crop((x,y,x+8,y+8)).tobytes()) for y in (0,8) for x in (0,8)]
 
-    crystal_tiles = [crystal_cell(level) for level in (0,3,1)]
+    crystal_tiles = [part for level in (3,1,2) for part in orb_quadrants(level)]
     # Rotate absolute bearings clockwise with Mio's facing (N/E/S/W).
     # Mask bits are top-left, top-right, bottom-left, bottom-right.
     relative_masks = {(x,y): sum(1<<i for i,(cx,cy) in
