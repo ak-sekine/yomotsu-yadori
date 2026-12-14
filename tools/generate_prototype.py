@@ -146,6 +146,11 @@ def wall_art(kind):
         dr.rectangle((xa,ya,xb,yb),fill=color,outline=edge)
     def line(xa,ya,xb,yb,color):
         dr.line((xa,ya,xb,yb),fill=color)
+    def grain(x0, y0, x1, y1, color):
+        for y in range(y0, y1 + 1, 5):
+            x = x0 + (y * 7) % max(1, x1 - x0 - 7)
+            line(x,y,min(x+6,x1),y,color)
+
     if kind == 'desk':
         line(23,9,105,9,3)
         for xa,xb in ((25,63),(65,103)):
@@ -156,6 +161,8 @@ def wall_art(kind):
         rect(16,38,112,43,1,3)
         for y in (46,50,54):
             line(23,y,105,y,1)
+            line(27,y+1,100,y+1,3)
+        grain(23,44,104,55,1)
         dr.polygon([(51,35),(62,36),(75,34),(79,39),(64,41),(49,39)],fill=0,outline=3)
         line(63,36,64,40,3)
         line(52,37,60,38,2)
@@ -169,13 +176,19 @@ def wall_art(kind):
             rect(xa+3,14,xb-3,31,0,2)
             rect(xa+3,38,xb-3,50,0,2)
             line(xa+4,33,xb-4,33,3)
+            grain(xa+5,16,xb-5,28,1)
+            grain(xa+5,40,xb-5,48,1)
         rect(56,36,59,40,3)
         rect(67,36,70,40,3)
         line(28,56,98,56,2)
     elif kind == 'futa':
         dr.polygon([(14,60),(37,30),(84,30),(111,60)], fill=0, outline=3)
         rect(48,24,78,33,0,3)
-        for y in (45,51,57): line(31,y,95,y,2)
+        dr.polygon([(19,59),(33,40),(86,40),(104,59)], fill=1)
+        for y, inset in ((43,7),(49,4),(55,0)):
+            line(30+inset,y,92-inset,y,2)
+        line(50,27,74,27,1)
+        line(17,61,110,61,2)
     elif kind in ('notice','bolt'):
         rect(38,9,89,52,0 if kind == 'notice' else 2,3)
         for y in (17,24,31,38,45): line(44,y,80 if y != 38 else 69,y,2)
@@ -220,7 +233,14 @@ def wall_art(kind):
         dr.rectangle((5,2,122,63),fill=3)
         for left,right in ((9,62),(65,118)):
             rect(left,5,right,61,0,2)
-            rect(left+1,48,right-1,59,1)
+            # A continuous ink-wash mountain, interrupted only at the seam.
+            peaks=[(6,54),(23,44),(37,49),(56,40),(76,49),(94,44),(120,53)]
+            for (x0,y0),(x1,y1) in zip(peaks,peaks[1:]):
+                for x in range(max(left+1,x0),min(right,x1+1)):
+                    y=y0+(y1-y0)*(x-x0)//(x1-x0)
+                    line(x,y,x,59,1)
+            line(left+2,7,right-2,7,1)
+            line(left+2,60,right-2,60,2)
         dr.ellipse((54,32,60,39), fill=3)
         dr.ellipse((67,32,73,39), fill=3)
     elif kind == 'wooddoor':
@@ -228,7 +248,12 @@ def wall_art(kind):
         rect(24,6,103,63,1,3)
         for x in (39,55,71,87):
             line(x,7,x,62,2)
+            line(x+1,7,x+1,62,0)
+            dr.line([(x-8,12),(x-7,22),(x-9,39),(x-8,53)],fill=2)
+        for y in (15,49):
+            rect(25,y,102,y+3,2,3)
         rect(87,32,95,39,3)
+        rect(89,33,92,35,1)
     elif kind == 'shelf':
         rect(23,12,105,57,2,3)
         for y in (28,52):
@@ -285,17 +310,35 @@ for cell,(_,d) in RESIDENTS.items():
 def room_scene(cell, *, opening_host=False):
     """View into the room, with the entrance behind the player."""
     assert not opening_host or cell == 0
-    im = Image.new('L', (160,64), 1)
+    im = Image.new('L', (VIEW_WIDTH,VIEW_HEIGHT), 1)
     dr = ImageDraw.Draw(im)
     dr.polygon(((0,0),(18,7),(18,48),(0,63)),fill=2,outline=3)
     dr.polygon(((159,0),(141,7),(141,48),(159,63)),fill=2,outline=3)
-    dr.rectangle((18,7,141,48),outline=3)
-    dr.polygon(((0,63),(18,48),(141,48),(159,63)),fill=0,outline=3)
+    dr.polygon(((18,7),(141,7),(159,0),(0,0)),fill=2,outline=3)
+    for x in (30,63,96,129):
+        dr.line((x,0,round(x*.78+18),7),fill=1)
+    dr.rectangle((18,7,141,48),fill=1,outline=3)
+    dr.rectangle((20,9,139,12),fill=2)
+    dr.line((20,13,139,13),fill=0)
+    dr.rectangle((20,40,139,47),fill=2)
+    dr.line((20,39,139,39),fill=3)
+    dr.line((20,41,139,41),fill=1)
+    for x in (53,106):
+        dr.line((x,13,x,47),fill=3)
+        dr.line((x+1,14,x+1,38),fill=2)
+    dr.line((0,50,17,39),fill=3)
+    dr.line((142,39,159,50),fill=3)
+    dr.line((0,52,17,41),fill=1)
+    dr.line((142,41,159,52),fill=1)
+    dr.polygon(((0,63),(18,48),(141,48),(159,63)),fill=1,outline=3)
+    # Subtle woven highlights; the larger lines are tatami borders.
+    for y in (52,56,61):
+        inset=max(0,18-(y-48)*2)
+        for x in range(inset+2+y%7,159-inset-4,12):
+            dr.line((x,y,x+2,y),fill=2)
     for x, van in ((33,47),(81,81),(127,115)):
         dr.line((x,63,van,49),fill=2)
     dr.line((4,59,155,59),fill=2)
-    dr.line((52,8,52,47),fill=2)
-    dr.line((107,8,107,47),fill=2)
 
     def place(kind, box):
         pixels = wall_art(kind)
@@ -309,7 +352,12 @@ def room_scene(cell, *, opening_host=False):
     dr.rectangle((22,31,48,32),fill=3)
     dr.rectangle((24,33,25,39),fill=2)
     dr.rectangle((45,33,46,39),fill=2)
-    dr.rectangle((32,23,39,30),fill=2,outline=3)
+    # Paper lamp: cap, bright paper and narrow ribs.
+    dr.rectangle((30,19,41,30),fill=0,outline=3)
+    dr.line((29,18,42,18),fill=3)
+    dr.line((31,23,40,23),fill=1)
+    dr.line((31,27,40,27),fill=1)
+    dr.line((35,20,35,29),fill=2)
     if cell in PROPS:
         place(PROPS[cell][1], (57,18 if cell == 1 else 24,51,32))
     elif cell not in RESIDENTS:
@@ -328,12 +376,25 @@ def view(pos, direction):
     edges = tuple(wall_edges(pos,direction))
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),1)
     dr = ImageDraw.Draw(im)
-    dr.rectangle((0,HORIZON,VIEW_WIDTH-1,VIEW_HEIGHT-1),fill=0)
-    floor_rows = (VIEW_HEIGHT-13, VIEW_HEIGHT-6, VIEW_HEIGHT)
-    for i,(y,end) in enumerate(zip(floor_rows, floor_rows[1:])):
-        dr.line((0,y,VIEW_WIDTH-1,y),fill=1)
-        for x in range(24+16*i,VIEW_WIDTH,32):
-            dr.line((x,y,x,end-1),fill=1)
+    # Project plank seams toward the vanishing point. Walls are painted
+    # over this layer, so detail cannot create or close a passage.
+    for y in range(VIEW_HEIGHT):
+        rise = abs(y+0.5-HORIZON)
+        ceiling = y < HORIZON
+        depth = WALL_HALF_HEIGHT / rise
+        cross_seam = int(depth*.62) != int(WALL_HALF_HEIGHT/(rise+1)*.62)
+        for x in range(VIEW_WIDTH):
+            lateral = (2*x+1-VIEW_WIDTH)*depth/PROJECTION
+            seam = abs(lateral%1.1-.55) < .014*depth
+            if ceiling:
+                tone = 2 if y<18 else 1
+                if seam or (cross_seam and rise>=10):
+                    tone = 3 if y<18 else 2
+            else:
+                tone = 1 if ((int(depth*.62)+(lateral//1.1))%2) else 0
+                if seam or (cross_seam and rise>=10):
+                    tone = 2
+            im.putpixel((x,y),tone)
     previous = None
     for column in range(VIEW_WIDTH):
         cell,heading,distance,front,across = trace(edges,column)
@@ -341,10 +402,24 @@ def view(pos, direction):
         top,bottom = HORIZON-height,HORIZON-1+height
         dr.line((column,top,column,bottom),fill=1 if front else 2)
         art = ART.get((cell,heading))
+        u = min(127,int(across*128))
         if art is not None and (front or (cell,heading) in DOOR_ART):
-            u = min(127,int(across*128))
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 im.putpixel((column,py),art[u,(py-top)*64//(2*height)])
+        elif height >= 6:
+            for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
+                v=(py-top)*64//(2*height)
+                if v in (7,45,60) or u<4 or u>123:
+                    tone=3
+                elif v in (9,47,58):
+                    tone=0 if front else 1
+                elif v>45:
+                    tone=2
+                    if height>=15 and (u%16 in (4,5) or (v==55 and u%31<9)):
+                        tone=1 if front else 3
+                else:
+                    tone=1 if front else 2
+                im.putpixel((column,py),tone)
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
         if height >= 12:

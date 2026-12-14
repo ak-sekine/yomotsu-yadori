@@ -10,10 +10,10 @@ const entry = name => {const m=symbols.match(new RegExp(`^([0-9a-f]+):([0-9a-f]+
 const symbol = name => entry(name)[1];
 const romOffset = name => {const [bank,addr]=entry(name); return bank ? bank*0x4000+addr-0x4000 : addr;};
 assert.deepEqual(rom, fs.readFileSync(path.join(root, 'build/yomotsu-yadori.gb')));
-assert.equal(rom.length, 262144);
+assert.equal(rom.length, 524288);
 assert.equal(rom[0x143], 0); // DMG-only flag
 assert.equal(rom[0x147], 0x1b); // MBC5 + RAM + battery (no rumble)
-assert.equal(rom[0x148], 0x03); // 256 KiB ROM
+assert.equal(rom[0x148], 0x04); // 512 KiB ROM
 assert.equal(rom[0x149], 0x02); // 8 KiB SRAM
 let checksum = 0;
 for (let i = 0x134; i <= 0x14c; ++i) checksum = (checksum - rom[i] - 1) & 0xff;

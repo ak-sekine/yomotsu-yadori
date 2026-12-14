@@ -1569,12 +1569,20 @@ CopyRAM:
 ; Stream private tiles into the inactive addressing window and the
 ; composition into the inactive map. Shared text tiles never change.
 UploadArt:
+    ; Leave time for the three tilemap rows on a combined VBlank.
+    ; Once those rows are done, the remaining VBlanks only stream art.
+    ld b,4
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS+1
+    jr nz,.maximum
+    ld b,8
+.maximum:
     ld a,[wUploadLeft]
     and a
     ret z
-    cp 5
+    cp b
     jr c,.count
-    ld a,4
+    ld a,b
 .count:
     ld b,a
     ld hl,wUploadLeft
