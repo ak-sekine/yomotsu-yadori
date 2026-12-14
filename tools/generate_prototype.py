@@ -295,13 +295,58 @@ for coord,(facing,kind) in LANDMARKS.items():
     if neighbor(coord,facing) == 255:
         ART[cell,facing] = wall_art(kind)
 
+# The concept scene is material reference, not a camera image. Project
+# this door onto the real north face of corridor cell (4,0), just like
+# every other door. In particular there are no walls down either side of
+# a fictional passage in front of this doorway.
+NORTH_CORRIDOR_FUSUMA = (AT[(4,0)],0)
+
+
+def photo_fusuma():
+    name = 'honkan-north-fusuma.png'
+    with Image.open(ROOT / 'assets' / 'views' / name) as source:
+        if source.size != (VIEW_WIDTH,VIEW_HEIGHT):
+            raise ValueError(f'{name}: expected {VIEW_WIDTH}×{VIEW_HEIGHT} pixels')
+        luminance = source.convert('L')
+        tones = sorted(set(luminance.tobytes()), reverse=True)
+        if len(tones) != 4:
+            raise ValueError(f'{name}: expected exactly four distinct grayscale levels')
+        levels = {tone: level for level,tone in enumerate(tones)}
+        concept = luminance.point([levels.get(tone,0) for tone in range(256)])
+
+    im = Image.new('L',(128,64),1)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0,0,127,5),fill=3)
+    d.line((0,7,127,7),fill=2)
+    d.rectangle((0,44,127,62),fill=2)
+    d.line((0,43,127,43),fill=3)
+    d.line((0,46,127,46),fill=1)
+    for x in range(0,128,7):
+        d.line((x,48,x,60),fill=3)
+    # Retain the original painted paper, mountains, pulls and seam.
+    # Pin their rectangular frame to the visible one-cell wall plane.
+    d.rectangle((31,6,97,61),fill=3)
+    d.rectangle((33,8,95,59),outline=2)
+    im.paste(concept.crop((60,25,100,51)).resize((59,48),Image.Resampling.NEAREST),(35,10))
+    # Keep the paper lantern on the post beside the doorway, rather than
+    # inventing a second side wall to hang it on.
+    d.rectangle((23,14,30,40),fill=3)
+    d.line((24,15,24,39),fill=2)
+    d.rectangle((22,19,30,32),fill=3)
+    d.rectangle((23,20,29,31),fill=0)
+    d.line((26,20,26,31),fill=2)
+    d.line((23,24,29,24),fill=2)
+    d.line((23,28,29,28),fill=2)
+    return im.load()
+
+
 DOOR_ART = {}
 for room,(entry,kind) in ROOM_SPECS.items():
     pos = CELLS[room]
     dr = DIRS.index((entry[0]-pos[0],entry[1]-pos[1]))
     for key in ((room,dr),(AT[entry],(dr+2)%4)):
         assert key not in ART
-        DOOR_ART[key] = wall_art(kind)
+        DOOR_ART[key] = photo_fusuma() if key == NORTH_CORRIDOR_FUSUMA else wall_art(kind)
 ART.update(DOOR_ART)
 for cell,(_,d) in RESIDENTS.items():
     assert cell in ROOM_SPECS and sight_neighbor(CELLS[cell],d)==255 and (cell,d) not in ART
@@ -441,26 +486,6 @@ def view(pos, direction):
     return im
 
 
-# Authored backgrounds are tied to one real map pose. They are not used
-# for collision, sight, or other camera angles.
-AUTHORED_VIEWS = {(AT[(4,0)],0): 'honkan-north-fusuma.png'}
-
-
-def corridor_scene(pos, direction):
-    name = AUTHORED_VIEWS.get((pos,direction))
-    if name is None:
-        return view(pos,direction)
-    with Image.open(ROOT / 'assets' / 'views' / name) as source:
-        if source.size != (VIEW_WIDTH,VIEW_HEIGHT):
-            raise ValueError(f'{name}: expected {VIEW_WIDTH}×{VIEW_HEIGHT} pixels')
-        luminance = source.convert('L')
-        tones = sorted(set(luminance.tobytes()), reverse=True)
-        if len(tones) != 4:
-            raise ValueError(f'{name}: expected exactly four distinct grayscale levels')
-        level_for_tone = {tone: level for level,tone in enumerate(tones)}
-        return luminance.point([level_for_tone.get(tone,0) for tone in range(256)])
-
-
 def mountain():
     im=Image.new('L',(160,64),0)
     d=ImageDraw.Draw(im)
@@ -511,7 +536,7 @@ def generate(out):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
                 for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
-    scenes = [scene_tiles(room_scene(p) if p in ROOM_SPECS else corridor_scene(p,d))
+    scenes = [scene_tiles(room_scene(p) if p in ROOM_SPECS else view(p,d))
               if p not in ROOM_SPECS or d == 0 else None
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
@@ -568,17 +593,6 @@ def generate(out):
     common=sorted(captions_used)
     common.extend(t for t,_ in freq.most_common() if t not in captions_used)
     common=common[:128]
-    for pos,direction in AUTHORED_VIEWS:
-        authored = set(scenes[pos*4+direction])
-        # Reserve only enough shared slots to make the authored pose fit.
-        # Prefer tiles that also appear in other views and keep HUD/text fixed.
-        while len(authored.difference(common)) > 128:
-            missing = max(authored.difference(common),key=lambda t:(freq[t],-t))
-            replace = next((i for i in range(len(common)-1,-1,-1)
-                            if common[i] not in authored and common[i] not in captions_used),None)
-            if replace is None:
-                raise ValueError('Authored view does not fit the DMG tile allocation')
-            common[replace] = missing
     shared={t:128+i for i,t in enumerate(common)}
     pixels=list(tw)
 

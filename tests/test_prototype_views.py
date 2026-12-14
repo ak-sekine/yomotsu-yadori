@@ -70,20 +70,26 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertTrue(painted_art)
         self.assertFalse({'wooddoor','fusuma'} & set(painted_art))
 
-    def test_authored_north_corridor_matches_the_fusuma_pose(self):
-        from PIL import Image
+    def test_photo_fusuma_follows_the_map_instead_of_replacing_the_view(self):
         pos = CELLS.index((4,0))
-        self.assertEqual(set(MODEL['AUTHORED_VIEWS']), {(pos,0)})
-        self.assertIn((pos,0),MODEL['DOOR_ART'])
-        self.assertEqual(MODEL['neighbor'](CELLS[pos],0),5)
-        scene = MODEL['corridor_scene']
-        with Image.open(MODEL['ROOT'] / 'assets/views/honkan-north-fusuma.png') as source:
-            luminance = source.convert('L')
-            tones = sorted(set(luminance.tobytes()),reverse=True)
-            self.assertEqual(scene(pos,0).tobytes(),
-                             bytes(tones.index(t) for t in luminance.tobytes()))
-        for direction in (1,2,3):
-            self.assertEqual(scene(pos,direction).tobytes(),RENDER(pos,direction).tobytes())
+        key = MODEL['NORTH_CORRIDOR_FUSUMA']
+        self.assertEqual(key,(pos,0))
+        self.assertIs(MODEL['ART'][key],MODEL['DOOR_ART'][key])
+        self.assertEqual([MODEL['neighbor'](CELLS[pos],d) for d in range(4)], [5,30,255,28])
+        edges = tuple(WALLS(pos,0))
+        hits = [TRACE(edges,col)[:3] for col in range(160)]
+        self.assertEqual(hits[79],(pos,0,1))
+        self.assertEqual(hits[0],(28,0,1))
+        self.assertEqual(hits[-1],(30,0,1))
+        self.assertTrue(all(heading==0 and depth==1 for _,heading,depth in hits))
+        scene = RENDER(pos,0)
+        self.assertEqual(scene.getpixel((80,6)),3,'directly adjacent door wall meets the ceiling')
+        self.assertEqual(scene.getpixel((80,57)),3,'directly adjacent door wall meets the floor')
+        # Turning right/left looks past the neighboring corridor tile,
+        # rather than into the near side walls shown in the concept art.
+        for heading in (1,3):
+            hit=TRACE(tuple(WALLS(pos,heading)),79)
+            self.assertGreater(hit[2],1)
 
     def test_all_columns_at_all_poses_hit_the_first_solid_edge(self):
         for pos, origin in enumerate(CELLS):
