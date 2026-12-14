@@ -956,20 +956,36 @@ HideTick:
     jr z,.waitClear
     dec [hl]
     ret nz
+    call Refresh ; the message changes if it is still unsafe to come out
 .waitClear:
     ld a,[wGhostMode]
-    cp GHOST_PATROL
-    ret nz
-    ld a,[wLocation]
-    ld b,a
-    ld a,[wEnemy]
+    and a
+    jr z,.quiet
+    ; Keep cover while the ghost occupies this room or its doorway, or
+    ; while it is still directly following the last sighting into this room.
+    ; A search elsewhere must not hold the player's controls hostage.
+    call EnemyAdjacent
+    ret z
+    ld a,[wGhostMode]
+    cp GHOST_LAST
+    jr nz,.release
+    ld a,[wGhostGoal]
     cp b
     ret z
+.release:
+    ld a,[wGhostMode]
+    cp GHOST_PATROL
+    jr z,.quiet
+    ld a,ST_CHASE
+    ld hl,DemoTextRecoveredSearching
+    jr .resume
+.quiet:
     xor a ; ST_EXPLORE
+    ld hl,DemoTextRecovered
+.resume:
     ld [wState],a
     ld a,1
     ld [wShowArrival],a
-    ld hl,DemoTextRecovered
     jp ShowHint
 
 ; No continuous BGM; the footstep uses the hardware's finite length counter.
@@ -1321,8 +1337,14 @@ TextPointer:
     ld hl, DemoTextClear
     ret z
     cp ST_HIDE
-    ld hl, DemoTextHidden
+    jr nz,.notHidden
+    ld a,[wHideTimer]
+    and a
+    ld hl,DemoTextHiddenWaiting
     ret z
+    ld hl,DemoTextHidden
+    ret
+.notHidden:
     cp ST_INTRO
     jr z, .intro
     cp ST_CAUGHT

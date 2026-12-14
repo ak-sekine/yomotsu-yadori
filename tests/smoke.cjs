@@ -378,11 +378,40 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostMode'),2,'rediscovery interrupts the search');
   assert.equal(val('wGhostGoal'),28);
 
+  // Reproduce the reported delay using normal controller input after
+  // placing the two characters. The old build held the closet about 14s
+  // while the ghost searched 4, 30, 19 and 41 in turn.
+  setupGhost(30,26,1); run(4);
+  assert.equal(val('wGhostMode'),2);
+  face(2); keys('up','up','up');
+  assert.equal(val('wLocation'),36);
+  assert.equal(val('wGhostGoal'),32);
+  face(1); press('up');
+  assert.equal(val('wLocation'),19);
+  keys('A','down','A','A');
+  assert.equal(val('wState'),3);
+  run(145);
+  assert.equal(val('wState'),2,'remote search does not keep the player in the closet');
+  assert.equal(val('wGhostMode'),4,'the ghost still checks its assigned search locations');
+  panelShows('RecoveredSearching'); shot('closet-resumed-during-search');
+  keys('A'); run(24); panelShows('RoomCommands',0);
+  keys('up','A'); run(24);
+  assert.equal(val('wLocation'),36,'the room exit is usable again');
+
   setupGhost(0,35,2,0,160,3); run(20);
   keys('A'); run(20); panelShows('RoomCommands',0); threatShows(); compassShows(2); staminaShows(10); shot('ghost-at-room');
   keys('down','A','A');
   assert.equal(val('wState'),3,'closet hides the hero from line of sight and contact');
-  run(400); run(24);
+  run(100); run(24);
+  assert.equal(val('wState'),3,'remain concealed while the ghost is following the last sighting into this room');
+  panelShows('HiddenWaiting'); shot('closet-waiting');
+  for(let f=0; f<200 && val('wEnemy')!==0; f++) run(1);
+  assert.equal(val('wEnemy'),0);
+  assert.equal(val('wState'),3,'do not emerge with the ghost in the room');
+  for(let f=0; f<130 && val('wEnemy')===0; f++) run(1);
+  assert.equal(val('wEnemy'),37);
+  assert.equal(val('wState'),3,'do not emerge while the ghost is still at the doorway');
+  run(180);
   assert.equal(val('wState'),0);
   assert.equal(val('wGhostMode'),1);
   panelShows('Recovered');
