@@ -605,7 +605,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   route(2,38,39,40,41,77);
   run(24); verifyView(); // the view index must work beyond 255
   go([1],77); run(22); panelShows('NeedCloth');
-  route(41,40,39,38,2,37,35,33,31,25);
+  route(41,40,39,38,2,37,35,33,31);
+  face(3); run(24); verifyView(); shot('west-shoji-window');
+  press('up');
+  assert.equal(val('wLocation'),31,'shoji is a fixed window');
+  route(25);
   assert.equal(val('wFacing'),0);
   run(24); verifyView(); shot('north-corridor-wooddoor');
   route(3);

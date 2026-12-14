@@ -114,9 +114,9 @@ class PrototypeViewTests(unittest.TestCase):
         samples=MODEL['corridor_texture_samples']
         pose=(CELLS.index((0,4)),0)
         reference=RENDER(*pose)
-        for kind in ('floor','ceiling','plaster','wainscot','paper'):
+        for kind in ('floor','ceiling','plaster','wainscot'):
             with self.subTest(kind=kind):
-                flat=Image.new('L',(48,48),3 if kind in ('paper','plaster') else 0)
+                flat=Image.new('L',(48,48),3 if kind=='plaster' else 0)
                 with patch.dict(RENDER.__globals__,{'corridor_texture_samples':
                                 lambda region: {**samples(region),kind:flat.load()}}):
                     no_texture=RENDER(*pose)
@@ -127,15 +127,29 @@ class PrototypeViewTests(unittest.TestCase):
         from PIL import Image
         concept=MODEL['corridor_concept']()
         materials=MODEL['corridor_texture_samples'](1)
-        self.assertEqual(set(materials),{'floor','ceiling','plaster','wainscot','paper'})
+        self.assertEqual(set(materials),{'floor','ceiling','plaster','wainscot'})
         for name,rect in MODEL['MAIN_MATERIALS'].items():
             expected=concept.crop(rect).resize((16,16),Image.Resampling.NEAREST)
             self.assertEqual([materials[name][x,y] for y in range(16) for x in range(16)],
                              list(expected.tobytes()),name)
+    def test_shoji_occupies_only_part_of_the_upper_wall(self):
+        from photo_art import shoji_window
         render=MODEL['panel_wall']
-        # Opaque shoji and plaster treat the same solid wall differently.
-        self.assertEqual(render(materials,True,28,24,22),3)
-        self.assertNotEqual(render(materials,False,28,24,22),3)
+        materials=MODEL['corridor_texture_samples'](1)
+        x0,y0,x1,y1=MODEL['WINDOW_BOX']
+        self.assertLessEqual(y1,MODEL['WAIST_Y'])
+        self.assertLess(x1-x0,128*.6)
+        for y in range(64):
+            for x in range(128):
+                sample=render(materials,True,x,y,26)
+                if x0<=x<x1 and y0<=y<y1:
+                    self.assertEqual(sample,shoji_window((x1-x0,y1-y0)).getpixel((x-x0,y-y0)))
+                else:
+                    self.assertEqual(sample,render(materials,False,x,y,26))
+        pos=CELLS.index((0,1))
+        self.assertIn((pos,3),MODEL['SHOJI_WALLS'])
+        self.assertNotIn((pos,3),MODEL['DOOR_ART'])
+        self.assertEqual(MODEL['neighbor'](CELLS[pos],3),255)
 
     def test_view_bank_tile_reuse_cannot_move_the_dark_outline(self):
         # Tiles 0 and 1 share the outline; tile 2 has it in another pixel.

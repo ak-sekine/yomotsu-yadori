@@ -8,7 +8,7 @@ from functools import lru_cache
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import PEOPLE, photo, wooddoor, mountain as photo_mountain
+from photo_art import PEOPLE, photo, wooddoor, shoji_window, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -190,11 +190,15 @@ for cell in CLOSETS.keys() & PROPS.keys():
 assert all(d is not None for d in (*PROP_FACES.values(), *HIDE_FACES.values()))
 ART = {(c,PROP_FACES[c]):wall_art(kind) for c,(_,kind) in PROPS.items()}
 ART.update({(c,d):wall_art('closet') for c,d in HIDE_FACES.items()})
+SHOJI_WALLS = set()
 for coord,(facing,kind) in LANDMARKS.items():
     cell = AT[coord]
     assert sight_neighbor(coord,facing) == 255 and (cell,facing) not in ART
     if neighbor(coord,facing) == 255:
-        ART[cell,facing] = wall_art(kind)
+        if kind=='shoji':
+            SHOJI_WALLS.add((cell,facing))
+        else:
+            ART[cell,facing] = wall_art(kind)
 
 # The concept scene is material reference, not a camera image. Project
 # this door onto the real north face of corridor cell (4,0), just like
@@ -359,7 +363,6 @@ MAIN_MATERIALS = {
     'ceiling': (65,0,95,15),
     'plaster': (123,12,155,31),
     'wainscot': (123,44,157,63),
-    'paper': (2,6,17,21),
 }
 
 @lru_cache(maxsize=3)
@@ -370,7 +373,7 @@ def corridor_texture_samples(region=1):
                 for key,box in MAIN_MATERIALS.items()}
     return {key:photo(kind,(16,16)).load() for key,kind in (
         ('floor','floor'), ('ceiling','ceiling'), ('plaster','oldplaster' if region==3 else 'plaster'),
-        ('wainscot','wainscot'), ('paper','plaster'),
+        ('wainscot','wainscot'),
     )}
 
 
@@ -399,19 +402,24 @@ def beam_ceiling(material, across, along, depth):
     return (1,2,2,3)[material[int(across*6)%16,int(along*14)%16]]
 
 
-def panel_wall(mats, shoji, u, v, height):
-    if u<6 or u>121 or v in (5,6,43,44,59,60):
+# A window is a shallow inset in the upper half of a solid wall.
+# The lower half remains continuous wainscot even under the sill.
+WAIST_Y = 32
+WINDOW_BOX = (34,8,94,30)
+
+def panel_wall(mats, shoji, u, v, height, waist=WAIST_Y):
+    x0,y0,x1,y1 = WINDOW_BOX
+    if shoji and x0<=u<x1 and y0<=v<y1:
+        window = shoji_window((x1-x0,y1-y0))
+        return window.getpixel((u-x0,v-y0))
+    if u<6 or u>121 or v in (5,6,waist,waist+1,59,60):
         return 3
-    if v in (8,45,58):
+    if v in (waist+2,58):
         return 1
-    if v>45:
+    if v>waist+2:
         if u%18 in (0,1):
             return 3
         return (1,2,2,3)[mats['wainscot'][u//4%16,v%16]]
-    if shoji:
-        if u%28 in (0,1,2) or v in (16,24,33):
-            return 3
-        return (0,0,1,1)[mats['paper'][u//4%16,v%16]]
     if height<12:
         return 1
     return (0,0,1,1)[mats['plaster'][u//4%16,v//2%16]]
@@ -458,13 +466,16 @@ def view(pos, direction):
             wall_mats = corridor_texture_samples(REGIONS[cell])
             # Shoji are opaque decorative panels on real solid walls,
             # never new room entrances. The opposite wall keeps plaster.
-            shoji = REGIONS[cell]==1 and heading in (0,3) and not front and not has_prop
+            shoji = (cell,heading) in SHOJI_WALLS or (
+                REGIONS[cell]==1 and heading in (0,3) and not front and not has_prop
+            )
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 v=(py-top)*64//(2*height)
                 if has_prop and 14<=u<=115:
                     tone=art[u,v]
                 else:
-                    tone=panel_wall(wall_mats,shoji,u,v,height)
+                    tone=panel_wall(wall_mats,shoji,u,v,height,
+                                    WAIST_Y if REGIONS[cell]==1 or shoji else 45)
                 im.putpixel((column,py),tone)
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
@@ -662,7 +673,10 @@ def generate(out):
             counts.append(counts[idx-idx%4])
             continue
         scene_names.append(f'DemoView{idx}')
-        scene=limit_local_tiles(scene,shared,pixels)
+        try:
+            scene=limit_local_tiles(scene,shared,pixels)
+        except ValueError as error:
+            raise ValueError(f"View {idx}: {error}") from error
         local=sorted(set(scene)-shared.keys())
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))

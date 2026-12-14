@@ -57,5 +57,10 @@ def wooddoor(size):
                         for n in range(256)])
 
 
+@lru_cache(maxsize=1)
+def shoji_window(size):
+    return four_tones(_atlas('shoji-window-photo.png'),size,trim=.025)
+
+
 def mountain(size):
     return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)
