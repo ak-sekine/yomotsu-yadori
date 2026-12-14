@@ -74,6 +74,8 @@ wGhostRng:: ds 1
 wGhostSearchCount:: ds 1
 wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
 wHideTimer:: ds 1
+wHasCrystal:: ds 1
+wCrystalFrame:: ds 1
 wGhostWarn:: ds 1
 wStamina:: ds 1
 wStaminaWait:: ds 1
@@ -171,6 +173,8 @@ ResetPrologue:
     ld [wLocation], a
     ld [wFacing], a
     ld [wIntroPage], a
+    ld [wHasCrystal],a
+    ld [wCrystalFrame],a
     ld [wPaused], a
     ld [wTimer], a
     ld [wHint], a
@@ -224,6 +228,7 @@ UpdateDemo:
     cp ST_CAUGHT
     jr z, .retry
     call RecoverStamina
+    call CrystalTick
     ld a, [wMenu]
     and a
     jr z, .navigate
@@ -258,6 +263,8 @@ AdvanceIntro:
     jp Refresh
 
 BeginExplore:
+    ld a,1
+    ld [wHasCrystal],a
     xor a
     jr SpawnSafe
 RetryStage:
@@ -1148,7 +1155,8 @@ BuildImage:
 
 .hud:
     call DrawThreat
-    jp DrawStamina
+    call DrawStamina
+    jp DrawCrystal
 
 ; A labelled ten-step gauge in the upper-left.
 DrawStamina:
@@ -1262,10 +1270,117 @@ DrawThreat:
     ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
     ld a,[wMenu]
     cp MENU_ROOM_COMMAND
+    jr z,.upper
+    cp MENU_ITEM_ALL
     jr nz,.render
-    ld de,wImage+DEMO_ROW_WIDTH ; keep the stamina and heading above the warning
+.upper:
+    ld de,wImage+DEMO_ROW_WIDTH ; four text rows are occupied
 .render:
     ld bc,DEMO_ROW_WIDTH*2
+    jp CopyRAM
+
+; Repaint only on the smallest phase boundary. Different masks select
+; half-cycles of 16, 32 and 64 frames, keeping the indicator below 2 Hz.
+CrystalTick:
+    ld a,[wHasCrystal]
+    and a
+    ret z
+    ld a,[wGhostMode]
+    and a
+    ret z
+    ld hl,wCrystalFrame
+    inc [hl]
+    ld a,[hl]
+    and 15
+    jp z,Refresh
+    ret
+
+CrystalCoordinates:
+    add a
+    ld hl,DemoCrystalXY
+    jp OffsetHL
+
+DrawCrystal:
+    ld a,[wHasCrystal]
+    and a
+    ret z
+    ld a,[wGhostMode]
+    and a
+    ret z
+    ld a,[wState]
+    cp ST_EXPLORE
+    jr z,.active
+    cp ST_CHASE
+    ret nz
+.active:
+    ld a,[wLocation]
+    ld b,a
+    ld a,[wEnemy]
+    cp b
+    ret z
+    ; The characters indicate where the ghost is on the map, independent
+    ; of player facing. The pulse reflects distance through the corridor.
+    call CrystalCoordinates
+    ld a,[hli]
+    ld d,a
+    ld e,[hl]
+    ld a,b
+    call CrystalCoordinates
+    ld a,[hli]
+    ld b,a
+    ld c,[hl]
+    ld a,d
+    ld d,0
+    cp b
+    jr z,.vertical
+    inc d ; west
+    jr c,.vertical
+    inc d ; east
+.vertical:
+    ld a,e
+    cp c
+    jr z,.bearing
+    ld a,d
+    jr c,.north
+    add 3 ; south has one more row of directions
+.north:
+    add 3
+    ld d,a
+.bearing:
+    ld a,d
+    add a
+    add a ; bright label and dim label, two tiles each
+    push af
+    ld a,[wLocation]
+    ld b,a
+    ld a,[wEnemy]
+    call PathStep
+    ld e,16
+    cp b
+    jr z,.phase
+    call PathStep
+    ld e,32
+    cp b
+    jr z,.phase
+    call PathStep
+    cp b
+    jr z,.phase
+    ld e,64
+.phase:
+    ld a,[wCrystalFrame]
+    and e
+    pop bc ; B is the saved table offset; Z is the current pulse phase
+    ld a,b
+    jr z,.index
+    add 2
+.index:
+    ld hl,DemoCrystalBearings
+    call OffsetHL
+    ld de,wImage+13
+    ld a,[DemoCrystalIcon]
+    ld [de],a
+    inc de
+    ld bc,2
     jp CopyRAM
 
 DrawCompass:
@@ -1402,7 +1517,7 @@ TextPointer:
 
 ; Only the caption advances. The prologue does not alter the player's pose.
 IntroPanels:
-    dw DemoTextIntroFall,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn
+    dw DemoTextIntroFall,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn,DemoTextIntroCrystal
 DEF INTRO_PAGE_COUNT EQU (@ - IntroPanels) / 2
 
 CopyRAM:

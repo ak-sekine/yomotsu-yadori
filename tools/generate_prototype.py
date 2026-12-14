@@ -441,7 +441,18 @@ def generate(out):
     stamina_cells = [gauge_tile(i) for i in range(3)]
     stamina_label = [glyph(GLYPHS[ch]) for ch in 'たいりょく']+[blank]
     stamina = [*stamina_cells,*stamina_label]
-    captions_used = {cursor,*figure_tiles,*compass,*stamina}.union(*map(set, captions.values()))
+    crystal_icon = glyph((0x18,0x24,0x52,0x42,0x24,0x18,0x3C,0x00))
+    crystal_bearings = [
+        blank if char == ' ' else (
+            glyph(GLYPHS[char]) if level == 3 else
+            tile([level if row & (128>>col) else 0
+                  for row in GLYPHS[char] for col in range(8)])
+        )
+        for heading in ('  ','西 ','東 ','北 ','北西','北東','南 ','南西','南東')
+        for level in (3,1)
+        for char in heading
+    ]
+    captions_used = {cursor,*figure_tiles,*compass,*stamina,crystal_icon,*crystal_bearings}.union(*map(set, captions.values()))
     assert len(captions_used)<=128
     freq=Counter(t for scene in scenes if scene is not None for t in set(scene))
     common=sorted(captions_used)
@@ -496,6 +507,9 @@ def generate(out):
               'DemoViews:',dw(scene_names),
               'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
               'DemoCompass:',db([shared[t] for t in compass]),
+              'DemoCrystalIcon:',db([shared[crystal_icon]]),
+              'DemoCrystalBearings:',db([shared[t] for t in crystal_bearings]),
+              'DemoCrystalXY:',db([v+1 for point in CELLS for v in point]),
               'ASSERT STAMINA_MAX == 10 && STAMINA_HUD_WIDTH == 11',
               'DemoStaminaRows:', db([shared[t] for amount in range(11)
                  for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),

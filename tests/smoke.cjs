@@ -144,7 +144,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
       actual[index] = expected[index];
     }
-    if (val('wState')===2 && name!=='RoomCommands') expected.set(threat().row,7*width);
+    if (val('wState')===2 && !['RoomCommands','ItemAll'].includes(name)) expected.set(threat().row,7*width);
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
@@ -214,7 +214,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const threatShows = () => {
     const expected=threat();
-    const start=val("wMenu")===20 ? width : viewTiles+7*width;
+    const start=[17,20].includes(val("wMenu")) ? width : viewTiles+7*width;
     assert.deepEqual(Buffer.from(background().slice(start,start+2*width)), expected.row);
     return expected;
   };
@@ -239,6 +239,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.notEqual(roomExit(cell),255);
     inspect(choice);
   };
+  const crystalRow = (bearing,dim) => {
+    const address=romOffset('DemoCrystalBearings')+bearing*4+(dim?2:0);
+    return Buffer.from([rom[romOffset('DemoCrystalIcon')],rom[address],rom[address+1]]);
+  };
+  const crystalShows = (bearing,dim) => {
+    assert.deepEqual(Buffer.from(background().slice(13,16)),crystalRow(bearing,dim));
+  };
   const verifyView = () => {
     const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
     const intro = val('wState')===4;
@@ -251,13 +258,22 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hud=romOffset('DemoCompass')+heading*4;
     if (!intro) expected.set(rom.subarray(hud,hud+3),width-3);
     if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
+    if (val('wHasCrystal') && val('wGhostMode') && [0,2].includes(val('wState'))) {
+      const xy=romOffset('DemoCrystalXY');
+      const dir=(delta) => delta===0 ? 0 : delta<0 ? 1 : 2;
+      const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
+      const bearing=3*dir(rom[g+1]-rom[h+1])+dir(rom[g]-rom[h]);
+      const mask=[16,32,64][threat().band];
+      expected.set(crystalRow(bearing,Boolean(val('wCrystalFrame') & mask)),13);
+    }
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
     for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),rom[address+viewTiles+n]);
   };
+  assert.equal(val('wHasCrystal'),0);
   panelShows('IntroFall'); verifyView(); shot('intro-empty-room');
-  for(const name of ['IntroHost','IntroThreat','IntroReturn']) {
+  for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal']) {
     press('A'); run(24); panelShows(name);
     assert.equal(val('wLocation'),0,'dialogue stays in the first guest room');
     assert.equal(val('wFacing'),0,'dialogue keeps the same internal orientation');
@@ -266,15 +282,50 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   press('A'); run(24);
   panelShows('Arrival0'); verifyView();
+  assert.equal(val('wHasCrystal'),1,'the innkeeper gives the crystal before exploration');
   assert.equal(val('wFacing'),2,'the starting room is also viewed away from its entrance');
   shot('starting-room-south');
   assert.equal(val('wGhostMode'),1,'the live game starts in patrol mode');
   const sight = rom.subarray(romOffset('DemoSightNeighbors'),romOffset('DemoSightNeighbors')+neighbors.length);
   const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
+    // Change test state while the game is waiting for VBlank, never
+    // halfway through a read/modify/write sequence in UpdateDemo.
+    for (let guard=0; read(0xff44)<80 || read(0xff44)>90; guard++) {
+      assert.ok(guard<310);
+      emu._emulator_run_until_f64(e, emu._emulator_get_ticks_f64(e)+256);
+    }
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
         wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
+
+  // West of the character, with no detection or chase. Compare phases
+  // across three route distances while player facing remains irrelevant.
+  const checkPulse = (enemy,frame,bearing,dim) => {
+    setupGhost(29,enemy,3,79,245);
+    run(50);
+    setVal('wCrystalFrame',frame);
+    setVal('wDirty',1);
+    run(10);
+    assert.equal(val('wState'),0);
+    crystalShows(bearing,dim);
+  };
+  checkPulse(28,1,1,false);
+  checkPulse(28,18,1,true); // one square: already dim at 16
+  checkPulse(27,18,1,false); // two squares: no dimming yet
+  checkPulse(27,34,1,true); // two squares: dims at 32
+  checkPulse(25,34,1,false); // four squares: no dimming yet
+  checkPulse(25,66,1,true); // four squares: dims at 64
+  setupGhost(0,37,2,2,245);
+  run(50);
+  setVal('wCrystalFrame',0);
+  setVal('wDirty',1);
+  run(8);
+  crystalShows(3,false); // north, although hidden by the fusuma
+  run(16);
+  crystalShows(3,true); // phase changes without player input
+  keys('A','down','down','A'); run(24);
+  panelShows('ItemNone'); shot('crystal-and-inventory');
 
   assert.equal(val('wStamina'),10);
   staminaShows(10);
@@ -421,6 +472,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wInventory',2); press('A');
   assert.equal(val('wLocation'),1);
   assert.equal(val('wInventory'),2,'retry preserves quest items');
+  assert.equal(val('wHasCrystal'),1,'the crystal is kept on retry');
 
   // Reset to the starting room and isolate puzzle/room navigation from
   // the randomized patrol; the live ghost was exercised independently above.
