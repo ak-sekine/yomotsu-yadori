@@ -204,7 +204,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
           const row = roomExit(target)===255 ? band*4+relative : 12+band;
           const start=romOffset('DemoThreatRows')+row*2*width;
           const shown=val('wGhostWarn') ? romOffset('DemoSpottedRow') : start;
-          return {band,relative,row:rom.subarray(shown,shown+2*width)};
+          return {band,distance:distance+1,relative,row:rom.subarray(shown,shown+2*width)};
         }
         visited.add(next);
         queue.push([next,distance+1]);
@@ -267,8 +267,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
     const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1], facing=val('wFacing');
     const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
-    const mask=[[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
-      bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0);
+    const inRange=val('wEnemy')===val('wLocation') || threat().distance<=9;
+    const mask=inRange ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
+      bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0) : 0;
     const rendered=crystalSprites();
     // The visible orb can be one phase behind WRAM during a double-buffer swap.
     assert.deepEqual(rendered,crystalGrid(mask,rendered.some((tile,i)=>tile===crystalTiles[i+8])));
@@ -319,26 +320,34 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
-  // The relative west pair pulses at three different route distances.
-  const checkPulse = (enemy,frame,mask,dim,enemyFacing=3) => {
-    setupGhost(29,enemy,enemyFacing,79,245);
+  // Test pulse thresholds on both sides of every route-distance boundary.
+  const checkPulse = (enemy,frame,mask,dim,enemyFacing=3,hero=29,distance=null) => {
+    setupGhost(hero,enemy,enemyFacing,79,245);
     run(50);
     setVal('wCrystalFrame',frame);
     setVal('wDirty',1);
     run(10);
     assert.equal(val('wState'),0);
+    if (distance!==null) assert.equal(threat().distance,distance);
     crystalShows(mask,dim);
   };
-  checkPulse(28,1,5,false);
-  checkPulse(28,18,5,true); // one square: already dim at 16
-  checkPulse(27,18,5,false); // two squares: no dimming yet
-  checkPulse(27,34,5,true); // two squares: dims at 32
-  checkPulse(25,34,5,false); // four squares: no dimming yet
-  checkPulse(25,66,5,true); // four squares: dims at 64
+  for (const [cell,distance,mask,half] of [
+    [28,1,5,32], [26,3,5,32], [25,4,5,64], [33,6,4,64],
+    [35,7,4,128], [0,9,4,128],
+  ]) {
+    checkPulse(cell,half-14,mask,false,0,29,distance);
+    checkPulse(cell,half+2,mask,true,0,29,distance);
+  }
+  // Keep the unlit orb through every pulse phase outside its range.
+  for (const frame of [2,34,66,130,194]) {
+    checkPulse(1,frame,0,false,0,29,10);
+  }
+  checkPulse(0,130,4,true,0,29,9); // crossing back into range restores the signal
 
-  for (const [cell,mask] of [[5,3],[43,10],[4,12],[28,5],[3,1],[11,2],[32,8],[31,4]]) {
+  for (const [cell,mask] of [[5,3],[43,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
     checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
   }
+  checkPulse(5,1,2,false,2,25); // north-east from a nearby corridor tile
   // Without moving either character, turn south: the north-west ghost now
   // lies behind Mio on her right. Repaint and compare in a known phase.
   checkPulse(3,1,1,false,1);
@@ -358,7 +367,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wDirty',1);
   run(8);
   crystalShows(12,false); // behind the indoor view, across the fusuma
-  run(16);
+  run(32);
   crystalShows(12,true); // phase changes without player input
   keys('A','down','down','A'); run(24);
   panelShows('ItemNone'); shot('crystal-and-inventory');
@@ -514,7 +523,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   panelShows('Hidden'); verifyCrystal();
   setVal('wCrystalFrame',0); setVal('wDirty',1);
   run(8); crystalShows(15,false);
-  run(15); crystalShows(15,true);
+  run(32); crystalShows(15,true);
   assert.equal(val('wEnemy'),0);
   shot('closet-ghost-inside');
   press('A'); run(24);

@@ -52,6 +52,12 @@ DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
+DEF CRYSTAL_NEAR_MAX EQU 3
+DEF CRYSTAL_MID_MAX EQU 6
+DEF CRYSTAL_FAR_MAX EQU 9
+DEF CRYSTAL_NEAR_FRAMES EQU 32
+DEF CRYSTAL_MID_FRAMES EQU 64
+DEF CRYSTAL_FAR_FRAMES EQU 128
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 80
@@ -1272,8 +1278,8 @@ DrawThreat:
     ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
 
-; Repaint only on the smallest phase boundary. Different masks select
-; half-cycles of 16, 32 and 64 frames, keeping the indicator below 2 Hz.
+; Repaint on the smallest phase boundary. Half-cycles are 32, 64 or
+; 128 frames, depending on the route distance.
 CrystalTick:
     ld a,[wHasCrystal]
     and a
@@ -1284,7 +1290,7 @@ CrystalTick:
     ld hl,wCrystalFrame
     inc [hl]
     ld a,[hl]
-    and 15
+    and CRYSTAL_NEAR_FRAMES-1
     jp z,Refresh
     ret
 
@@ -1314,7 +1320,7 @@ DrawCrystal:
     cp b
     jr nz,.direction
     ld c,%1111 ; same room: warn in every quadrant rather than inventing a bearing
-    ld e,16
+    ld e,CRYSTAL_NEAR_FRAMES
     jr .phase
 .direction:
     ; Find the world bearing, then rotate it into Mio’s view. The pulse
@@ -1359,18 +1365,28 @@ DrawCrystal:
     ld a,[wLocation]
     ld b,a
     ld a,[wEnemy]
-    call PathStep
-    ld e,16
-    cp b
-    jr z,.phase
-    call PathStep
-    ld e,32
-    cp b
-    jr z,.phase
+    ld d,0
+.distance:
+    inc d
     call PathStep
     cp b
-    jr z,.phase
-    ld e,64
+    jr z,.inRange
+    ld e,a ; next tile along the shortest path
+    ld a,d
+    cp CRYSTAL_FAR_MAX
+    ld a,e
+    jr c,.distance
+    ld c,0 ; keep the crystal visible, with no quadrant lit
+    jr .phase
+.inRange:
+    ld a,d
+    ld e,CRYSTAL_NEAR_FRAMES
+    cp CRYSTAL_NEAR_MAX+1
+    jr c,.phase
+    ld e,CRYSTAL_MID_FRAMES
+    cp CRYSTAL_MID_MAX+1
+    jr c,.phase
+    ld e,CRYSTAL_FAR_FRAMES
 .phase:
     ld a,[wCrystalFrame]
     and e
