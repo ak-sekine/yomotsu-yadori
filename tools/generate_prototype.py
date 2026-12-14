@@ -8,7 +8,7 @@ from functools import lru_cache
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import PEOPLE, photo, mountain as photo_mountain
+from photo_art import PEOPLE, photo, wooddoor, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -159,22 +159,16 @@ def wall_art(kind):
     d = ImageDraw.Draw(im)
     x0,y0,x1,y1 = (36,9,93,60) if kind in PEOPLE else PROP_BOX[kind]
     d.rectangle((x0,y0,x1,y1),fill=3)
-    plate = photo(kind,(x1-x0-3,y1-y0-3))
-    if kind == 'wooddoor':
-        plate = plate.point([0,1,2,2]+[2]*252)
+    size = (x1-x0-3,y1-y0-3)
+    # The wood, battens and iron pull all come from the same image; only
+    # the dark jamb is drawn as part of the map-aligned boundary.
+    plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
     im.paste(plate,(x0+2,y0+2))
-    if kind in ('fusuma','wooddoor','closet'):
-        # Preserve a clear frame, sliding seam and pulls even at distance.
+    if kind in ('fusuma','closet'):
         d.line((x0+1,3,x1-1,3),fill=3)
-        if kind != 'wooddoor':
-            d.line((63,y0+2,63,y1-2),fill=3)
-            d.ellipse((55,32,59,36),fill=3)
-            d.ellipse((67,32,71,36),fill=3)
-        else:
-            d.line((x0+4,18,x1-4,18),fill=3)
-            d.line((x0+4,48,x1-4,48),fill=3)
-            d.rectangle((85,29,92,36),fill=3)
-            d.point((87,31),fill=0)
+        d.line((63,y0+2,63,y1-2),fill=3)
+        d.ellipse((55,32,59,36),fill=3)
+        d.ellipse((67,32,71,36),fill=3)
     if kind == 'jars':
         # The mountain/wave markings are a gameplay clue, not decoration.
         d.rectangle((28,40,49,53),fill=1)

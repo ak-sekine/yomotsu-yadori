@@ -227,6 +227,21 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertEqual(TRACE(tuple(WALLS(c,d)),79)[:2], (c,d))
                 self.assertIn(3, RENDER(c,d).crop((45,15,115,47)).tobytes(), 'door has visible art')
 
+    def test_wooden_door_keeps_the_photographed_slab(self):
+        from collections import Counter
+        from photo_art import wooddoor
+        x0,y0,x1,y1=MODEL['PROP_BOX']['wooddoor']
+        w,h=x1-x0-3,y1-y0-3
+        expected=wooddoor((w,h))
+        # No opaque flat rail or handle may replace the original pixels.
+        door=MODEL['DOOR_ART'][CELLS.index((0,0)),0]
+        self.assertEqual(bytes(door[x+x0+2,y+y0+2] for y in range(h) for x in range(w)),
+                         expected.tobytes())
+        counts=Counter(expected.tobytes())
+        self.assertEqual(set(counts),{0,1,2,3})
+        self.assertLess(max(counts.values()),w*h*.82)
+        self.assertEqual(MODEL['neighbor']((0,0),0),3)
+
     def test_talkable_guests_stay_inside_rooms(self):
         from stages import RESIDENTS, ROOM_SPECS, SPAWNS
         self.assertEqual(len(RESIDENTS),3)

@@ -46,5 +46,16 @@ def photo(kind, size):
                        round((x+.94)*w/grid),round((y+.94)*h/grid)))
     return four_tones(src,size)
 
+def wooddoor(size):
+    # The slab has its own exposure. Quantizing the old contact-sheet cell
+    # with its light jambs crushed the cedar and forged iron into one tone.
+    slab = _atlas('wooddoor-photo.png').resize(size,Image.Resampling.BOX)
+    light = ImageOps.autocontrast(slab,cutoff=3.5)
+    # Reserve the paper-bright tone for very few spots of reflected light.
+    # Keep grain and the metal's relief mostly in the two middle tones.
+    return light.point([3 if n<59 else 2 if n<150 else 1 if n<237 else 0
+                        for n in range(256)])
+
+
 def mountain(size):
     return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)

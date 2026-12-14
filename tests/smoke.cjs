@@ -605,7 +605,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   route(2,38,39,40,41,77);
   run(24); verifyView(); // the view index must work beyond 255
   go([1],77); run(22); panelShows('NeedCloth');
-  route(41,40,39,38,2,37,35,33,31,25,3);
+  route(41,40,39,38,2,37,35,33,31,25);
+  assert.equal(val('wFacing'),0);
+  run(24); verifyView(); shot('north-corridor-wooddoor');
+  route(3);
   check(3); panelShows('ReadLaundry');
   route(25,31,33,35,37,2,1);
   inspect(); panelShows('Host1');
