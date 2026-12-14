@@ -35,5 +35,5 @@ test: web
 
 obj/main.o: obj/prototype.inc
 
-obj/prototype.inc: tools/generate_prototype.py tools/stages.py assets/prototype_glyphs.py
+obj/prototype.inc: tools/generate_prototype.py tools/stages.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
 	$(PYTHON) tools/generate_prototype.py $@

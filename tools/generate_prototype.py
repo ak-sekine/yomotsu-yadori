@@ -441,6 +441,26 @@ def view(pos, direction):
     return im
 
 
+# Authored backgrounds are tied to one real map pose. They are not used
+# for collision, sight, or other camera angles.
+AUTHORED_VIEWS = {(AT[(4,0)],0): 'honkan-north-fusuma.png'}
+
+
+def corridor_scene(pos, direction):
+    name = AUTHORED_VIEWS.get((pos,direction))
+    if name is None:
+        return view(pos,direction)
+    with Image.open(ROOT / 'assets' / 'views' / name) as source:
+        if source.size != (VIEW_WIDTH,VIEW_HEIGHT):
+            raise ValueError(f'{name}: expected {VIEW_WIDTH}×{VIEW_HEIGHT} pixels')
+        luminance = source.convert('L')
+        tones = sorted(set(luminance.tobytes()), reverse=True)
+        if len(tones) != 4:
+            raise ValueError(f'{name}: expected exactly four distinct grayscale levels')
+        level_for_tone = {tone: level for level,tone in enumerate(tones)}
+        return luminance.point([level_for_tone.get(tone,0) for tone in range(256)])
+
+
 def mountain():
     im=Image.new('L',(160,64),0)
     d=ImageDraw.Draw(im)
@@ -491,7 +511,7 @@ def generate(out):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
                 for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
-    scenes = [scene_tiles(room_scene(p) if p in ROOM_SPECS else view(p,d))
+    scenes = [scene_tiles(room_scene(p) if p in ROOM_SPECS else corridor_scene(p,d))
               if p not in ROOM_SPECS or d == 0 else None
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
@@ -548,6 +568,17 @@ def generate(out):
     common=sorted(captions_used)
     common.extend(t for t,_ in freq.most_common() if t not in captions_used)
     common=common[:128]
+    for pos,direction in AUTHORED_VIEWS:
+        authored = set(scenes[pos*4+direction])
+        # Reserve only enough shared slots to make the authored pose fit.
+        # Prefer tiles that also appear in other views and keep HUD/text fixed.
+        while len(authored.difference(common)) > 128:
+            missing = max(authored.difference(common),key=lambda t:(freq[t],-t))
+            replace = next((i for i in range(len(common)-1,-1,-1)
+                            if common[i] not in authored and common[i] not in captions_used),None)
+            if replace is None:
+                raise ValueError('Authored view does not fit the DMG tile allocation')
+            common[replace] = missing
     shared={t:128+i for i,t in enumerate(common)}
     pixels=list(tw)
 

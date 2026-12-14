@@ -351,6 +351,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // Without moving either character, turn south: the north-west ghost now
   // lies behind Mio on her right. Repaint and compare in a known phase.
   checkPulse(3,1,1,false,1);
+  verifyView(); shot('honkan-north-fusuma');
   shot('crystal-forward-left');
   face(2);
   run(18);
@@ -359,6 +360,17 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wDirty',1);
   run(8);
   crystalShows(8,false);
+
+  // A real button press still opens the painted fusuma. Leaving room 05
+  // turns the player south and uses the ordinary perspective renderer.
+  checkPulse(3,1,1,false,1);
+  press('up'); run(24);
+  assert.equal(val('wLocation'),5);
+  verifyView();
+  leaveRoom(); run(24);
+  assert.equal(val('wLocation'),29);
+  assert.equal(val('wFacing'),2);
+  verifyView();
 
   setupGhost(0,37,2,2,245);
   setVal('wFacing',2);
