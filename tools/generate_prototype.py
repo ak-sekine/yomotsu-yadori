@@ -7,6 +7,7 @@ from collections import Counter, deque
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
 from pathlib import Path
 from PIL import Image, ImageDraw
+from photo_art import PEOPLE, photo, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -139,141 +140,46 @@ def trace(edges, column):
     return nearest
 
 
-def wall_art(kind):
-    im = Image.new('L', (128,64), 1)
-    dr = ImageDraw.Draw(im)
-    def rect(xa,ya,xb,yb,color,edge=None):
-        dr.rectangle((xa,ya,xb,yb),fill=color,outline=edge)
-    def line(xa,ya,xb,yb,color):
-        dr.line((xa,ya,xb,yb),fill=color)
-    def grain(x0, y0, x1, y1, color):
-        for y in range(y0, y1 + 1, 5):
-            x = x0 + (y * 7) % max(1, x1 - x0 - 7)
-            line(x,y,min(x+6,x1),y,color)
+# Every prop has a photographic plate. Its placement/geometry is still
+# defined by the room or wall, never by a layout in the reference photo.
+PROP_BOX = {
+    'desk': (19,9,111,59), 'closet': (26,6,102,59),
+    'futa': (16,22,112,62), 'notice': (37,8,90,56),
+    'bolt': (28,19,102,44), 'linen': (17,14,111,58),
+    'jars': (18,17,111,61), 'hearth': (19,18,111,61),
+    'bottle': (41,17,87,59), 'lantern': (39,9,91,58),
+    'fusuma': (15,4,112,62),
+    'wooddoor': (20,4,108,62), 'shelf': (23,12,105,58),
+    'alcove': (30,5,98,59), 'shoji': (30,6,98,59),
+}
 
-    if kind == 'desk':
-        line(23,9,105,9,3)
-        for xa,xb in ((25,63),(65,103)):
-            rect(xa,10,xb,30,2,3)
-            line(xa+2,12,xb-2,12,1)
-            line(xa+2,28,xb-2,28,1)
-        rect(20,41,108,57,2,3)
-        rect(16,38,112,43,1,3)
-        for y in (46,50,54):
-            line(23,y,105,y,1)
-            line(27,y+1,100,y+1,3)
-        grain(23,44,104,55,1)
-        dr.polygon([(51,35),(62,36),(75,34),(79,39),(64,41),(49,39)],fill=0,outline=3)
-        line(63,36,64,40,3)
-        line(52,37,60,38,2)
-        line(67,38,75,36,2)
-        dr.ellipse((88,32,95,39),fill=0,outline=3)
-        line(86,39,97,39,3)
-    elif kind == 'closet':
-        rect(26,7,100,59,3)
-        for xa,xb in ((30,62),(64,96)):
-            rect(xa,11,xb,54,1,3)
-            rect(xa+3,14,xb-3,31,0,2)
-            rect(xa+3,38,xb-3,50,0,2)
-            line(xa+4,33,xb-4,33,3)
-            grain(xa+5,16,xb-5,28,1)
-            grain(xa+5,40,xb-5,48,1)
-        rect(56,36,59,40,3)
-        rect(67,36,70,40,3)
-        line(28,56,98,56,2)
-    elif kind == 'futa':
-        dr.polygon([(14,60),(37,30),(84,30),(111,60)], fill=0, outline=3)
-        rect(48,24,78,33,0,3)
-        dr.polygon([(19,59),(33,40),(86,40),(104,59)], fill=1)
-        for y, inset in ((43,7),(49,4),(55,0)):
-            line(30+inset,y,92-inset,y,2)
-        line(50,27,74,27,1)
-        line(17,61,110,61,2)
-    elif kind in ('notice','bolt'):
-        rect(38,9,89,52,0 if kind == 'notice' else 2,3)
-        for y in (17,24,31,38,45): line(44,y,80 if y != 38 else 69,y,2)
-        if kind == 'bolt':
-            rect(31,25,102,40,3)
-            rect(45,28,92,35,0,3)
-    elif kind == 'linen':
-        rect(13,16,116,20,3)
-        rect(28,18,56,54,0,3)
-        rect(68,18,97,54,0,3)
-        for x in (34,41,48): line(x,21,x,51,2)
-    elif kind in ('jars','hearth'):
-        for x in (23,70):
-            dr.ellipse((x,25,x+34,58),fill=2,outline=3)
-            dr.ellipse((x+5,23,x+29,32),fill=0,outline=3)
-            if x == 23:
-                dr.line([(x+8,46),(x+16,37),(x+24,46)], fill=3,width=2)
-            else:
-                dr.line([(x+7,43),(x+12,40),(x+18,44),(x+23,41)],fill=3,width=2)
-    elif kind == 'bottle':
-        rect(10,53,118,59,3)
-        rect(56,21,72,32,0,3)
-        dr.polygon([(56,31),(72,31),(81,39),(81,52),(48,52),(48,39)],fill=0,outline=3)
-        rect(53,42,76,48,2,3)
-    elif kind == 'lantern':
-        rect(37,10,91,55,3)
-        rect(44,18,84,51,0,3)
-        rect(47,20,81,49,1,2)
-        dr.polygon([(58,44),(62,33),(67,27),(70,37),(75,44)],fill=0,outline=3)
-        line(48,59,81,59,3)
-    elif kind == 'resident':
-        # A seated person in a pale kimono, distinct from the standing spirit.
-        rect(36,53,94,59,2,3)
-        dr.ellipse((53,13,73,37), fill=3)
-        dr.ellipse((57,19,69,33), fill=0,outline=2)
-        dr.polygon([(56,32),(70,32),(80,42),(91,53),(40,53),(49,42)],fill=0,outline=3)
-        line(57,33,68,46,2)
-        line(70,33,59,46,2)
-        line(61,26,66,26,2)
-        line(49,48,77,48,2)
-    elif kind == 'fusuma':
-        dr.rectangle((5,2,122,63),fill=3)
-        for left,right in ((9,62),(65,118)):
-            rect(left,5,right,61,0,2)
-            # A continuous ink-wash mountain, interrupted only at the seam.
-            peaks=[(6,54),(23,44),(37,49),(56,40),(76,49),(94,44),(120,53)]
-            for (x0,y0),(x1,y1) in zip(peaks,peaks[1:]):
-                for x in range(max(left+1,x0),min(right,x1+1)):
-                    y=y0+(y1-y0)*(x-x0)//(x1-x0)
-                    line(x,y,x,59,1)
-            line(left+2,7,right-2,7,1)
-            line(left+2,60,right-2,60,2)
-        dr.ellipse((54,32,60,39), fill=3)
-        dr.ellipse((67,32,73,39), fill=3)
-    elif kind == 'wooddoor':
-        rect(20,2,107,63,3)
-        rect(24,6,103,63,1,3)
-        for x in (39,55,71,87):
-            line(x,7,x,62,2)
-            line(x+1,7,x+1,62,0)
-            dr.line([(x-8,12),(x-7,22),(x-9,39),(x-8,53)],fill=2)
-        for y in (15,49):
-            rect(25,y,102,y+3,2,3)
-        rect(87,32,95,39,3)
-        rect(89,33,92,35,1)
-    elif kind == 'shelf':
-        rect(23,12,105,57,2,3)
-        for y in (28,52):
-            rect(24,y,104,y+3,3)
-        for x in (32,54,74):
-            rect(x,17,x+12,27,0,3)
-            rect(x+3,39,x+18,51,1,3)
-    elif kind == 'alcove':
-        rect(31,6,97,57,3)
-        rect(36,10,92,54,0,2)
-        rect(53,17,75,41,1,3)
-        line(48,49,81,49,3)
-    else:
-        rect(32,6,95,63,3)
-        rect(37,11,90,57,0,2)
-        for x in (50,64,78):
-            line(x,11,x,57,2)
-        for y in (22,34,46):
-            line(37,y,90,y,2)
-        rect(79,51,83,55,3)
+def wall_art(kind):
+    im = Image.new('L',(128,64),1)
+    d = ImageDraw.Draw(im)
+    x0,y0,x1,y1 = (36,9,93,60) if kind in PEOPLE else PROP_BOX[kind]
+    d.rectangle((x0,y0,x1,y1),fill=3)
+    plate = photo(kind,(x1-x0-3,y1-y0-3))
+    if kind == 'wooddoor':
+        plate = plate.point([0,1,2,2]+[2]*252)
+    im.paste(plate,(x0+2,y0+2))
+    if kind in ('fusuma','wooddoor','closet'):
+        # Preserve a clear frame, sliding seam and pulls even at distance.
+        d.line((x0+1,3,x1-1,3),fill=3)
+        if kind != 'wooddoor':
+            d.line((63,y0+2,63,y1-2),fill=3)
+            d.ellipse((55,32,59,36),fill=3)
+            d.ellipse((67,32,71,36),fill=3)
+        else:
+            d.line((x0+4,18,x1-4,18),fill=3)
+            d.line((x0+4,48,x1-4,48),fill=3)
+            d.rectangle((85,29,92,36),fill=3)
+            d.point((87,31),fill=0)
+    if kind == 'jars':
+        # The mountain/wave markings are a gameplay clue, not decoration.
+        d.rectangle((28,40,49,53),fill=1)
+        d.line(((31,49),(38,43),(45,49)),fill=3,width=2)
+        d.rectangle((77,40,99,53),fill=1)
+        d.line(((79,48),(84,45),(90,48),(95,45)),fill=3,width=2)
     return im.load()
 
 
@@ -348,9 +254,11 @@ for room,(entry,kind) in ROOM_SPECS.items():
         assert key not in ART
         DOOR_ART[key] = photo_fusuma() if key == NORTH_CORRIDOR_FUSUMA else wall_art(kind)
 ART.update(DOOR_ART)
+GUEST_PORTRAITS = {4:'laundry_guest',20:'staff_guest',23:'old_guest'}
+assert set(GUEST_PORTRAITS)==set(RESIDENTS)
 for cell,(_,d) in RESIDENTS.items():
     assert cell in ROOM_SPECS and sight_neighbor(CELLS[cell],d)==255 and (cell,d) not in ART
-    ART[cell,d] = wall_art('resident')
+    ART[cell,d] = wall_art(GUEST_PORTRAITS[cell])
 
 def room_scene(cell, *, opening_host=False):
     """View into the room, with the entrance behind the player."""
@@ -362,7 +270,12 @@ def room_scene(cell, *, opening_host=False):
     dr.polygon(((18,7),(141,7),(159,0),(0,0)),fill=2,outline=3)
     for x in (30,63,96,129):
         dr.line((x,0,round(x*.78+18),7),fill=1)
+    grain = material_samples()['oldplaster' if REGIONS[cell]==3 else 'plaster']
     dr.rectangle((18,7,141,48),fill=1,outline=3)
+    for y in range(14,39):
+        for x in range(20,140):
+            if (x+y)%4==0 and grain.getpixel((x%8,y%8))==3:
+                im.putpixel((x,y),2)
     dr.rectangle((20,9,139,12),fill=2)
     dr.line((20,13,139,13),fill=0)
     dr.rectangle((20,40,139,47),fill=2)
@@ -376,33 +289,49 @@ def room_scene(cell, *, opening_host=False):
     dr.line((0,52,17,41),fill=1)
     dr.line((142,41,159,52),fill=1)
     dr.polygon(((0,63),(18,48),(141,48),(159,63)),fill=1,outline=3)
-    # Subtle woven highlights; the larger lines are tatami borders.
-    for y in (52,56,61):
+    # Sample the woven mat without hiding the tatami edges.
+    mat = material_samples()['tatami']
+    for y in range(50,63):
         inset=max(0,18-(y-48)*2)
-        for x in range(inset+2+y%7,159-inset-4,12):
-            dr.line((x,y,x+2,y),fill=2)
+        for x in range(inset+2,159-inset-2):
+            if mat.getpixel((x%8,y%8))==3:
+                im.putpixel((x,y),2)
     for x, van in ((33,47),(81,81),(127,115)):
         dr.line((x,63,van,49),fill=2)
     dr.line((4,59,155,59),fill=2)
 
     def place(kind, box):
+        if kind in PEOPLE:
+            x,y,w,h = box
+            # Fit the photographed figure to a seated silhouette so the
+            # neutral background doesn't cover the surrounding room.
+            portrait = photo(kind,(w,h))
+            cutout = Image.new('L',(w,h),0)
+            pen = ImageDraw.Draw(cutout)
+            pen.ellipse((w*24//100,0,w*75//100,h*66//100),fill=255)
+            pen.polygon(((w*34//100,h//2),(w*65//100,h//2),
+                         (w*91//100,h*70//100),(w-1,h-1),
+                         (0,h-1),(w*7//100,h*70//100)),fill=255)
+            im.paste(portrait,(x,y),cutout)
+            return
         pixels = wall_art(kind)
         art = Image.frombytes('L',(128,64),bytes(pixels[x,y] for y in range(64) for x in range(128)))
         bounds = art.point(lambda p: 255 if p != 1 else 0).getbbox()
         x,y,w,h = box
         art = art.crop(bounds).resize((w,h), Image.Resampling.NEAREST)
-        im.paste(art,(x,y))
+        if kind == 'futa':
+            mask = Image.new('L',(w,h),0)
+            pen = ImageDraw.Draw(mask)
+            pen.polygon(((w*2//5,0),(w*4//5,0),(w-1,h-1),(0,h-1),(w//5,h//3)),fill=255)
+            im.paste(art,(x,y),mask)
+        else:
+            im.paste(art,(x,y))
 
     # A low display shelf, not the doorway, sits against the left wall.
     dr.rectangle((22,31,48,32),fill=3)
     dr.rectangle((24,33,25,39),fill=2)
     dr.rectangle((45,33,46,39),fill=2)
-    # Paper lamp: cap, bright paper and narrow ribs.
-    dr.rectangle((30,19,41,30),fill=0,outline=3)
-    dr.line((29,18,42,18),fill=3)
-    dr.line((31,23,40,23),fill=1)
-    dr.line((31,27,40,27),fill=1)
-    dr.line((35,20,35,29),fill=2)
+    im.paste(photo('paperlight',(14,15)),(29,16))
     if cell in PROPS:
         place(PROPS[cell][1], (57,18 if cell == 1 else 24,51,32))
     elif cell not in RESIDENTS:
@@ -410,10 +339,16 @@ def room_scene(cell, *, opening_host=False):
     if cell in CLOSETS:
         place('closet', (109,11,31,38))
     if cell == 1 or cell in RESIDENTS:
-        place('resident', (112,25,26,30) if cell not in CLOSETS else (66,25,34,32))
+        place(GUEST_PORTRAITS.get(cell,'host'),
+              (112,25,26,30) if cell not in CLOSETS else (66,25,34,32))
     if opening_host:
-        place('resident', (23,34,28,23))
+        place('host', (23,34,28,23))
     return im
+
+
+def material_samples():
+    return {kind: photo(kind,(8,8)) for kind in
+            ('floor','ceiling','wainscot','plaster','oldplaster','tatami')}
 
 
 def view(pos, direction):
@@ -421,6 +356,7 @@ def view(pos, direction):
     edges = tuple(wall_edges(pos,direction))
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),1)
     dr = ImageDraw.Draw(im)
+    mats = material_samples()
     # Project plank seams toward the vanishing point. Walls are painted
     # over this layer, so detail cannot create or close a passage.
     for y in range(VIEW_HEIGHT):
@@ -439,6 +375,10 @@ def view(pos, direction):
                 tone = 1 if ((int(depth*.62)+(lateral//1.1))%2) else 0
                 if seam or (cross_seam and rise>=10):
                     tone = 2
+            if rise>=12 and not (seam or cross_seam):
+                mat = mats['ceiling' if ceiling else 'floor']
+                if mat.getpixel((int(lateral*6)%8,int(depth*10)%8))==3:
+                    tone=min(tone+1,2)
             im.putpixel((x,y),tone)
     previous = None
     for column in range(VIEW_WIDTH):
@@ -464,6 +404,10 @@ def view(pos, direction):
                         tone=1 if front else 3
                 else:
                     tone=1 if front else 2
+                if height>=18 and u%3==1 and v%4==2:
+                    mat = mats['wainscot' if v>45 else 'oldplaster' if REGIONS[cell]==3 else 'plaster']
+                    if mat.getpixel((u%8,v%8))==3:
+                        tone=min(tone+1,3)
                 im.putpixel((column,py),tone)
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
@@ -487,12 +431,17 @@ def view(pos, direction):
 
 
 def mountain():
-    im=Image.new('L',(160,64),0)
-    d=ImageDraw.Draw(im)
-    d.polygon([(0,42),(28,16),(52,36),(77,9),(119,39),(143,23),(159,38),
-               (159,63),(0,63)],fill=2,outline=3)
-    d.polygon([(34,63),(91,36),(115,39),(86,63)],fill=0,outline=3)
-    return im
+    return photo_mountain((VIEW_WIDTH,VIEW_HEIGHT))
+
+
+def closet_dark():
+    # Keep the scene nearly dark so neither walls nor the ghost are revealed.
+    material = photo('closetdark',(16,16))
+    return Image.frombytes('L',(VIEW_WIDTH,VIEW_HEIGHT),bytes(
+        2 if 70<x<90 and material.getpixel((x%16,y%16))==0 else 3
+        for y in range(VIEW_HEIGHT) for x in range(VIEW_WIDTH)
+    ))
+
 
 
 def generate(out):
@@ -540,12 +489,8 @@ def generate(out):
               if p not in ROOM_SPECS or d == 0 else None
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
-                  (Image.new('L',(160,64),3), mountain(), room_scene(0,opening_host=True), room_scene(0)))
-    figure=Image.new('L',(16,24),1)
-    pen=ImageDraw.Draw(figure)
-    pen.ellipse((5,1,10,8),fill=3)
-    pen.polygon([(1,22),(3,12),(6,9),(10,9),(13,12),(15,22)],fill=3)
-    pen.line((7,11,8,21),fill=2)
+                  (closet_dark(), mountain(), room_scene(0,opening_host=True), room_scene(0)))
+    figure = photo('spirit',(16,24))
     figure_tiles=[tile(figure.crop((x,y,x+8,y+8)).tobytes())
                   for y in range(0,24,8) for x in range(0,16,8)]
     # A boxed one-kanji label; the fourth byte pads each lookup entry.

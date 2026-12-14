@@ -70,6 +70,23 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertTrue(painted_art)
         self.assertFalse({'wooddoor','fusuma'} & set(painted_art))
 
+    def test_photographic_materials_cover_all_wings_and_game_scenes(self):
+        from photo_art import photo, PEOPLE
+        for key in ('plaster','wainscot','floor','tatami','ceiling','oldplaster',
+                    'paperlight','spirit',*PEOPLE):
+            sample=photo(key,(16,24))
+            self.assertEqual(set(sample.tobytes()),{0,1,2,3},key)
+        self.assertEqual(len({photo(key,(16,24)).tobytes() for key in PEOPLE}),4)
+        for room in MODEL['ROOM_SPECS']:
+            image=MODEL['room_scene'](room)
+            self.assertEqual(image.size,(160,64))
+            self.assertEqual(set(image.tobytes()),{0,1,2,3},room)
+        for special in ('mountain','closet_dark'):
+            image=MODEL[special]()
+            self.assertEqual(image.size,(160,64))
+            self.assertGreater(len(set(image.tobytes())),1)
+            self.assertLessEqual(max(image.tobytes()),3)
+
     def test_photo_fusuma_follows_the_map_instead_of_replacing_the_view(self):
         pos = CELLS.index((4,0))
         key = MODEL['NORTH_CORRIDOR_FUSUMA']

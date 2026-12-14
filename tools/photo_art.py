@@ -1,0 +1,50 @@
+"""Photo reference → aligned, four-tone material samples for the DMG renderer."""
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image, ImageOps
+
+ASSETS = Path(__file__).resolve().parents[1] / 'assets' / 'views'
+INN = (
+    'plaster', 'wainscot', 'floor', 'tatami',
+    'fusuma', 'wooddoor', 'closet', 'paperlight',
+    'desk', 'futa', 'linen', 'jars',
+    'bottle', 'lantern', 'shelf', 'alternate_guest',
+)
+DETAILS = (
+    'notice', 'bolt', 'alcove',
+    'shoji', 'hearth', 'spirit',
+    'closetdark', 'ceiling', 'oldplaster',
+)
+
+PEOPLE = ('host','laundry_guest','staff_guest','old_guest')
+
+@lru_cache(maxsize=None)
+def _atlas(name):
+    with Image.open(ASSETS / name) as source:
+        return source.convert('L')
+
+def four_tones(image, size, trim=.04):
+    """Downsample first, then quantize relative to the plate's luminance."""
+    small = image.resize(size, Image.Resampling.BOX)
+    if trim:
+        small = ImageOps.autocontrast(small, cutoff=100*trim)
+    return small.point([3-min(3,n//64) for n in range(256)])
+
+@lru_cache(maxsize=None)
+def photo(kind, size):
+    grid, index, file = (
+        (4,INN.index(kind),'inn-photo-atlas.png') if kind in INN else
+        (2,PEOPLE.index(kind),'inn-people-atlas.png') if kind in PEOPLE else
+        (3,DETAILS.index(kind),'inn-detail-atlas.png')
+    )
+    source = _atlas(file)
+    x,y = index%grid,index//grid
+    w,h = source.size
+    # Trim the atlas-cell edge to avoid any of the adjoining photo.
+    src = source.crop((round((x+.06)*w/grid),round((y+.06)*h/grid),
+                       round((x+.94)*w/grid),round((y+.94)*h/grid)))
+    return four_tones(src,size)
+
+def mountain(size):
+    return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)
