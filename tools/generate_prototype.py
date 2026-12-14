@@ -405,10 +405,14 @@ def generate(out):
             i=1
             for ch in unicodedata.normalize('NFD',line):
                 if ch in MARKS:
+                    if r==TEXT_LINES-1 and i-1>16:
+                        raise ValueError(f'{name}: fourth line mark overlaps crystal display: {line}')
                     mat[r*2+1][i-1]=glyph(MARKS[ch])
                     continue
                 if i>18:
                     raise ValueError(f'{name}: line too long: {line}')
+                if r==TEXT_LINES-1 and i>16 and ch!=' ':
+                    raise ValueError(f'{name}: fourth line overlaps crystal display: {line}')
                 mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
                 i+=1
         captions[name]=sum(mat,[])
@@ -441,18 +445,30 @@ def generate(out):
     stamina_cells = [gauge_tile(i) for i in range(3)]
     stamina_label = [glyph(GLYPHS[ch]) for ch in 'たいりょく']+[blank]
     stamina = [*stamina_cells,*stamina_label]
-    crystal_icon = glyph((0x18,0x24,0x52,0x42,0x24,0x18,0x3C,0x00))
-    crystal_bearings = [
-        blank if char == ' ' else (
-            glyph(GLYPHS[char]) if level == 3 else
-            tile([level if row & (128>>col) else 0
-                  for row in GLYPHS[char] for col in range(8)])
-        )
-        for heading in ('  ','西 ','東 ','北 ','北西','北東','南 ','南西','南東')
-        for level in (3,1)
-        for char in heading
-    ]
-    captions_used = {cursor,*figure_tiles,*compass,*stamina,crystal_icon,*crystal_bearings}.union(*map(set, captions.values()))
+    def crystal_cell(level):
+        im = Image.new('L',(8,8),0)
+        d = ImageDraw.Draw(im)
+        d.rectangle((0,0,6,6),outline=2,fill=level)
+        return tile(im.tobytes())
+
+    crystal_tiles = [crystal_cell(level) for level in (0,3,1)]
+    # Rotate absolute bearings clockwise with Mio's facing (N/E/S/W).
+    # Mask bits are top-left, top-right, bottom-left, bottom-right.
+    relative_masks = {(x,y): sum(1<<i for i,(cx,cy) in
+                                  enumerate(((-1,-1),(1,-1),(-1,1),(1,1)))
+                                  if (not x or cx==x) and (not y or cy==y))
+                      for y in (-1,0,1) for x in (-1,0,1)}
+    relative_masks[0,0] = 0
+    crystal_masks = []
+    for facing in range(4):
+        for y in (0,-1,1):
+            for x in (0,-1,1):
+                rx, ry = x, y
+                for _ in range(facing):
+                    rx, ry = ry, -rx
+                crystal_masks.append(relative_masks[rx,ry])
+
+    captions_used = {cursor,*figure_tiles,*compass,*stamina,*crystal_tiles}.union(*map(set, captions.values()))
     assert len(captions_used)<=128
     freq=Counter(t for scene in scenes if scene is not None for t in set(scene))
     common=sorted(captions_used)
@@ -507,8 +523,8 @@ def generate(out):
               'DemoViews:',dw(scene_names),
               'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
               'DemoCompass:',db([shared[t] for t in compass]),
-              'DemoCrystalIcon:',db([shared[crystal_icon]]),
-              'DemoCrystalBearings:',db([shared[t] for t in crystal_bearings]),
+              'DemoCrystalTiles:',db([shared[t] for t in crystal_tiles]),
+              'DemoCrystalMasks:',db(crystal_masks),
               'DemoCrystalXY:',db([v+1 for point in CELLS for v in point]),
               'ASSERT STAMINA_MAX == 10 && STAMINA_HUD_WIDTH == 11',
               'DemoStaminaRows:', db([shared[t] for amount in range(11)

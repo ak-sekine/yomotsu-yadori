@@ -52,6 +52,7 @@ DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
+DEF CRYSTAL_PANEL EQU DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+DEMO_TEXT_ROWS-3)+DEMO_ROW_WIDTH-3
 DEF DEMO_CELL_COUNT EQU 80
 DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
@@ -1318,8 +1319,8 @@ DrawCrystal:
     ld a,[wEnemy]
     cp b
     ret z
-    ; The characters indicate where the ghost is on the map, independent
-    ; of player facing. The pulse reflects distance through the corridor.
+    ; Find the world bearing, then rotate it into Mio’s view. The pulse
+    ; still reflects distance through the corridor.
     call CrystalCoordinates
     ld a,[hli]
     ld d,a
@@ -1347,10 +1348,16 @@ DrawCrystal:
     add 3
     ld d,a
 .bearing:
-    ld a,d
+    ld a,[wFacing] ; indoors this is the fixed direction away from the door
+    ld c,a
     add a
-    add a ; bright label and dim label, two tiles each
-    push af
+    add a
+    add a
+    add c ; nine bearings per facing
+    add d
+    ld hl,DemoCrystalMasks
+    call OffsetHL
+    ld c,[hl]
     ld a,[wLocation]
     ld b,a
     ld a,[wEnemy]
@@ -1369,19 +1376,30 @@ DrawCrystal:
 .phase:
     ld a,[wCrystalFrame]
     and e
-    pop bc ; B is the saved table offset; Z is the current pulse phase
+    ld hl,DemoCrystalTiles+1
+    jr z,.tiles
+    inc hl
+.tiles:
+    ld b,[hl] ; active tile in this phase
+    ld a,[DemoCrystalTiles]
+    ld d,a ; inactive tile
+    ld hl,wImage+CRYSTAL_PANEL
+    call .row
+    push de
+    ld de,DEMO_ROW_WIDTH-2
+    add hl,de
+    pop de
+    ; Continue with the lower pair.
+.row:
+    call .cell
+.cell:
+    srl c
+    ld a,d
+    jr nc,.put
     ld a,b
-    jr z,.index
-    add 2
-.index:
-    ld hl,DemoCrystalBearings
-    call OffsetHL
-    ld de,wImage+13
-    ld a,[DemoCrystalIcon]
-    ld [de],a
-    inc de
-    ld bc,2
-    jp CopyRAM
+.put:
+    ld [hli],a
+    ret
 
 DrawCompass:
     ld a,[wState]

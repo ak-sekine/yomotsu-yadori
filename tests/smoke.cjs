@@ -145,6 +145,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       actual[index] = expected[index];
     }
     if (val('wState')===2 && !['RoomCommands','ItemAll'].includes(name)) expected.set(threat().row,7*width);
+    includeCrystal(expected,viewTiles,actual);
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
@@ -215,7 +216,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const threatShows = () => {
     const expected=threat();
     const start=[17,20].includes(val("wMenu")) ? width : viewTiles+7*width;
-    assert.deepEqual(Buffer.from(background().slice(start,start+2*width)), expected.row);
+    const actual=Buffer.from(background().slice(start,start+2*width));
+    const row=Buffer.from(expected.row);
+    includeCrystal(row,start,actual);
+    assert.deepEqual(actual, row);
     return expected;
   };
   const compassShows = heading => {
@@ -239,12 +243,27 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.notEqual(roomExit(cell),255);
     inspect(choice);
   };
-  const crystalRow = (bearing,dim) => {
-    const address=romOffset('DemoCrystalBearings')+bearing*4+(dim?2:0);
-    return Buffer.from([rom[romOffset('DemoCrystalIcon')],rom[address],rom[address+1]]);
+  const crystalCells=[15*width+17,15*width+18,16*width+17,16*width+18];
+  const crystalTiles=rom.subarray(romOffset('DemoCrystalTiles'),romOffset('DemoCrystalTiles')+3);
+  const crystalGrid = (mask,dim) => [...Array(4).keys()].map(i => crystalTiles[mask & (1<<i) ? (dim ? 2 : 1) : 0]);
+  const crystalShows = (mask,dim) => {
+    const bg=background();
+    assert.deepEqual(crystalCells.map(i=>bg[i]),crystalGrid(mask,dim));
   };
-  const crystalShows = (bearing,dim) => {
-    assert.deepEqual(Buffer.from(background().slice(13,16)),crystalRow(bearing,dim));
+  const includeCrystal = (expected,offset,actual) => {
+    if (!val('wHasCrystal') || !val('wGhostMode') || val('wPaused') ||
+        ![0,2].includes(val('wState')) || val('wLocation')===val('wEnemy') ||
+        !crystalCells.every(i=>i>=offset && i<offset+actual.length)) return;
+    const xy=romOffset('DemoCrystalXY');
+    const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
+    const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1], facing=val('wFacing');
+    const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
+    const mask=[[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
+      bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0);
+    const rendered=crystalCells.map(i=>actual[i-offset]);
+    // The visible map can be one phase behind WRAM during a double-buffer swap.
+    assert.deepEqual(rendered,crystalGrid(mask,rendered.includes(crystalTiles[2])));
+    crystalCells.forEach((i,j)=>expected[i-offset]=rendered[j]);
   };
   const verifyView = () => {
     const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
@@ -258,14 +277,6 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hud=romOffset('DemoCompass')+heading*4;
     if (!intro) expected.set(rom.subarray(hud,hud+3),width-3);
     if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
-    if (val('wHasCrystal') && val('wGhostMode') && [0,2].includes(val('wState'))) {
-      const xy=romOffset('DemoCrystalXY');
-      const dir=(delta) => delta===0 ? 0 : delta<0 ? 1 : 2;
-      const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
-      const bearing=3*dir(rom[g+1]-rom[h+1])+dir(rom[g]-rom[h]);
-      const mask=[16,32,64][threat().band];
-      expected.set(crystalRow(bearing,Boolean(val('wCrystalFrame') & mask)),13);
-    }
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
@@ -299,31 +310,47 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
-  // West of the character, with no detection or chase. Compare phases
-  // across three route distances while player facing remains irrelevant.
-  const checkPulse = (enemy,frame,bearing,dim) => {
-    setupGhost(29,enemy,3,79,245);
+  // The relative west pair pulses at three different route distances.
+  const checkPulse = (enemy,frame,mask,dim,enemyFacing=3) => {
+    setupGhost(29,enemy,enemyFacing,79,245);
     run(50);
     setVal('wCrystalFrame',frame);
     setVal('wDirty',1);
     run(10);
     assert.equal(val('wState'),0);
-    crystalShows(bearing,dim);
+    crystalShows(mask,dim);
   };
-  checkPulse(28,1,1,false);
-  checkPulse(28,18,1,true); // one square: already dim at 16
-  checkPulse(27,18,1,false); // two squares: no dimming yet
-  checkPulse(27,34,1,true); // two squares: dims at 32
-  checkPulse(25,34,1,false); // four squares: no dimming yet
-  checkPulse(25,66,1,true); // four squares: dims at 64
+  checkPulse(28,1,5,false);
+  checkPulse(28,18,5,true); // one square: already dim at 16
+  checkPulse(27,18,5,false); // two squares: no dimming yet
+  checkPulse(27,34,5,true); // two squares: dims at 32
+  checkPulse(25,34,5,false); // four squares: no dimming yet
+  checkPulse(25,66,5,true); // four squares: dims at 64
+
+  for (const [cell,mask] of [[5,3],[43,10],[4,12],[28,5],[3,1],[11,2],[32,8],[31,4]]) {
+    checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
+  }
+  // Without moving either character, turn south: the north-west ghost now
+  // lies behind Mio on her right. Repaint and compare in a known phase.
+  checkPulse(3,1,1,false,1);
+  shot('crystal-forward-left');
+  face(2);
+  run(18);
+  assert.equal(val('wFacing'),2);
+  setVal('wCrystalFrame',0);
+  setVal('wDirty',1);
+  run(8);
+  crystalShows(8,false);
+
   setupGhost(0,37,2,2,245);
+  setVal('wFacing',2);
   run(50);
   setVal('wCrystalFrame',0);
   setVal('wDirty',1);
   run(8);
-  crystalShows(3,false); // north, although hidden by the fusuma
+  crystalShows(12,false); // behind the indoor view, across the fusuma
   run(16);
-  crystalShows(3,true); // phase changes without player input
+  crystalShows(12,true); // phase changes without player input
   keys('A','down','down','A'); run(24);
   panelShows('ItemNone'); shot('crystal-and-inventory');
 
