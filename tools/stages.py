@@ -136,9 +136,6 @@ TEXT = {
     'NeedOil': ('まずは あぶらを さがそう。',),
     'NeedBolt': ('とびらに かけがねが ある。','ここからは はずせない。',),
     'NoChase': ('いまは かくれる ひつようが ない',),
-    'ChaseStart': ('「その からだを よこせ」','あくりょうが おってくる！',),
-    'ChaseNear': ('ドン… ドン…','あくりょうが すぐ そこに いる！',),
-    'ChaseFar': ('あくりょうの あしおとが する。',),
     'Hidden': ('おしいれに かくれている。','Aで おしいれから でる',),
     'RecoveredSearching': ('おしいれから でた。','あくりょうは まだ','さがしまわっている。'),
     'Recovered': ('おしいれから でた。',),
@@ -150,12 +147,4 @@ TEXT = {
 for i, line in enumerate(ARRIVALS):
     TEXT[f'Arrival{i}'] = (line,)
 
-# Distance band first (the shortest pursuit route), facing-relative bearing second.
-THREAT_ROWS = tuple(f'あくりょう：{bearing}  {distance}'
-                    for distance in ('すぐそこ','ちかい','とおい')
-                    for bearing in ('まえ','みぎ','うしろ','ひだり'))
-THREAT_ROWS += tuple(f'あくりょう：いりぐち  {distance}'
-                     for distance in ('すぐそこ','ちかい','とおい'))
-for i,line in enumerate(THREAT_ROWS):
-    TEXT[f'ThreatRow{i}'] = ('','','',line)
-TEXT['ThreatSpotted'] = ('','','','あくりょうに みつかった！')
+TEXT['SpottedWarning'] = ('','','','あくりょうに みつかった！')

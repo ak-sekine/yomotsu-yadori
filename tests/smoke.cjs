@@ -144,7 +144,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
       actual[index] = expected[index];
     }
-    if (val('wState')===2 && !['RoomCommands','ItemAll'].includes(name)) expected.set(threat().row,7*width);
+    if (val('wState')===2 && val('wGhostWarn') && !['RoomCommands','ItemAll'].includes(name)) {
+      expected.set(spottedRow(),7*width);
+    }
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
@@ -187,38 +189,24 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(14);
   };
   const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
-  const threat = () => {
-    // Independent breadth-first route over door/corridor adjacencies. Record
-    // the last approach tile, not the straight-line bearing to the spirit.
+  const routeDistance = () => {
+    // Independent shortest path over door/corridor adjacencies.
     const source=val('wEnemy'), target=val('wLocation');
     const queue=[[source,0]];
     const visited=new Set([source]);
     for (const [cell,distance] of queue) {
+      if (cell===target) return distance;
       for (const next of neighbors.subarray(cell*4,cell*4+4)) {
         if (next===255 || visited.has(next)) continue;
-        if (next===target) {
-          const dir=neighbors.subarray(target*4,target*4+4).indexOf(cell);
-          assert.notEqual(dir,-1);
-          const relative=(dir-val('wFacing')+4)%4;
-          const band=distance===0 ? 0 : distance<3 ? 1 : 2;
-          const row = roomExit(target)===255 ? band*4+relative : 12+band;
-          const start=romOffset('DemoThreatRows')+row*2*width;
-          const shown=val('wGhostWarn') ? romOffset('DemoSpottedRow') : start;
-          return {band,distance:distance+1,relative,row:rom.subarray(shown,shown+2*width)};
-        }
         visited.add(next);
         queue.push([next,distance+1]);
       }
     }
-    throw new Error('spirit must be on a reachable tile, not inside the player');
+    throw new Error('spirit must be on a reachable tile');
   };
-  const threatShows = () => {
-    const expected=threat();
-    const start=[17,20].includes(val("wMenu")) ? width : viewTiles+7*width;
-    const actual=Buffer.from(background().slice(start,start+2*width));
-    const row=Buffer.from(expected.row);
-    assert.deepEqual(actual, row);
-    return expected;
+  const spottedRow = () => {
+    const start=romOffset('DemoSpottedRow');
+    return rom.subarray(start,start+2*width);
   };
   const compassShows = heading => {
     const start=romOffset('DemoCompass')+heading*4;
@@ -267,7 +255,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
     const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1], facing=val('wFacing');
     const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
-    const inRange=val('wEnemy')===val('wLocation') || threat().distance<=9;
+    const inRange=val('wEnemy')===val('wLocation') || routeDistance()<=9;
     const mask=inRange ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
       bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0) : 0;
     const rendered=crystalSprites();
@@ -333,7 +321,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     setVal('wDirty',1);
     run(10);
     assert.equal(val('wState'),0);
-    if (distance!==null) assert.equal(threat().distance,distance);
+    if (distance!==null) assert.equal(routeDistance(),distance);
     crystalShows(mask,dim);
   };
   for (const [cell,distance,mask,half] of [
@@ -392,10 +380,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wStamina'),10);
   staminaShows(10);
   setupGhost(30,25,1,79,1);
+  setVal('wShowArrival',1);
   run(35);
   assert.equal(val('wGhostWarn'),1);
   assert.equal(val('wEnemy'),25,'discovery replaces an otherwise imminent patrol step with the warning');
-  threatShows(); shot('spotted-and-stamina');
+  panelShows('Arrival30'); shot('spotted-and-stamina');
   const warningRemaining=val('wTimer');
   assert.ok(warningRemaining>=80 && warningRemaining<=90,'warning window is 120 DMG frames');
   run(warningRemaining-2);
@@ -406,6 +395,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.ok(val('wTimer')>=22 && val('wTimer')<=24,'pursuit interval is 24 frames');
   run(25);
   assert.equal(val('wEnemy'),27,'pursuit steps are much faster than patrol');
+  assert.equal(val('wState'),2);
+  panelShows('Arrival30');
 
   setupGhost(26,70,0);
   setVal('wGhostMode',0);
@@ -661,5 +652,17 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wState'),6);
   panelShows('Clear');
   shot('clear');
+  // Nearby pursuit and searching keep the ordinary location caption;
+  // the crystal still updates without a proximity or bearing caption.
+  emu._emulator_write_mem(e,symbol('wHint'),0);
+  emu._emulator_write_mem(e,symbol('wHint')+1,0);
+  for (const [enemy,mode] of [[29,2],[32,4]]) {
+    setupGhost(30,enemy,1,30,150,mode);
+    setVal('wShowArrival',1);
+    run(28);
+    assert.equal(routeDistance(),1);
+    assert.equal(val('wState'),2);
+    panelShows('Arrival30'); verifyCrystal();
+  }
   console.log('DMG ROM: stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, and all three stages through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });

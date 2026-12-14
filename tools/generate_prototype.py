@@ -5,7 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, THREAT_ROWS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS
 from pathlib import Path
 from PIL import Image, ImageDraw
 from photo_art import PEOPLE, photo, wooddoor, shoji_window, mountain as photo_mountain
@@ -650,13 +650,10 @@ def generate(out):
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}']
     for name,data in captions.items():
-        if not name.startswith(('Arrival','Threat')):
+        if not name.startswith('Arrival') and name != 'SpottedWarning':
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
-    parts += ['DemoThreatRows:']
     cols = VIEW_WIDTH//TILE_SIZE
-    for i in range(len(THREAT_ROWS)):
-        parts += [db([shared[k] for k in captions[f'ThreatRow{i}'][7*cols:9*cols]])]
-    parts += ['DemoSpottedRow:', db([shared[k] for k in captions['ThreatSpotted'][7*cols:9*cols]])]
+    parts += ['DemoSpottedRow:', db([shared[k] for k in captions['SpottedWarning'][7*cols:9*cols]])]
     parts += ['SECTION "Arrival captions", ROMX, BANK[2]']
     for name,data in captions.items():
         if name.startswith('Arrival'):

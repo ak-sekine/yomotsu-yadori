@@ -1153,7 +1153,7 @@ BuildImage:
     ; Fall through so the fourth line remains visible even in a menu.
 
 .hud:
-    call DrawThreat
+    call DrawSpottedWarning
     call DrawStamina
     jp DrawCrystal
 
@@ -1181,91 +1181,14 @@ DrawStamina:
     ld bc,STAMINA_HUD_WIDTH
     jp CopyRAM
 
-DrawThreat:
+DrawSpottedWarning:
     ld a,[wState]
     cp ST_CHASE
     ret nz
     ld a,[wGhostWarn]
     and a
-    ld hl,DemoSpottedRow
-    jp nz,.copy
-    ld a,[wLocation]
-    ld b,a
-    ld a,[wEnemy]
-    cp b
     ret z
-    ld c,0
-.trace:
-    ; Follow the same path as the spirit, not a straight line through walls.
-    ld d,a
-    inc c
-    call PathStep
-    cp b
-    jr nz,.trace
-    ; An indoor approach always comes through the room's sole doorway.
-    push bc
-    call RoomExitDirection
-    pop bc
-    jr nz,.doorBearing
-    ; D now holds the adjacent tile from which the spirit would arrive.
-    ld l,b
-    ld h,0
-    add hl,hl
-    add hl,hl
-    push de
-    ld de,DemoNeighbors
-    add hl,de
-    pop de
-    ld e,0
-.find:
-    ld a,[hli]
-    cp d
-    jr z,.bearing
-    inc e
-    bit 2,e
-    jr z,.find
-    ret
-.bearing:
-    ld a,[wFacing]
-    ld d,a
-    ld a,e
-    sub d
-    and 3
-    ld e,a
-    ld a,c
-    cp 2
-    jr c,.near
-    cp 4
-    ld a,4
-    jr c,.band
-    ld a,8
-    jr .band
-.near:
-    xor a
-.band:
-    add e
-    jr .row
-.doorBearing:
-    ld a,12
-    dec c
-    jr z,.row
-    inc a
-    ld b,a
-    ld a,c
-    cp 3
-    ld a,b
-    jr c,.row
-    inc a
-.row:
-    ld hl,DemoThreatRows
-    ld de,DEMO_ROW_WIDTH*2
-.offset:
-    and a
-    jr z,.copy
-    add hl,de
-    dec a
-    jr .offset
-.copy:
+    ld hl,DemoSpottedRow
     ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
     ld a,[wMenu]
     cp MENU_ROOM_COMMAND
@@ -1516,16 +1439,6 @@ TextPointer:
     ld l,a
     or h
     ret nz
-.ambient:
-    ld a, [wState]
-    cp ST_CHASE
-    jr nz, .arrival
-    call EnemyAdjacent
-    ld hl, DemoTextChaseNear
-    ret z
-    ld hl, DemoTextChaseFar
-    ret
-.arrival:
     ld a, [wShowArrival]
     and a
     ld hl, DemoTextIdle
