@@ -75,7 +75,6 @@ wGhostGoal:: ds 1
 wGhostRng:: ds 1
 wGhostSearchCount:: ds 1
 wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
-wHideTimer:: ds 1
 wHasCrystal:: ds 1
 wCrystalFrame:: ds 1
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
@@ -258,8 +257,9 @@ UpdateDemo:
     jp GhostTick
 .hidden:
     call RecoverStamina
-    call GhostTick
-    jp HideTick
+    call CrystalTick
+    call HiddenInput
+    jp GhostTick
 .retry:
     ld a, [wJoyPressed]
     and PAD_A
@@ -647,14 +647,9 @@ WrongOil:
     ld hl,DemoTextWrongOil
     jp ShowHint
 HideInCloset:
-    ; A closet blocks sight. A nearby ghost can catch up before entry.
-    call EnemyAdjacent
-    ld hl,DemoTextNoHide
-    jr z, ShowHint
+    ; Taking cover is allowed even when the ghost is at the door.
     ld a, ST_HIDE
     ld [wState], a
-    ld a, 95
-    ld [wHideTimer], a
     jp Refresh
 ShowHint:
     ld a,l
@@ -971,30 +966,12 @@ Caught:
     call StepSound
     jp Refresh
 
-HideTick:
-    ld hl,wHideTimer
-    ld a,[hl]
-    and a
-    jr z,.waitClear
-    dec [hl]
-    ret nz
-    call Refresh ; the message changes if it is still unsafe to come out
-.waitClear:
-    ld a,[wGhostMode]
-    and a
-    jr z,.quiet
-    ; Keep cover while the ghost occupies this room or its doorway, or
-    ; while it is still directly following the last sighting into this room.
-    ; A search elsewhere must not hold the player's controls hostage.
-    call EnemyAdjacent
+HiddenInput:
+    ; A fresh press is the only way out. GhostTick immediately applies
+    ; ordinary contact rules after the player leaves cover.
+    ld a,[wJoyPressed]
+    and PAD_A
     ret z
-    ld a,[wGhostMode]
-    cp GHOST_LAST
-    jr nz,.release
-    ld a,[wGhostGoal]
-    cp b
-    ret z
-.release:
     ld a,[wGhostMode]
     cp GHOST_PATROL
     jr z,.quiet
@@ -1327,13 +1304,19 @@ DrawCrystal:
     cp ST_EXPLORE
     jr z,.active
     cp ST_CHASE
+    jr z,.active
+    cp ST_HIDE
     ret nz
 .active:
     ld a,[wLocation]
     ld b,a
     ld a,[wEnemy]
     cp b
-    ret z
+    jr nz,.direction
+    ld c,%1111 ; same room: warn in every quadrant rather than inventing a bearing
+    ld e,16
+    jr .phase
+.direction:
     ; Find the world bearing, then rotate it into Mio’s view. The pulse
     ; still reflects distance through the corridor.
     call CrystalCoordinates
@@ -1495,14 +1478,8 @@ TextPointer:
     ld hl, DemoTextClear
     ret z
     cp ST_HIDE
-    jr nz,.notHidden
-    ld a,[wHideTimer]
-    and a
-    ld hl,DemoTextHiddenWaiting
-    ret z
     ld hl,DemoTextHidden
-    ret
-.notHidden:
+    ret z
     cp ST_INTRO
     jr z, .intro
     cp ST_CAUGHT

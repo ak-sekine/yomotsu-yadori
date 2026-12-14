@@ -258,7 +258,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const crystalShows = (mask,dim) => assert.deepEqual(crystalSprites(),crystalGrid(mask,dim));
   const verifyCrystal = () => {
     if (!val('wHasCrystal') || !val('wGhostMode') || val('wPaused') ||
-        ![0,2].includes(val('wState')) || val('wLocation')===val('wEnemy')) {
+        ![0,2,3].includes(val('wState'))) {
       background();
       assert.equal(read(0xff40)&2,0,'the orb is not shown outside exploration');
       return;
@@ -465,9 +465,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostMode'),2,'rediscovery interrupts the search');
   assert.equal(val('wGhostGoal'),28);
 
-  // Reproduce the reported delay using normal controller input after
-  // placing the two characters. The old build held the closet about 14s
-  // while the ghost searched 4, 30, 19 and 41 in turn.
+  const hideInCloset = () => keys('A','down','A','A');
+
+  // Hide through a real pursuit, then choose to leave while a remote
+  // search is still active. The old automatic release point must not exit.
   setupGhost(30,26,1); run(4);
   assert.equal(val('wGhostMode'),2);
   face(2); keys('up','up','up');
@@ -475,32 +476,60 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostGoal'),32);
   face(1); press('up');
   assert.equal(val('wLocation'),19);
-  keys('A','down','A','A');
-  assert.equal(val('wState'),3);
+  hideInCloset();
   run(145);
-  assert.equal(val('wState'),2,'remote search does not keep the player in the closet');
+  assert.equal(val('wState'),3,'do not emerge automatically during a remote search');
   assert.equal(val('wGhostMode'),4,'the ghost still checks its assigned search locations');
-  panelShows('RecoveredSearching'); shot('closet-resumed-during-search');
+  panelShows('Hidden'); verifyCrystal(); shot('closet-orb');
+  press('A'); run(24);
+  assert.equal(val('wState'),2);
+  panelShows('RecoveredSearching');
   keys('A'); run(24); panelShows('RoomCommands',0);
   keys('up','A'); run(24);
   assert.equal(val('wLocation'),36,'the room exit is usable again');
 
-  setupGhost(0,35,2,0,160,3); run(20);
-  keys('A'); run(20); panelShows('RoomCommands',0); threatShows(); compassShows(2); staminaShows(10); shot('ghost-at-room');
-  keys('down','A','A');
-  assert.equal(val('wState'),3,'closet hides the hero from line of sight and contact');
-  run(100); run(24);
-  assert.equal(val('wState'),3,'remain concealed while the ghost is following the last sighting into this room');
-  panelShows('HiddenWaiting'); shot('closet-waiting');
-  for(let f=0; f<200 && val('wEnemy')!==0; f++) run(1);
-  assert.equal(val('wEnemy'),0);
-  assert.equal(val('wState'),3,'do not emerge with the ghost in the room');
-  for(let f=0; f<130 && val('wEnemy')===0; f++) run(1);
+  // Take cover with the ghost at the doorway, and choose to leave while
+  // it is still there. A doorway is dangerous but does not lock the exit.
+  setupGhost(0,37,2,0,245,3);
+  setVal('wFacing',2);
+  run(20);
+  hideInCloset();
+  run(24);
+  assert.equal(val('wState'),3,'being adjacent does not block hiding');
   assert.equal(val('wEnemy'),37);
-  assert.equal(val('wState'),3,'do not emerge while the ghost is still at the doorway');
-  run(180);
-  assert.equal(val('wState'),0);
-  assert.equal(val('wGhostMode'),1);
+  panelShows('Hidden'); verifyCrystal();
+  press('A'); run(24);
+  assert.equal(val('wState'),2,'the doorway ghost does not block leaving the closet');
+  assert.equal(val('wEnemy'),37);
+
+  // The ghost can enter the room without seeing or catching the covered
+  // player. The crystal warns in all four quadrants at the fastest rate.
+  setupGhost(0,35,2,0,160,3);
+  setVal('wFacing',2); run(20);
+  hideInCloset();
+  for(let f=0; f<300 && val('wEnemy')!==0; f++) run(1);
+  assert.equal(val('wEnemy'),0);
+  run(8);
+  assert.equal(val('wState'),3);
+  panelShows('Hidden'); verifyCrystal();
+  setVal('wCrystalFrame',0); setVal('wDirty',1);
+  run(8); crystalShows(15,false);
+  run(15); crystalShows(15,true);
+  assert.equal(val('wEnemy'),0);
+  shot('closet-ghost-inside');
+  press('A'); run(24);
+  assert.equal(val('wState'),5,'coming out on the same tile applies normal contact');
+  panelShows('Caught');
+
+  setupGhost(0,68,1,68,80,4);
+  setVal('wFacing',2); setVal('wGhostSearchCount',0); run(20);
+  hideInCloset();
+  run(300);
+  assert.equal(val('wGhostMode'),1,'search finishes while the player remains covered');
+  assert.equal(val('wState'),3,'the end of a search never triggers release');
+  panelShows('Hidden'); verifyCrystal();
+  press('A'); run(24);
+  assert.equal(val('wState'),0,'the player decides when to come out during patrol');
   panelShows('Recovered');
 
   setupGhost(30,29,1,30,1,2); run(24);
