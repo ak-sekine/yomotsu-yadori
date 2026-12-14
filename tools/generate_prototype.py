@@ -441,7 +441,17 @@ def generate(out):
     # A boxed one-kanji label; the fourth byte pads each lookup entry.
     compass = [t for name in '北東南西' for t in
                (edge(0,1),glyph(GLYPHS[name]),edge(0,1,right=True),blank)]
-    captions_used = {cursor,*figure_tiles,*compass}.union(*map(set, captions.values()))
+    def gauge_tile(fill):
+        im = Image.new('L',(8,8),0)
+        d = ImageDraw.Draw(im)
+        for part in range(2):
+            x = part*4
+            d.rectangle((x,1,x+2,6),outline=3,fill=3 if part<fill else 0)
+        return tile(im.tobytes())
+    stamina_cells = [gauge_tile(i) for i in range(3)]
+    stamina_label = [glyph(GLYPHS[ch]) for ch in 'たいりょく']+[blank]
+    stamina = [*stamina_cells,*stamina_label]
+    captions_used = {cursor,*figure_tiles,*compass,*stamina}.union(*map(set, captions.values()))
     assert len(captions_used)<=128
     freq=Counter(t for scene in scenes if scene is not None for t in set(scene))
     common=sorted(captions_used)
@@ -466,12 +476,13 @@ def generate(out):
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}']
     for name,data in captions.items():
-        if not name.startswith(('Arrival','ThreatRow')):
+        if not name.startswith(('Arrival','Threat')):
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
     parts += ['DemoThreatRows:']
     cols = VIEW_WIDTH//TILE_SIZE
     for i in range(len(THREAT_ROWS)):
         parts += [db([shared[k] for k in captions[f'ThreatRow{i}'][7*cols:9*cols]])]
+    parts += ['DemoSpottedRow:', db([shared[k] for k in captions['ThreatSpotted'][7*cols:9*cols]])]
     parts += ['SECTION "Arrival captions", ROMX, BANK[2]']
     for name,data in captions.items():
         if name.startswith('Arrival'):
@@ -495,6 +506,9 @@ def generate(out):
               'DemoViews:',dw(scene_names),
               'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
               'DemoCompass:',db([shared[t] for t in compass]),
+              'ASSERT STAMINA_MAX == 10 && STAMINA_HUD_WIDTH == 11',
+              'DemoStaminaRows:', db([shared[t] for amount in range(11)
+                 for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),
               'DemoRoomExits:',db([next((d for d in range(4) if neighbor(CELLS[c],d) != 255),255)
                                    if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
               'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),

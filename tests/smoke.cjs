@@ -150,9 +150,19 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const keys = (...sequence) => sequence.forEach(press);
   const roomExit = cell => rom[romOffset('DemoRoomExits')+cell];
+  const staminaRow = amount => {
+    const start=romOffset('DemoStaminaRows')+amount*11;
+    return rom.subarray(start,start+11);
+  };
+  const staminaShows = (amount,offset=0) =>
+    assert.deepEqual(Buffer.from(background().slice(offset,offset+11)),staminaRow(amount));
   const leaveRoom = () => keys('A','up','A'); // wrap to へやを でる
   const go = (directions, location) => {
     for (const direction of directions) {
+      if (!val('wStamina')) {
+        assert.equal(val('wGhostMode'),0,'only the puzzle regression waits in place');
+        run(76);
+      }
       if(roomExit(val("wLocation"))!==255) {
         assert.equal(roomExit(val("wLocation")),direction);
         leaveRoom();
@@ -193,7 +203,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
           const band=distance===0 ? 0 : distance<3 ? 1 : 2;
           const row = roomExit(target)===255 ? band*4+relative : 12+band;
           const start=romOffset('DemoThreatRows')+row*2*width;
-          return {band,relative,row:rom.subarray(start,start+2*width)};
+          const shown=val('wGhostWarn') ? romOffset('DemoSpottedRow') : start;
+          return {band,relative,row:rom.subarray(shown,shown+2*width)};
         }
         visited.add(next);
         queue.push([next,distance+1]);
@@ -231,6 +242,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
     const hud=romOffset('DemoCompass')+val('wFacing')*4;
     if (!intro && !room) expected.set(rom.subarray(hud,hud+3),width-3);
+    if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
@@ -251,8 +263,53 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
-        wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1})) setVal(name,value);
+        wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
+
+  assert.equal(val('wStamina'),10);
+  staminaShows(10);
+  setupGhost(30,25,1,79,1);
+  run(35);
+  assert.equal(val('wGhostWarn'),1);
+  assert.equal(val('wEnemy'),25,'discovery replaces an otherwise imminent patrol step with the warning');
+  threatShows(); shot('spotted-and-stamina');
+  const warningRemaining=val('wTimer');
+  assert.ok(warningRemaining>=80 && warningRemaining<=90,'warning window is 120 DMG frames');
+  run(warningRemaining-2);
+  assert.equal(val('wEnemy'),25,'ghost holds its tile for the warning');
+  run(3);
+  assert.equal(val('wGhostWarn'),0);
+  assert.equal(val('wEnemy'),26);
+  assert.ok(val('wTimer')>=22 && val('wTimer')<=24,'pursuit interval is 24 frames');
+  run(25);
+  assert.equal(val('wEnemy'),27,'pursuit steps are much faster than patrol');
+
+  setupGhost(26,70,0);
+  setVal('wGhostMode',0);
+  setVal('wStamina',2);
+  setVal('wStaminaWait',200);
+  run(75); staminaShows(2);
+  keys('right','up','up');
+  assert.equal(val('wLocation'),28);
+  assert.equal(val('wStamina'),0,'each successful movement spends one unit');
+  press('up'); run(16);
+  assert.equal(val('wLocation'),28,'empty stamina prevents movement');
+  staminaShows(0); panelShows('Exhausted'); shot('exhausted');
+  press('down');
+  assert.equal(val('wFacing'),3,'turning still works at zero');
+  assert.equal(val('wStamina'),0);
+  keys('A','B');
+  assert.ok(val('wStaminaWait')>0);
+  const untilRest=val('wStaminaWait');
+  run(untilRest+1);
+  assert.equal(val('wStamina'),1,'rest restores a unit without requiring any input');
+  press('up');
+  assert.equal(val('wLocation'),27,'movement resumes after recovery');
+  assert.equal(val('wStamina'),0);
+  run(75);
+  assert.equal(val('wStamina'),1);
+  run(36);
+  assert.equal(val('wStamina'),2,'continued rest replenishes the gauge gradually');
 
   setupGhost(76,25,1); run(3);
   assert.equal(val('wGhostMode'),1,'sixth square is out of sight');
@@ -301,6 +358,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wEnemy'),2);
   assert.equal(val('wGhostFacing'),1,'a patrol step turns toward movement');
   assert.notEqual(val('wGhostGoal'),2,'patrol retargets on arrival');
+  assert.equal(val('wTimer'),78,'patrol has the longer movement interval');
 
   setupGhost(32,29,1,4,1,4); run(1);
   assert.equal(val('wGhostMode'),4,'search does not use current position through a corner');
@@ -368,7 +426,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('A'); run(20); panelShows('GuestLaundry');
   assert.equal(val('wInventory'),0);
   verifyView(); shot('guest-room');
-  assert.deepEqual(background().slice(0,viewTiles),guestView,'conversation does not turn the room camera');
+  assert.deepEqual(background().slice(11,viewTiles),guestView.slice(11),'conversation does not turn the room camera');
   assert.equal(val('wState'),0);
   check(4,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
   check(4); panelShows('GotCloth'); assert.equal(val('wInventory'),1);
@@ -400,5 +458,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wState'),6);
   panelShows('Clear');
   shot('clear');
-  console.log('DMG ROM: patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, and all three stages through the ending passed.');
+  console.log('DMG ROM: stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, and all three stages through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });

@@ -134,6 +134,7 @@ TEXT = {
     'ChaseFar': ('あくりょうの あしおとが する。',),
     'Hidden': ('おしいれに かくれた。','… いきを ひそめる …',),
     'Recovered': ('あしおとが とおざかった。','おしいれから でた。',),
+    'Exhausted': ('つかれて うごけない。','すこし やすもう。'),
     'Caught': ('あくりょうに つかまった。','A：ちょうばから やりなおす',),
     'Paused': ('ポーズ','START：もどる',),
     'Clear': ('おくりびが ともる。','ふすまの さきに やまみち。','みおは いきを すいこんだ。','おわり',),
@@ -149,3 +150,4 @@ THREAT_ROWS += tuple(f'あくりょう：いりぐち  {distance}'
                      for distance in ('すぐそこ','ちかい','とおい'))
 for i,line in enumerate(THREAT_ROWS):
     TEXT[f'ThreatRow{i}'] = ('','','',line)
+TEXT['ThreatSpotted'] = ('','','','あくりょうに みつかった！')

@@ -38,8 +38,14 @@ DEF GHOST_LAST EQU 3
 DEF GHOST_SEARCH EQU 4
 DEF GHOST_SIGHT EQU 5
 DEF rDIV EQU $FF04
-DEF CHASE_GRACE_FRAMES EQU 150
-DEF CHASE_STEP_FRAMES EQU 78
+DEF START_PATROL_FRAMES EQU 150
+DEF PATROL_STEP_FRAMES EQU 78
+DEF CHASE_STEP_FRAMES EQU 24
+DEF SPOTTED_WAIT_FRAMES EQU 120
+DEF STAMINA_MAX EQU 10
+DEF STAMINA_REST_FRAMES EQU 72
+DEF STAMINA_REGEN_FRAMES EQU 36
+DEF STAMINA_HUD_WIDTH EQU 11
 
 DEF DEMO_ROW_WIDTH EQU 20
 DEF DEMO_VIEW_ROWS EQU 8
@@ -68,6 +74,9 @@ wGhostRng:: ds 1
 wGhostSearchCount:: ds 1
 wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
 wHideTimer:: ds 1
+wGhostWarn:: ds 1
+wStamina:: ds 1
+wStaminaWait:: ds 1
 wViewActive:: ds 2
 wViewPending:: ds 2
 wUploadBank:: ds 1
@@ -214,6 +223,7 @@ UpdateDemo:
     jr z, .hidden
     cp ST_CAUGHT
     jr z, .retry
+    call RecoverStamina
     ld a, [wMenu]
     and a
     jr z, .navigate
@@ -227,6 +237,7 @@ UpdateDemo:
     ret z
     jp GhostTick
 .hidden:
+    call RecoverStamina
     call GhostTick
     jp HideTick
 .retry:
@@ -259,8 +270,12 @@ SpawnSafe:
     ld [wState], a
     ld [wHint], a
     ld [wHint+1], a
-    inc a
-    ld [wShowArrival], a
+    ld [wStaminaWait],a
+    ld [wGhostWarn],a
+    ld a,STAMINA_MAX
+    ld [wStamina],a
+    ld a,1
+    ld [wShowArrival],a
     ld a,[wInventory]
     cp 3
     jr c,.stage
@@ -278,7 +293,7 @@ SpawnSafe:
     ld [wGhostRng],a
     and 3
     ld [wGhostFacing],a
-    ld a,CHASE_GRACE_FRAMES
+    ld a,START_PATROL_FRAMES
     ld [wTimer],a
     call NewPatrolGoal
     jp Refresh
@@ -344,6 +359,13 @@ Navigation:
     jp z, HintNeedCloth
     jp HintNeedOil
 .enter:
+    ld hl,wStamina
+    ld a,[hl]
+    and a
+    jr z,.exhausted
+    dec [hl]
+    ld a,STAMINA_REST_FRAMES
+    ld [wStaminaWait],a
     ld a,b
     ld [wLocation], a
     ld a, 1
@@ -361,6 +383,27 @@ Navigation:
     ld [wHint], a
     ld [wHint+1], a
     jp OpenCommands
+.exhausted:
+    ld hl,DemoTextExhausted
+    jp ShowHint
+
+; Only a successful translation restarts the rest delay. Menu input and
+; turns therefore work at zero and cannot accidentally delay recovery.
+RecoverStamina:
+    ld a,[wStamina]
+    cp STAMINA_MAX
+    ret nc
+    ld hl,wStaminaWait
+    ld a,[hl]
+    and a
+    jr z,.gain
+    dec [hl]
+    ret nz
+.gain:
+    ld [hl],STAMINA_REGEN_FRAMES
+    ld hl,wStamina
+    inc [hl]
+    jp Refresh
 
 OpenCommands:
     call RoomExitDirection
@@ -696,10 +739,29 @@ GhostObserve:
     ld a,[wGhostMode]
     cp GHOST_TRACK
     ret z
+    ld b,a
     ld a,GHOST_TRACK
     ld [wGhostMode],a
     ld a,ST_CHASE
     ld [wState],a
+    ld a,b
+    cp GHOST_PATROL
+    jr nz,.reacquire
+    ld a,1
+    ld [wGhostWarn],a
+    ld a,SPOTTED_WAIT_FRAMES
+    ld [wTimer],a
+    jp Refresh
+.reacquire:
+    ; Briefly breaking sight does not restart the warning delay.
+    ld a,[wGhostWarn]
+    and a
+    jp nz,Refresh
+    ld a,[wTimer]
+    cp CHASE_STEP_FRAMES
+    jp c,Refresh
+    ld a,CHASE_STEP_FRAMES
+    ld [wTimer],a
     jp Refresh
 .lost:
     ld a,[wGhostMode]
@@ -723,7 +785,18 @@ GhostTick:
     ld hl,wTimer
     dec [hl]
     ret nz
+    xor a
+    ld [wGhostWarn],a
+    ld a,[wGhostMode]
+    cp GHOST_TRACK
+    jr z,.fast
+    cp GHOST_LAST
+    jr z,.fast
+    ld [hl],PATROL_STEP_FRAMES
+    jr .move
+.fast:
     ld [hl],CHASE_STEP_FRAMES
+.move:
     ld a,[wGhostGoal]
     ld b,a
     ld a,[wEnemy]
@@ -786,6 +859,8 @@ GhostContact:
 ; Use the loss cell's precomputed doorway and junction candidates. The
 ; search is anchored here; reaching a candidate never starts another list.
 BuildGhostSearch:
+    ld a,PATROL_STEP_FRAMES
+    ld [wTimer],a
     ld a,GHOST_SEARCH
     ld [wGhostMode],a
     ld a,BANK(DemoSearchLists)
@@ -1026,14 +1101,14 @@ BuildImage:
     ret nz
     ld a, [wMenu]
     and a
-    jr z,DrawThreat
+    jr z,.hud
     cp MENU_ITEM_NONE
     jr c,.selection
     cp MENU_ITEM_ALL+1
-    jr c,DrawThreat
+    jr c,.hud
 .selection:
     cp MENU_EMPTY
-    jr z, DrawThreat
+    jr z,.hud
     ld a, [wCursor]
     ld hl, wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+2)+1
     ld de, DEMO_ROW_WIDTH*2
@@ -1047,10 +1122,51 @@ BuildImage:
     ld [hl], DEMO_MENU_CURSOR
     ; Fall through so the fourth line remains visible even in a menu.
 
+.hud:
+    call DrawThreat
+    jp DrawStamina
+
+; A labelled ten-step gauge in the upper-left. The four-choice room menu
+; uses the top two image rows for warnings, so its gauge sits below those.
+DrawStamina:
+    ld a,[wState]
+    cp ST_EXPLORE
+    jr z,.visible
+    cp ST_CHASE
+    jr z,.visible
+    cp ST_HIDE
+    ret nz
+.visible:
+    ld hl,DemoStaminaRows
+    ld de,STAMINA_HUD_WIDTH
+    ld a,[wStamina]
+.offset:
+    and a
+    jr z,.copy
+    add hl,de
+    dec a
+    jr .offset
+.copy:
+    ld de,wImage
+    ld a,[wMenu]
+    cp MENU_ROOM_COMMAND
+    jr nz,.draw
+    ld a,[wState]
+    cp ST_CHASE
+    jr nz,.draw
+    ld de,wImage+2*DEMO_ROW_WIDTH
+.draw:
+    ld bc,STAMINA_HUD_WIDTH
+    jp CopyRAM
+
 DrawThreat:
     ld a,[wState]
     cp ST_CHASE
     ret nz
+    ld a,[wGhostWarn]
+    and a
+    ld hl,DemoSpottedRow
+    jp nz,.copy
     ld a,[wLocation]
     ld b,a
     ld a,[wEnemy]
