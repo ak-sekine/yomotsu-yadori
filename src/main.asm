@@ -276,6 +276,11 @@ SpawnSafe:
     ld [wStamina],a
     ld a,1
     ld [wShowArrival],a
+    ; Starting and retrying place the player inside a room, not at a
+    ; threshold. Face into the room just as when arriving from the hall.
+    call RoomExitDirection
+    xor 2
+    ld [wFacing],a
     ld a,[wInventory]
     cp 3
     jr c,.stage
@@ -415,6 +420,9 @@ OpenCommands:
     jp Refresh
 
 LeaveRoom:
+    ld a,[wStamina]
+    and a
+    jp z,Navigation.exhausted
     call RoomExitDirection
     ret z
     ld [wFacing],a
@@ -488,7 +496,7 @@ OpenTargets:
     jr nz,.target
     xor a
     ld [wMenu],a
-    jr LeaveRoom
+    jp LeaveRoom
 .target:
     ld [wCommand], a
     cp 2 ; inventory is independent of position
@@ -1012,11 +1020,11 @@ BuildImage:
     jr z,.ending
     cp ST_INTRO
     jr nz,.pose
-    ld hl, DEMO_CELL_COUNT*4+2 ; innkeeper at the fusuma
+    ld hl, DEMO_CELL_COUNT*4+2 ; the innkeeper seated beside the futon
     ld a,[wIntroPage]
     and a
     jr nz,.view
-    inc hl ; same fusuma closed
+    inc hl ; same room before the innkeeper speaks
     jr .view
 .pose:
     call RoomExitDirection
@@ -1126,8 +1134,7 @@ BuildImage:
     call DrawThreat
     jp DrawStamina
 
-; A labelled ten-step gauge in the upper-left. The four-choice room menu
-; uses the top two image rows for warnings, so its gauge sits below those.
+; A labelled ten-step gauge in the upper-left.
 DrawStamina:
     ld a,[wState]
     cp ST_EXPLORE
@@ -1148,14 +1155,6 @@ DrawStamina:
     jr .offset
 .copy:
     ld de,wImage
-    ld a,[wMenu]
-    cp MENU_ROOM_COMMAND
-    jr nz,.draw
-    ld a,[wState]
-    cp ST_CHASE
-    jr nz,.draw
-    ld de,wImage+2*DEMO_ROW_WIDTH
-.draw:
     ld bc,STAMINA_HUD_WIDTH
     jp CopyRAM
 
@@ -1248,7 +1247,7 @@ DrawThreat:
     ld a,[wMenu]
     cp MENU_ROOM_COMMAND
     jr nz,.render
-    ld de,wImage ; four menu choices fill the lower panel
+    ld de,wImage+DEMO_ROW_WIDTH ; keep the stamina and heading above the warning
 .render:
     ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
@@ -1261,8 +1260,12 @@ DrawCompass:
     ret nz
 .draw:
     call RoomExitDirection
-    ret nz
+    jr z,.corridor
+    xor 2 ; the entrance is behind the fixed room view
+    jr .lookup
+.corridor:
     ld a,[wFacing]
+.lookup:
     add a
     add a
     ld hl,DemoCompass

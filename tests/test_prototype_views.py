@@ -45,18 +45,30 @@ class PrototypeViewTests(unittest.TestCase):
                     self.assertTrue(line.strip())
                     self.assertNotRegex(line, r'^\s*A\s*[:：]')
 
-    def test_intro_host_only_changes_the_opened_half_of_the_same_fusuma(self):
-        before = RENDER(0,0)
-        during = RENDER(0,0,opening_host=True)
-        # Other walls, floor, frame, and the right panel never move.
+    def test_intro_host_sits_in_the_same_room_view_without_moving_the_camera(self):
+        room = MODEL['room_scene']
         from PIL import ImageChops
-        box = ImageChops.difference(before,during).getbbox()
-        self.assertIsNotNone(box)
-        left,top,right,bottom = box
-        self.assertGreater(left,20)
-        self.assertLessEqual(right,80)
-        self.assertGreater(top,6)
+        bounds = ImageChops.difference(room(0),room(0,opening_host=True)).getbbox()
+        self.assertIsNotNone(bounds)
+        left,top,right,bottom = bounds
+        self.assertGreaterEqual(left,23)
+        self.assertLessEqual(right,51)
+        self.assertGreaterEqual(top,34)
         self.assertLessEqual(bottom,57)
+
+    def test_fixed_illustrations_never_paint_the_entrance(self):
+        from unittest.mock import patch
+        room = MODEL['room_scene']
+        painted_art = []
+        def record(kind):
+            painted_art.append(kind)
+            return MODEL['wall_art'](kind)
+        with patch.dict(room.__globals__, {'wall_art': record}):
+            for cell in MODEL['ROOM_SPECS']:
+                room(cell)
+            room(0,opening_host=True)
+        self.assertTrue(painted_art)
+        self.assertFalse({'wooddoor','fusuma'} & set(painted_art))
 
     def test_all_columns_at_all_poses_hit_the_first_solid_edge(self):
         for pos, origin in enumerate(CELLS):

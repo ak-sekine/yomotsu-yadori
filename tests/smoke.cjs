@@ -214,9 +214,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const threatShows = () => {
     const expected=threat();
-    const start=val("wMenu")===20 ? 0 : viewTiles+7*width;
+    const start=val("wMenu")===20 ? width : viewTiles+7*width;
     assert.deepEqual(Buffer.from(background().slice(start,start+2*width)), expected.row);
     return expected;
+  };
+  const compassShows = heading => {
+    const start=romOffset('DemoCompass')+heading*4;
+    assert.deepEqual(Buffer.from(background().slice(width-3,width)),rom.subarray(start,start+3));
   };
   const route = (...points) => {
     for (const point of points) {
@@ -225,6 +229,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       const direction=neighbors.subarray(from*4,from*4+4).indexOf(point);
       assert.notEqual(direction,-1,'fixture must be a contiguous route: '+from+' → '+point);
       go([direction],point);
+      if(roomExit(point)!==255) {
+        assert.equal(val('wFacing'),roomExit(point)^2,'entering faces away from the doorway');
+      }
     }
   };
   const check = (cell, choice=0) => {
@@ -240,24 +247,27 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
                   val('wLocation')*4+(room ? 0 : val('wFacing')));
     const address=romOffset('DemoView'+i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
-    const hud=romOffset('DemoCompass')+val('wFacing')*4;
-    if (!intro && !room) expected.set(rom.subarray(hud,hud+3),width-3);
+    const heading=room ? roomExit(val('wLocation'))^2 : val('wFacing');
+    const hud=romOffset('DemoCompass')+heading*4;
+    if (!intro) expected.set(rom.subarray(hud,hud+3),width-3);
     if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
     for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),rom[address+viewTiles+n]);
   };
-  panelShows('IntroFall'); verifyView(); shot('intro-fusuma-closed');
+  panelShows('IntroFall'); verifyView(); shot('intro-empty-room');
   for(const name of ['IntroHost','IntroThreat','IntroReturn']) {
     press('A'); run(24); panelShows(name);
     assert.equal(val('wLocation'),0,'dialogue stays in the first guest room');
-    assert.equal(val('wFacing'),0,'dialogue keeps facing the same fusuma');
+    assert.equal(val('wFacing'),0,'dialogue keeps the same internal orientation');
     verifyView();
     if (name==='IntroHost') shot('intro-host');
   }
   press('A'); run(24);
   panelShows('Arrival0'); verifyView();
+  assert.equal(val('wFacing'),2,'the starting room is also viewed away from its entrance');
+  shot('starting-room-south');
   assert.equal(val('wGhostMode'),1,'the live game starts in patrol mode');
   const sight = rom.subarray(romOffset('DemoSightNeighbors'),romOffset('DemoSightNeighbors')+neighbors.length);
   const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
@@ -369,7 +379,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostGoal'),28);
 
   setupGhost(0,35,2,0,160,3); run(20);
-  keys('A'); run(20); panelShows('RoomCommands',0); threatShows(); shot('ghost-at-room');
+  keys('A'); run(20); panelShows('RoomCommands',0); threatShows(); compassShows(2); staminaShows(10); shot('ghost-at-room');
   keys('down','A','A');
   assert.equal(val('wState'),3,'closet hides the hero from line of sight and contact');
   run(400); run(24);
@@ -385,7 +395,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
 
   // Reset to the starting room and isolate puzzle/room navigation from
   // the randomized patrol; the live ghost was exercised independently above.
-  setVal('wLocation',0); setVal('wInventory',0); setVal('wFacing',0);
+  setVal('wLocation',0); setVal('wInventory',0); setVal('wFacing',2);
   setVal('wGhostMode',0); setVal('wDirty',1); run(75); verifyView();
   const roomFacing=val('wFacing'), fixed=background().slice(0,viewTiles);
   keys('up','down','left','right'); run(24);
@@ -398,6 +408,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   keys('B');
   check(0);
   panelShows('RiteMissing');
+
+  setVal('wStamina',0); setVal('wStaminaWait',150); setVal('wDirty',1);
+  leaveRoom(); run(24);
+  assert.equal(val('wLocation'),0);
+  assert.equal(val('wFacing'),2,'a failed exit cannot turn the player around inside the room');
+  compassShows(2);
+  panelShows('Exhausted');
+  setVal('wStamina',10);
 
   // The fusuma connects the first room to a movement-only corridor.
   route(37);

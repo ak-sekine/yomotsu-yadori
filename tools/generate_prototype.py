@@ -216,35 +216,19 @@ def wall_art(kind):
         line(70,33,59,46,2)
         line(61,26,66,26,2)
         line(49,48,77,48,2)
-    elif kind in ('wooddoor','fusuma','intro_host'):
-        if kind != 'wooddoor':
-            dr.rectangle((5,2,122,63),fill=3)
-            for left,right in ((9,62),(65,118)):
-                rect(left,5,right,61,0,2)
-                rect(left+1,48,right-1,59,1)
-            dr.ellipse((54,32,60,39), fill=3)
-            dr.ellipse((67,32,73,39), fill=3)
-            if kind == 'intro_host':
-                # Same frame and right panel. The left panel is slid behind it.
-                rect(9,5,62,61,2,3)
-                line(13,55,60,55,1)
-                dr.polygon([(27,61),(28,51),(31,45),(38,39),(49,39),
-                            (56,45),(61,50),(62,61)],fill=0,outline=3)
-                dr.ellipse((34,17,53,41),fill=3)
-                dr.ellipse((41,13,50,23),fill=3)
-                dr.ellipse((38,22,50,38),fill=0,outline=2)
-                line(40,28,42,28,3)
-                line(46,28,48,28,3)
-                line(43,34,46,34,2)
-                line(38,40,48,54,2)
-                line(49,40,39,54,2)
-                line(34,57,57,57,2)
-        else:
-            rect(20,2,107,63,3)
-            rect(24,6,103,63,1,3)
-            for x in (39,55,71,87):
-                line(x,7,x,62,2)
-            rect(87,32,95,39,3)
+    elif kind == 'fusuma':
+        dr.rectangle((5,2,122,63),fill=3)
+        for left,right in ((9,62),(65,118)):
+            rect(left,5,right,61,0,2)
+            rect(left+1,48,right-1,59,1)
+        dr.ellipse((54,32,60,39), fill=3)
+        dr.ellipse((67,32,73,39), fill=3)
+    elif kind == 'wooddoor':
+        rect(20,2,107,63,3)
+        rect(24,6,103,63,1,3)
+        for x in (39,55,71,87):
+            line(x,7,x,62,2)
+        rect(87,32,95,39,3)
     elif kind == 'shelf':
         rect(23,12,105,57,2,3)
         for y in (28,52):
@@ -298,8 +282,9 @@ for cell,(_,d) in RESIDENTS.items():
     assert cell in ROOM_SPECS and sight_neighbor(CELLS[cell],d)==255 and (cell,d) not in ART
     ART[cell,d] = wall_art('resident')
 
-def room_scene(cell):
-    """One room illustration with its doorway and all interactive features."""
+def room_scene(cell, *, opening_host=False):
+    """View into the room, with the entrance behind the player."""
+    assert not opening_host or cell == 0
     im = Image.new('L', (160,64), 1)
     dr = ImageDraw.Draw(im)
     dr.polygon(((0,0),(18,7),(18,48),(0,63)),fill=2,outline=3)
@@ -320,7 +305,11 @@ def room_scene(cell):
         art = art.crop(bounds).resize((w,h), Image.Resampling.NEAREST)
         im.paste(art,(x,y))
 
-    place(ROOM_SPECS[cell][1], (19,11,32,38))
+    # A low display shelf, not the doorway, sits against the left wall.
+    dr.rectangle((22,31,48,32),fill=3)
+    dr.rectangle((24,33,25,39),fill=2)
+    dr.rectangle((45,33,46,39),fill=2)
+    dr.rectangle((32,23,39,30),fill=2,outline=3)
     if cell in PROPS:
         place(PROPS[cell][1], (57,18 if cell == 1 else 24,51,32))
     elif cell not in RESIDENTS:
@@ -329,12 +318,13 @@ def room_scene(cell):
         place('closet', (109,11,31,38))
     if cell == 1 or cell in RESIDENTS:
         place('resident', (112,25,26,30) if cell not in CLOSETS else (66,25,34,32))
+    if opening_host:
+        place('resident', (23,34,28,23))
     return im
 
 
-def view(pos, direction, *, opening_host=False):
+def view(pos, direction):
     """Perspective view of the first solid map boundary along each column."""
-    intro_host = wall_art('intro_host') if opening_host else None
     edges = tuple(wall_edges(pos,direction))
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),1)
     dr = ImageDraw.Draw(im)
@@ -350,7 +340,7 @@ def view(pos, direction, *, opening_host=False):
         height = max(1,round(WALL_HALF_HEIGHT/distance))
         top,bottom = HORIZON-height,HORIZON-1+height
         dr.line((column,top,column,bottom),fill=1 if front else 2)
-        art = intro_host if (cell,heading) == (0,0) and intro_host is not None else ART.get((cell,heading))
+        art = ART.get((cell,heading))
         if art is not None and (front or (cell,heading) in DOOR_ART):
             u = min(127,int(across*128))
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
@@ -430,7 +420,7 @@ def generate(out):
               if p not in ROOM_SPECS or d == 0 else None
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
-                  (Image.new('L',(160,64),3), mountain(), view(0,0,opening_host=True), view(0,0)))
+                  (Image.new('L',(160,64),3), mountain(), room_scene(0,opening_host=True), room_scene(0)))
     figure=Image.new('L',(16,24),1)
     pen=ImageDraw.Draw(figure)
     pen.ellipse((5,1,10,8),fill=3)
