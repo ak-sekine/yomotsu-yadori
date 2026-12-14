@@ -108,6 +108,30 @@ class PrototypeViewTests(unittest.TestCase):
             hit=TRACE(tuple(WALLS(pos,heading)),79)
             self.assertGreater(hit[2],1)
 
+    def test_corridor_surfaces_use_full_photo_tones(self):
+        from unittest.mock import patch
+        from PIL import Image
+        samples=MODEL['corridor_texture_samples']
+        pose=(CELLS.index((0,4)),0)
+        reference=RENDER(*pose)
+        for kind in ('floor','ceiling','plaster','wainscot'):
+            with self.subTest(kind=kind):
+                flat=Image.new('L',(48,48),2)
+                with patch.dict(RENDER.__globals__,{'corridor_texture_samples':
+                                lambda: {**samples(),kind:flat.load()}}):
+                    no_texture=RENDER(*pose)
+                changes=sum(a!=b for a,b in zip(reference.tobytes(),no_texture.tobytes()))
+                self.assertGreater(changes,35,'photo material must visibly affect its own surface')
+
+    def test_view_bank_tile_reuse_cannot_move_the_dark_outline(self):
+        # Tiles 0 and 1 share the outline; tile 2 has it in another pixel.
+        pixels=[bytes([3,1,0]),bytes([3,2,0]),bytes([0,1,3])]
+        original=[0,1,2]
+        actual=MODEL['limit_local_tiles'](original,{},pixels,limit=2)
+        self.assertEqual(len(set(actual)),2)
+        self.assertEqual([p==3 for t in actual for p in pixels[t]],
+                         [p==3 for t in original for p in pixels[t]])
+
     def test_all_columns_at_all_poses_hit_the_first_solid_edge(self):
         for pos, origin in enumerate(CELLS):
             for direction in range(4):

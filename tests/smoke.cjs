@@ -10,10 +10,10 @@ const entry = name => {const m=symbols.match(new RegExp(`^([0-9a-f]+):([0-9a-f]+
 const symbol = name => entry(name)[1];
 const romOffset = name => {const [bank,addr]=entry(name); return bank ? bank*0x4000+addr-0x4000 : addr;};
 assert.deepEqual(rom, fs.readFileSync(path.join(root, 'build/yomotsu-yadori.gb')));
-assert.equal(rom.length, 524288);
+assert.equal(rom.length, 1048576);
 assert.equal(rom[0x143], 0); // DMG-only flag
 assert.equal(rom[0x147], 0x1b); // MBC5 + RAM + battery (no rumble)
-assert.equal(rom[0x148], 0x04); // 512 KiB ROM
+assert.equal(rom[0x148], 0x05); // 1 MiB ROM
 assert.equal(rom[0x149], 0x02); // 8 KiB SRAM
 let checksum = 0;
 for (let i = 0x134; i <= 0x14c; ++i) checksum = (checksum - rom[i] - 1) & 0xff;
@@ -275,11 +275,16 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.deepEqual(rendered,crystalGrid(mask,rendered.some((tile,i)=>tile===crystalTiles[i+8])));
   };
   const verifyView = () => {
-    const i=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
+    const viewIndex = () => val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
     const intro = val('wState')===4;
     const room = roomExit(val('wLocation'))!==255;
-    assert.equal(i,intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
-                  val('wLocation')*4+(room ? 0 : val('wFacing')));
+    const pose=intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
+                  val('wLocation')*4+(room ? 0 : val('wFacing'));
+    // A rapid turn/step can leave one picture in the middle of a VRAM
+    // transfer. Bound the wait, then verify the exact pose and art bytes.
+    for(let f=0; f<24 && viewIndex()!==pose; f++) run(1);
+    const i=viewIndex();
+    assert.equal(i,pose,'the latest pose reaches the screen');
     const address=romOffset('DemoView'+i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
     const heading=room ? roomExit(val('wLocation'))^2 : val('wFacing');
@@ -605,6 +610,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   inspect(); panelShows('Host1');
   route(2,37,35,33,31,25,26,27,28,29,30,32,4);
   run(24);
+  verifyView();
   const guestView=background().slice(0,viewTiles);
   keys('right','up','A','A','up'); run(20);
   panelShows('LaundryGuest',2);

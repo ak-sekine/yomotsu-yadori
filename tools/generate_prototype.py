@@ -351,34 +351,48 @@ def material_samples():
             ('floor','ceiling','wainscot','plaster','oldplaster','tatami')}
 
 
+# These maps are projected as surfaces. Floor/ceiling grain follows the
+# ground-plane coordinates; wall materials are mapped inside ray hits.
+def corridor_texture_samples():
+    sizes = {'floor':(24,24), 'ceiling':(24,24), 'plaster':(16,16),
+             'oldplaster':(16,16), 'wainscot':(24,16)}
+    return {kind:photo(kind,size).load() for kind,size in sizes.items()}
+
+
+FLOOR_TONES = (0,1,1,2)
+CEILING_TONES = (1,2,2,2)
+PLASTER_TONES = ((0,1,1,1),(1,2,2,2))
+WOOD_TONES = ((1,1,2,3),(1,2,2,3))
+
+
 def view(pos, direction):
     """Perspective view of the first solid map boundary along each column."""
     edges = tuple(wall_edges(pos,direction))
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),1)
     dr = ImageDraw.Draw(im)
-    mats = material_samples()
-    # Project plank seams toward the vanishing point. Walls are painted
-    # over this layer, so detail cannot create or close a passage.
+    mats = corridor_texture_samples()
+    # Floor and ceiling use the same vanishing point as the wall rays.
+    # Use world-aligned floor coordinates so turning does not rotate the
+    # actual grain or create seams between adjacent corridor cells.
+    ox,oy = CELLS[pos]
+    fx,fy = DIRS[direction]
+    rx,ry = DIRS[(direction+1)%4]
     for y in range(VIEW_HEIGHT):
         rise = abs(y+0.5-HORIZON)
         ceiling = y < HORIZON
         depth = WALL_HALF_HEIGHT / rise
-        cross_seam = int(depth*.62) != int(WALL_HALF_HEIGHT/(rise+1)*.62)
+        mat = mats['ceiling' if ceiling else 'floor']
+        tones = CEILING_TONES if ceiling else FLOOR_TONES
         for x in range(VIEW_WIDTH):
+            if rise<4:
+                im.putpixel((x,y),1 if ceiling else 2)
+                continue
             lateral = (2*x+1-VIEW_WIDTH)*depth/PROJECTION
-            seam = abs(lateral%1.1-.55) < .014*depth
-            if ceiling:
-                tone = 2 if y<18 else 1
-                if seam or (cross_seam and rise>=10):
-                    tone = 3 if y<18 else 2
-            else:
-                tone = 1 if ((int(depth*.62)+(lateral//1.1))%2) else 0
-                if seam or (cross_seam and rise>=10):
-                    tone = 2
-            if rise>=12 and not (seam or cross_seam):
-                mat = mats['ceiling' if ceiling else 'floor']
-                if mat.getpixel((int(lateral*6)%8,int(depth*10)%8))==3:
-                    tone=min(tone+1,2)
+            wx = ox*2+fx*depth+rx*lateral
+            wy = oy*2+fy*depth+ry*lateral
+            tone = tones[mat[int(wx*20)%24,int(wy*7)%24]]
+            if abs(wx%0.72-.36) < min(.012*depth,.10) or abs(wy%2.4-1.2) < min(.007*depth,.08):
+                tone = min(3,tone+1)
             im.putpixel((x,y),tone)
     previous = None
     for column in range(VIEW_WIDTH):
@@ -388,26 +402,24 @@ def view(pos, direction):
         dr.line((column,top,column,bottom),fill=1 if front else 2)
         art = ART.get((cell,heading))
         u = min(127,int(across*128))
-        if art is not None and (front or (cell,heading) in DOOR_ART):
-            for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
-                im.putpixel((column,py),art[u,(py-top)*64//(2*height)])
-        elif height >= 6:
+        has_prop = art is not None and (front or (cell,heading) in DOOR_ART)
+        if height >= 6 or has_prop:
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 v=(py-top)*64//(2*height)
-                if v in (7,45,60) or u<4 or u>123:
+                # Do not overwrite the photographed door/prop or its frame.
+                if has_prop and 14<=u<=115:
+                    tone=art[u,v]
+                elif v in (7,45,60) or u<4 or u>123:
                     tone=3
                 elif v in (9,47,58):
                     tone=0 if front else 1
                 elif v>45:
-                    tone=2
-                    if height>=15 and (u%16 in (4,5) or (v==55 and u%31<9)):
-                        tone=1 if front else 3
+                    raw=mats['wainscot'][u*24//128,(v-45)*16//19]
+                    tone=WOOD_TONES[not front][raw]
                 else:
-                    tone=1 if front else 2
-                if height>=18 and u%3==1 and v%4==2:
-                    mat = mats['wainscot' if v>45 else 'oldplaster' if REGIONS[cell]==3 else 'plaster']
-                    if mat.getpixel((u%8,v%8))==3:
-                        tone=min(tone+1,3)
+                    kind='oldplaster' if REGIONS[cell]==3 else 'plaster'
+                    raw=mats[kind][u//4%16,v//2%16] if height>=12 else 2
+                    tone=PLASTER_TONES[not front][raw]
                 im.putpixel((column,py),tone)
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
@@ -442,6 +454,35 @@ def closet_dark():
         for y in range(VIEW_HEIGHT) for x in range(VIEW_WIDTH)
     ))
 
+
+
+def limit_local_tiles(scene, shared, pixels, limit=128):
+    """Fit busy material detail in one DMG view bank without moving outlines.
+
+    The darkest pixels carry wall/door boundaries. Only substitute tones in
+    a tile with exactly the same dark-pixel pattern. Prefer the smallest
+    tone change, and count each copy of a repeated tile in that cost.
+    """
+    refs = Counter(scene)
+    local = set(refs)-shared.keys()
+    if len(local)<=limit:
+        return scene
+    used = set(refs)
+    masks = {t:bytes(p==3 for p in pixels[t]) for t in used}
+    pairs = sorted((sum((a-b)**2 for a,b in zip(pixels[src],pixels[dst]))*refs[src],src,dst)
+                   for src in local for dst in used
+                   if src!=dst and masks[src]==masks[dst])
+    replacements = {}
+    targets = set()
+    for _,src,dst in pairs:
+        if src in replacements or dst in replacements or src in targets:
+            continue
+        if dst in local or dst in shared:
+            replacements[src] = dst
+            targets.add(dst)
+            if len(local)-len(replacements)<=limit:
+                return [replacements.get(t,t) for t in scene]
+    raise ValueError('Scene cannot fit DMG tile budget without changing ink outlines')
 
 
 def generate(out):
@@ -576,6 +617,7 @@ def generate(out):
             counts.append(counts[idx-idx%4])
             continue
         scene_names.append(f'DemoView{idx}')
+        scene=limit_local_tiles(scene,shared,pixels)
         local=sorted(set(scene)-shared.keys())
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))
