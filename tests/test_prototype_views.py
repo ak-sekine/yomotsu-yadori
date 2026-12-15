@@ -49,7 +49,7 @@ class PrototypeViewTests(unittest.TestCase):
         from PIL import Image, ImageChops
         from unittest.mock import patch
         room = MODEL['room_scene']
-        host,mask = MODEL['seated_host'](34)
+        host,mask = MODEL['seated_character']('host',34)
         self.assertEqual(set(host.tobytes()),{0,1,2,3})
         self.assertEqual(mask.getbbox()[1::2],(0,34))
 
@@ -58,7 +58,7 @@ class PrototypeViewTests(unittest.TestCase):
             kinds.append(kind)
             return MODEL['wall_art'](kind)
 
-        with patch.dict(room.__globals__, {'seated_host': lambda height:
+        with patch.dict(room.__globals__, {'seated_character': lambda kind,height:
                          (host,Image.new('L',mask.size)), 'wall_art':record}):
             blank = room(0,opening_host=True)
             self.assertNotIn('futa',kinds)
@@ -90,12 +90,12 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertFalse({'wooddoor','fusuma'} & set(painted_art))
 
     def test_photographic_materials_cover_all_wings_and_game_scenes(self):
-        from photo_art import photo, PEOPLE
+        from photo_art import photo, SEATED_CHARACTERS, seated_character
         for key in ('plaster','wainscot','floor','tatami','ceiling','oldplaster',
-                    'paperlight','spirit',*PEOPLE):
+                    'paperlight','spirit'):
             sample=photo(key,(16,24))
             self.assertEqual(set(sample.tobytes()),{0,1,2,3},key)
-        self.assertEqual(len({photo(key,(16,24)).tobytes() for key in PEOPLE}),4)
+        self.assertEqual(len({seated_character(key,34)[0].tobytes() for key in SEATED_CHARACTERS}),4)
         for room in MODEL['ROOM_SPECS']:
             image=MODEL['room_scene'](room)
             self.assertEqual(image.size,(160,64))
@@ -308,9 +308,32 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertTrue(RESIDENTS.keys() <= ROOM_SPECS.keys())
         self.assertFalse(RESIDENTS.keys() & set(SPAWNS))
         for room,(panel,facing) in RESIDENTS.items():
-            self.assertIn((room,facing),MODEL['ART'])
             self.assertNotIn((room,facing),MODEL['DOOR_ART'])
             self.assertEqual(len(MODEL['TEXT'][panel]),3)
+
+    def test_room_characters_use_full_body_cutouts_without_hiding_room_props(self):
+        from PIL import Image, ImageChops
+        from unittest.mock import patch
+        render = MODEL['room_scene']
+        sample = MODEL['seated_character']
+        for cell,kind in MODEL['ROOM_CHARACTERS'].items():
+            with self.subTest(cell=cell,kind=kind):
+                figure,mask = sample(kind,34)
+                self.assertEqual(mask.getbbox()[1::2],(0,34))
+                self.assertGreater(mask.crop((0,27,mask.width,34)).getbbox()[2],mask.width//2)
+                scene = render(cell)
+                with patch.dict(render.__globals__, {'seated_character': lambda k,h:
+                                (figure,Image.new('L',mask.size))}):
+                    background = render(cell)
+                left,top,right,bottom = ImageChops.difference(scene,background).getbbox()
+                self.assertLessEqual(abs(left+right-160),3)
+                self.assertLessEqual(top,24)
+                self.assertEqual(bottom,56)
+                self.assertLess(right,109)
+                if cell in (1,4):
+                    with patch.dict(render.__globals__, {'PROPS': {}}):
+                        no_prop = render(cell)
+                    self.assertIsNotNone(ImageChops.difference(scene,no_prop).getbbox())
 
     def test_interactables_and_hiding_spaces_are_drawn_on_solid_walls(self):
         facing = MODEL['PROP_FACES'] | MODEL['HIDE_FACES']

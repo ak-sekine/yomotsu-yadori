@@ -8,7 +8,7 @@ from functools import lru_cache
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import PEOPLE, photo, wooddoor, shoji_window, seated_host, mountain as photo_mountain
+from photo_art import photo, wooddoor, shoji_window, seated_character, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -157,7 +157,7 @@ PROP_BOX = {
 def wall_art(kind):
     im = Image.new('L',(128,64),1)
     d = ImageDraw.Draw(im)
-    x0,y0,x1,y1 = (36,9,93,60) if kind in PEOPLE else PROP_BOX[kind]
+    x0,y0,x1,y1 = PROP_BOX[kind]
     d.rectangle((x0,y0,x1,y1),fill=3)
     size = (x1-x0-3,y1-y0-3)
     # The wood, battens and iron pull all come from the same image; only
@@ -257,11 +257,9 @@ for room,(entry,kind) in ROOM_SPECS.items():
         assert key not in ART
         DOOR_ART[key] = photo_fusuma() if key == NORTH_CORRIDOR_FUSUMA else wall_art(kind)
 ART.update(DOOR_ART)
-GUEST_PORTRAITS = {4:'laundry_guest',20:'staff_guest',23:'old_guest'}
-assert set(GUEST_PORTRAITS)==set(RESIDENTS)
-for cell,(_,d) in RESIDENTS.items():
-    assert cell in ROOM_SPECS and sight_neighbor(CELLS[cell],d)==255 and (cell,d) not in ART
-    ART[cell,d] = wall_art(GUEST_PORTRAITS[cell])
+ROOM_CHARACTERS = {1:'host',4:'laundry_guest',20:'staff_guest',23:'old_guest'}
+assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {1}
+
 
 def room_scene(cell, *, opening_host=False):
     """View into the room, with the entrance behind the player."""
@@ -304,19 +302,6 @@ def room_scene(cell, *, opening_host=False):
     dr.line((4,59,155,59),fill=2)
 
     def place(kind, box):
-        if kind in PEOPLE:
-            x,y,w,h = box
-            # Fit the photographed figure to a seated silhouette so the
-            # neutral background doesn't cover the surrounding room.
-            portrait = photo(kind,(w,h))
-            cutout = Image.new('L',(w,h),0)
-            pen = ImageDraw.Draw(cutout)
-            pen.ellipse((w*24//100,0,w*75//100,h*66//100),fill=255)
-            pen.polygon(((w*34//100,h//2),(w*65//100,h//2),
-                         (w*91//100,h*70//100),(w-1,h-1),
-                         (0,h-1),(w*7//100,h*70//100)),fill=255)
-            im.paste(portrait,(x,y),cutout)
-            return
         pixels = wall_art(kind)
         art = Image.frombytes('L',(128,64),bytes(pixels[x,y] for y in range(64) for x in range(128)))
         bounds = art.point(lambda p: 255 if p != 1 else 0).getbbox()
@@ -335,20 +320,20 @@ def room_scene(cell, *, opening_host=False):
     dr.rectangle((24,33,25,39),fill=2)
     dr.rectangle((45,33,46,39),fill=2)
     im.paste(photo('paperlight',(14,15)),(29,16))
+    character = 'host' if opening_host else ROOM_CHARACTERS.get(cell)
     if not opening_host:
         if cell in PROPS:
-            place(PROPS[cell][1], (57,18 if cell == 1 else 24,51,32))
-        elif cell not in RESIDENTS:
+            # Keep the desk/linen visible and inspectable beside the person.
+            box = (109,27,31,29) if character else (57,24,51,32)
+            place(PROPS[cell][1], box)
+        elif not character:
             place('shoji', (67,12,30,34))
     if cell in CLOSETS:
         place('closet', (109,11,31,38))
-    if cell == 1 or cell in RESIDENTS:
-        place(GUEST_PORTRAITS.get(cell,'host'),
-              (112,25,26,30) if cell not in CLOSETS else (66,25,34,32))
-    if opening_host:
-        host,mask = seated_host(34)
-        # Centre her in the view and put her hem on the tatami.
-        im.paste(host, ((VIEW_WIDTH-host.width)//2, 56-host.height), mask)
+    if character:
+        figure,mask = seated_character(character, 34)
+        # Same scale and floor contact as the opening scene.
+        im.paste(figure, ((VIEW_WIDTH-figure.width)//2, 56-figure.height), mask)
     return im
 
 

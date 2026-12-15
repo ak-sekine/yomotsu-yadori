@@ -17,7 +17,12 @@ DETAILS = (
     'closetdark', 'ceiling', 'oldplaster',
 )
 
-PEOPLE = ('host','laundry_guest','staff_guest','old_guest')
+SEATED_CHARACTERS = {
+    'host': 'intro-host-photo.png',
+    'laundry_guest': 'laundry-guest-photo.png',
+    'staff_guest': 'staff-guest-photo.png',
+    'old_guest': 'old-guest-photo.png',
+}
 
 @lru_cache(maxsize=None)
 def _atlas(name):
@@ -35,7 +40,6 @@ def four_tones(image, size, trim=.04):
 def photo(kind, size):
     grid, index, file = (
         (4,INN.index(kind),'inn-photo-atlas.png') if kind in INN else
-        (2,PEOPLE.index(kind),'inn-people-atlas.png') if kind in PEOPLE else
         (3,DETAILS.index(kind),'inn-detail-atlas.png')
     )
     source = _atlas(file)
@@ -62,10 +66,10 @@ def shoji_window(size):
     return four_tones(_atlas('shoji-window-photo.png'),size,trim=.025)
 
 
-@lru_cache(maxsize=1)
-def seated_host(height):
+@lru_cache(maxsize=None)
+def seated_character(kind, height):
     """Use the whole seated figure, including the hem, as a cutout."""
-    with Image.open(ASSETS / 'intro-host-photo.png') as source:
+    with Image.open(ASSETS / SEATED_CHARACTERS[kind]) as source:
         width = round(height * source.width / source.height)
         figure = source.convert('RGBA').resize((width,height),Image.Resampling.LANCZOS).convert('LA')
     light, alpha = figure.split()
