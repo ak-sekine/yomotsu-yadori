@@ -593,9 +593,50 @@ def generate(out):
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
                   (closet_dark(), mountain(), room_scene(HUB_START,opening_host=True), room_scene(HUB_START)))
-    figure = photo('spirit',(16,24))
-    figure_tiles=[tile(figure.crop((x,y,x+8,y+8)).tobytes())
-                  for y in range(0,24,8) for x in range(0,16,8)]
+    # Render the existing spirit as an OAM cutout. Its feet use the
+    # same projection as the corridor floor, not a fixed row of BG tiles.
+    # Determine the horizon from the actual unobstructed sight edges.
+    def ray_length(cell, facing):
+        steps = 0
+        while (cell := sight_neighbor(CELLS[cell], facing)) != 255:
+            steps += 1
+        return steps
+    spirit_range = max(ray_length(cell, direction) for cell in range(len(CELLS))
+                       if cell not in ROOM_SPECS for direction in range(4))
+    assert spirit_range > 0
+    source_size = 56
+    mask = Image.new('L', (source_size,source_size),0)
+    ImageDraw.Draw(mask).polygon(
+        [(22,0),(32,0),(36,5),(37,17),(36,20),(44,25),(47,32),
+         (53,55),(4,55),(10,32),(13,25),(20,20),(19,12),(19,4)],fill=255)
+    spirit_views = [[]]
+    for distance in range(1,spirit_range+1):
+        height = max(4, min(24, round(29/distance+3)))
+        width = max(2, round(height*2/3))
+        bottom = HORIZON + round(WALL_HALF_HEIGHT/(2*distance))
+        left = (VIEW_WIDTH-width)//2
+        alpha = mask.resize((width,height),Image.Resampling.BOX)
+        plate = photo('spirit',(width,height))
+        cutout = Image.new('L', (((width+7)//8)*8, ((height+7)//8)*8),0)
+        for y in range(height):
+            for x in range(width):
+                if alpha.getpixel((x,y)) >= 128:
+                    cutout.putpixel((x,y),(1,2,3,3)[plate.getpixel((x,y))])
+        # Keep a readable pale face as the distant photograph loses details.
+        if distance >= 4:
+            cx = width//2
+            cy = max(1, height//4)
+            cutout.putpixel((cx,cy),1)
+            cutout.putpixel((cx,cy+1),1)
+        entries = []
+        for y in range(0,cutout.height,8):
+            for x in range(0,cutout.width,8):
+                piece = cutout.crop((x,y,x+8,y+8))
+                if piece.getbbox():
+                    entries.append((bottom-height+y+16,left+x+8,tile(piece.tobytes()),0x10))
+        assert 0<len(entries)<=6
+        spirit_views.append(entries)
+    figure_tiles = {entry[2] for view in spirit_views for entry in view}
     # A boxed one-kanji label; the fourth byte pads each lookup entry.
     compass = [t for name in '北東南西' for t in
                (edge(0,1),glyph(GLYPHS[name]),edge(0,1,right=True),blank)]
@@ -660,10 +701,12 @@ def generate(out):
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
            f'DEF DEMO_CAPTURE_VIEW EQU {capture_view}',
+           f'DEF DEMO_SPIRIT_RANGE EQU {spirit_range}',
            'SECTION "Shared artwork", ROMX',
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
            'SECTION "Prototype panels", ROMX, BANK[1]',
-           f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}']
+           f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}',
+           f'DEF DEMO_TRANSPARENT_TILE EQU ${shared[blank]:02x}']
     for name,data in captions.items():
         if not name.startswith('Arrival') and name != 'SpottedWarning':
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
@@ -698,7 +741,9 @@ def generate(out):
     parts += ['SECTION "Prototype map", ROM0',
               'DemoViewBanks:', '    db '+','.join(f'BANK({name})' for name in scene_names),
               'DemoViews:',dw(scene_names),
-              'DemoViewCounts:',db(counts),'DemoFigure:',db([shared[t] for t in figure_tiles]),
+              'DemoViewCounts:',db(counts),'DemoSpiritSprites:',db([n for view in spirit_views
+                  for n in [*(n for y,x,t,attr in view for n in (y,x,shared[t],attr)),
+                            *([0]*(4*(6-len(view))))]]),
               'DemoCompass:',db([shared[t] for t in compass]),
               'DemoCrystalTiles:',db([shared[t] for t in crystal_tiles]),
               'DemoCrystalMasks:',db(crystal_masks),

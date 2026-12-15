@@ -315,6 +315,44 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
+  // Check real OAM across the current map's longest unobstructed corridor.
+  const spiritOam = () => Buffer.from(Array.from({length:24},(_,i)=>read(0xfe10+i)));
+  const checkSpirit = (hero,enemy,facing,depth) => {
+    setupGhost(hero,enemy,facing,79,245);
+    setVal('wFacing',facing);
+    run(28);
+    assert.equal(val('wSpiritActive'),depth,'rendered ghost is at the expected depth');
+    background(); // OAM is readable in VBlank; mode 2/3 reads return $ff
+    const a = romOffset('DemoSpiritSprites')+depth*24;
+    const oam = spiritOam();
+    assert.deepEqual(oam,rom.subarray(a,a+24),'projection reaches the real sprite table');
+    if (!depth) return 0;
+    assert.ok(read(0xff40)&2,'the ghost also enables sprites when the orb is off');
+    const ys=[];
+    for(let i=0;i<24;i+=4) {
+      const y=oam[i]-16;
+      if(y<0) continue;
+      const tile=oam[i+2];
+      for(let row=0;row<8;row++) {
+        const addr=0x8000+tile*16+row*2;
+        if(read(addr)|read(addr+1)) ys.push(y+row);
+      }
+    }
+    assert.ok(ys.length>0 && ys.every(y=>y>=0&&y<64),'the ghost stays in the 3D picture');
+    return Math.max(...ys)-Math.min(...ys)+1;
+  };
+  const spiritHeights=[26,27,28,29,30,76].map((enemy,i)=>{
+    const height = checkSpirit(25,enemy,1,i+1);
+    shot('ghost-depth-'+(i+1));
+    return height;
+  });
+  assert.ok(spiritHeights.every((height,i)=>!i||height<spiritHeights[i-1]),
+            'each step farther visibly shrinks the sprite');
+  shot('ghost-six-tiles');
+  checkSpirit(2,1,2,0);    // door physically connects the cells but blocks line of sight
+  checkSpirit(2,26,0,0);   // aligned at a distance but separated by a wall
+  checkSpirit(25,26,0,0);  // turning away clears the last OAM pose
+
   const setPulse = (frames=0) => {
     setVal('wCrystalFrame',frames);
     setVal('wCrystalDim',0);

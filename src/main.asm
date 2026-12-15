@@ -102,6 +102,8 @@ wCrystalDim:: ds 1
 wHeartbeatFrame:: ds 1 ; 0 = off; otherwise elapsed frames plus one
 wHeartbeatControl:: ds 2
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
+wSpiritDepth:: ds 1 ; pending OAM pose
+wSpiritActive:: ds 1 ; current OAM pose
 wGhostWarn:: ds 1
 wStamina:: ds 1
 wStaminaWait:: ds 1
@@ -168,6 +170,10 @@ Main:
     call CopyRAM
     ld a,%11100100
     ldh [rOBP0],a
+    ld a,$d0 ; transparent, pale face, midtone, dark outline
+    ldh [rOBP1],a
+    xor a
+    ld [wSpiritActive],a
     ld a, LCDCF_BG8000
     ld [wImageTileMode],a
     call Input_Init
@@ -1299,6 +1305,7 @@ BuildImage:
     ld [wDirty], a
     ld [wDrawRow], a
     ld [wCrystalSprites],a
+    ld [wSpiritDepth],a
     ld a, [wState]
     cp ST_HIDE
     jr z, .dark
@@ -1704,16 +1711,63 @@ CrystalSpritePositions:
     db CRYSTAL_Y+24,CRYSTAL_X+8,0,0
     db CRYSTAL_Y+24,CRYSTAL_X+16,0,0
 
-; Called only at the VBlank map swap, so the orb and scene change together.
+; Commit both sprite overlays at the same VBlank as the background swap.
+CommitSceneSprites:
+    call CommitCrystal
+    push af
+    call CommitSpirit
+    pop bc
+    or b
+    ret
+
 CommitCrystal:
     ld a,[wCrystalSprites]
     and a
-    ret z
+    jr z,.hidden
     ld hl,wCrystalSprites
     FOR I,4
         ld a,[hli]
         ld [OAM_BASE+4*I+2],a
     ENDR
+    ld a,LCDCF_OBJON
+    ret
+.hidden:
+    ld a,DEMO_TRANSPARENT_TILE
+    FOR I,4
+        ld [OAM_BASE+4*I+2],a
+    ENDR
+    xor a
+    ret
+
+CommitSpirit:
+    ld a,[wSpiritActive]
+    ld b,a
+    ld a,[wSpiritDepth]
+    cp b
+    jr z,.enable
+    ld [wSpiritActive],a
+    ; Each pose is six OAM entries (24 bytes): 8×index + 16×index.
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    add hl,hl
+    ld d,h
+    ld e,l
+    add hl,hl
+    add hl,de
+    ld de,DemoSpiritSprites
+    add hl,de
+    ld de,OAM_BASE+16
+    REPT 24
+        ld a,[hli]
+        ld [de],a
+        inc de
+    ENDR
+    ld a,[wSpiritDepth]
+.enable:
+    and a
+    ret z
     ld a,LCDCF_OBJON
     ret
 
@@ -1751,29 +1805,35 @@ DrawSpirit:
 .visible:
     call RoomExitDirection
     ret nz
-    call PoseIndex
-    ld de,DemoSightNeighbors
-    add hl,de
-    ld a,[wEnemy]
-    cp [hl]
-    ret nz
-    ld de,wImage+DEMO_ROW_WIDTH*3+9
-    ld hl,DemoFigure
-    ld b,3
-.row:
-    ld a,[hli]
-    ld [de],a
-    inc de
-    ld a,[hli]
-    ld [de],a
-    ld a,e
-    add DEMO_ROW_WIDTH-1
+    ld a,[wFacing]
     ld e,a
-    jr nc,.within
+    ld d,1
+    ld a,[wLocation]
+.ray:
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    ld bc,DemoSightNeighbors
+    add hl,bc
+    ld a,e
+    call OffsetHL
+    ld a,[hl]
+    cp $ff
+    ret z ; walls, closed doors/fusuma and map exits block vision
+    ld b,a
+    ld a,[wEnemy]
+    cp b
+    jr z,.found
     inc d
-.within:
-    dec b
-    jr nz,.row
+    ld a,d
+    cp DEMO_SPIRIT_RANGE+1
+    ret nc
+    ld a,b
+    jr .ray
+.found:
+    ld a,d
+    ld [wSpiritDepth],a
     ret
 
 TextPointer:
@@ -1954,7 +2014,7 @@ DrawStep:
     ld a,[hl]
     xor LCDCF_BG9C00
     ld [hl],a
-    call CommitCrystal ; also returns the sprite-enable flag
+    call CommitSceneSprites ; returns the combined sprite-enable flag
     ld hl,wBgSelect
     or [hl]
     ld hl,wImageTileMode
