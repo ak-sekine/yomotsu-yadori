@@ -411,7 +411,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       return {samples, rate, getChannelData: () => samples};
     },
     createBufferSource: () => ({
-      connect() {}, disconnect() {},
+      connect(node) { this.outputGain = node.gain.value; }, disconnect() {},
       start() { shots.push(this); },
       stop() { this.stopped = true; this.onended(); }
     }),
@@ -419,7 +419,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   setupGhost(29,32,0,79,245);
   run(24);
-  const hostTick = (context = ctx) => rend.step(context, null, 0.5);
+  const hostTick = (context = ctx) => rend.step(context, null);
   hostTick();
   assert.equal(val('wHeartHostEnabled'),1);
   setPulse(27);
@@ -428,6 +428,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),1);
   assert.equal(shots.length,1,'first cue plays exactly once');
+  assert.equal(shots[0].outputGain,1,'game heartbeat matches the comparison page playback level');
   assert.equal(audioChannels(),0,'host renderer suppresses the duplicate native beat');
   assert.ok(shots[0].buffer.samples.some(x=>x>0.3));
   assert.ok(shots[0].buffer.samples.length/shots[0].buffer.rate < 0.117);
@@ -455,7 +456,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setPulse(27);
   run(1);
   const n = shots.length;
-  rend.step(null,null,0.5);
+  rend.step(null,null);
   hostTick();
   assert.equal(shots.length,n,'foreground resume does not replay missed beats');
   setVal('wHeartHostEnabled',0);

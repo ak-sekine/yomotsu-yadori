@@ -770,7 +770,7 @@ class Audio {
   stepHeartbeat() {
     const context = this.started && !this.hidden && !this.intentionalSuspend
       ? Audio.ctx : null;
-    this.heartbeat?.step(context, this.analyser, vm.volume);
+    this.heartbeat?.step(context, this.analyser);
   }
 
   pushBuffer() {

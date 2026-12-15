@@ -45,7 +45,7 @@
       }
     }
 
-    step(context, output, volume) {
+    step(context, output) {
       if (typeof this.module._emulator_read_mem !== 'function' ||
           typeof this.module._emulator_write_mem !== 'function' ||
           this.read(0) !== MAGIC) return;
@@ -77,7 +77,9 @@
       const source = context.createBufferSource();
       const gain = context.createGain();
       source.buffer = this.buffers[cue - 1];
-      gain.gain.value = volume;
+      // Samples are peak-limited by the asset generator. Match the
+      // comparison page, without inheriting the emulator effects gain.
+      gain.gain.value = 1;
       source.connect(gain);
       gain.connect(output || context.destination);
       this.source = source;
