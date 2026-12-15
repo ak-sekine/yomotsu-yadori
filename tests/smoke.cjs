@@ -812,8 +812,16 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(4); panelShows('MatchLocked');
   check(4,1); panelShows('WrongMatch');
   check(4,2); panelShows('GuestLaundry'); verifyView();
-  route(32,30,29,5); check(5); panelShows('MatchOpen');
-  route(29,30,32,4); check(4); panelShows('GotMatch');
+  route(32,30,29,5); check(5); panelShows('GotMatchKey');
+  assert.equal(val('wMechanisms') & 17, 1, 'picking up the key does not open the distant box');
+  assert.equal(val('wInventory'),0, 'the key is not a ritual item');
+  keys('A','down','A'); run(25); panelShows('ItemKey'); keys('B','B');
+  route(29,30,32,4); check(4,1); panelShows('WrongMatch');
+  assert.equal(val('wMechanisms') & 17, 1, 'the plain box does not use the key');
+  check(4); panelShows('MatchUnlocked');
+  assert.equal(val('wMechanisms') & 17, 16, 'using the key at the striped box leaves it unlocked');
+  setVal('wInventory',0); // unreturned matches are lost when caught
+  check(4); panelShows('GotMatch');
   assert.equal(val('wInventory'),1); assert.equal(val('wReturned'),0);
   route(32,34,36,41,40,39,38);
   // Even an active pursuit stops at the threshold.

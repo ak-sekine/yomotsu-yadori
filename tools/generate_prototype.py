@@ -156,7 +156,7 @@ PROP_BOX = {
     'fusuma': (15,4,112,62),
     'wooddoor': (20,4,108,62), 'shelf': (23,12,105,58),
     'alcove': (30,5,98,59), 'shoji': (30,6,98,59),
-    'matches': (30,21,101,46),
+    'matches': (30,21,101,46), 'key': (51,31,109,55),
 }
 
 def wall_art(kind):
@@ -175,6 +175,14 @@ def wall_art(kind):
         d.rectangle((82,26,95,42),fill=0,outline=2)
         d.line((86,37,97,30),fill=2,width=2)
         d.ellipse((94,26,99,31),fill=3)
+    elif kind == 'key':
+        d.rectangle((52,32,108,54),fill=2,outline=3)
+        d.ellipse((60,36,75,49),fill=3)
+        d.ellipse((64,39,70,45),fill=2)
+        d.rectangle((73,41,100,45),fill=3)
+        d.rectangle((89,45,93,49),fill=3)
+        d.rectangle((97,45,100,50),fill=3)
+        d.line((75,42,98,42),fill=1)
     else:
         plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
         im.paste(plate,(x0+2,y0+2))
@@ -820,7 +828,7 @@ def generate(out):
            'SECTION "Prototype panels", ROMX, BANK[1]',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}',
            f'DEF DEMO_TRANSPARENT_TILE EQU ${shared[blank]:02x}']
-    room_target_panels = {"MatchLatchCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset"}
+    room_target_panels = {"MatchKeyCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset","ItemKey"}
     for name,data in captions.items():
         if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels:
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
@@ -891,7 +899,7 @@ def generate(out):
             if inspect == 'MENU_EMPTY':
                 inspect = 'MENU_HIDE_CLOSET'
             else:
-                assert inspect in ('MENU_MATCHLATCH','MENU_BOTTLE','MENU_LANTERNCHECK',
+                assert inspect in ('MENU_MATCHKEY','MENU_BOTTLE','MENU_LANTERNCHECK',
                                    'MENU_FINALPREP','MENU_GUEST'), 'unsupported closet combination'
                 inspect += '_CLOSET'
         parts += ['    db '+inspect]

@@ -35,17 +35,20 @@ DEF MENU_GUEST EQU 14
 DEF MENU_LAUNDRY_GUEST EQU 15
 DEF MENU_ROOM_COMMAND EQU 16
 DEF MENU_ROOMNOTE EQU 17
-DEF MENU_MATCHLATCH EQU 18
+DEF MENU_MATCHKEY EQU 18
 DEF MENU_OILVALVE EQU 19
 DEF MENU_LANTERNCHECK EQU 20
 DEF MENU_FINALPREP EQU 21
 DEF MENU_ITEM_NONE EQU 22
 DEF MENU_ITEM_ALL EQU MENU_ITEM_NONE+7
-DEF MENU_MATCHLATCH_CLOSET EQU MENU_ITEM_ALL+1
+DEF MENU_MATCHKEY_CLOSET EQU MENU_ITEM_ALL+1
 DEF MENU_BOTTLE_CLOSET EQU MENU_ITEM_ALL+2
 DEF MENU_LANTERNCHECK_CLOSET EQU MENU_ITEM_ALL+3
 DEF MENU_FINALPREP_CLOSET EQU MENU_ITEM_ALL+4
 DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
+DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
+DEF BOX_KEY_BIT EQU 0
+DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
 DEF ITEM_OIL EQU 2
 DEF ITEM_LANTERN EQU 4
@@ -91,7 +94,7 @@ wPaused:: ds 1
 wHint:: ds 2
 wInventory:: ds 1 ; item bits, including those found on the current trip
 wReturned:: ds 1 ; items that have safely reached the hub
-wMechanisms:: ds 1 ; match latch, oil valve, wick, final latch
+wMechanisms:: ds 1 ; box key, oil valve, wick, final latch, box unlocked
 wBolt:: ds 1
 wBottle:: ds 1
 wGhostMode:: ds 1
@@ -645,6 +648,10 @@ OpenTargets:
     ld [wCommand], a
     cp 1 ; inventory is independent of position
     jr nz,.local
+    ld a,[wMechanisms]
+    bit BOX_KEY_BIT,a
+    ld a,MENU_ITEM_KEY
+    jr nz,.open
     ld a,[wInventory]
     add MENU_ITEM_NONE
     jr .open
@@ -718,10 +725,17 @@ ReadOld:
     ld hl,DemoTextReadOld
     jp ShowHint
 
-OpenMatchLatch:
+TakeMatchKey:
     ld hl,wMechanisms
-    set 0,[hl]
-    ld hl,DemoTextMatchOpen
+    bit BOX_OPEN_BIT,[hl]
+    jr nz,.used
+    bit BOX_KEY_BIT,[hl]
+    jp nz,HintHaveItem
+    set BOX_KEY_BIT,[hl]
+    ld hl,DemoTextGotMatchKey
+    jp ShowHint
+.used:
+    ld hl,DemoTextMatchKeyUsed
     jp ShowHint
 OpenValve:
     ld hl,wMechanisms
@@ -740,12 +754,21 @@ OpenFinalLatch:
     jp ShowHint
 
 GiveMatch:
-    ld a,[wMechanisms]
-    bit 0,a
+    ld hl,wMechanisms
+    bit BOX_OPEN_BIT,[hl]
+    jr nz,.alreadyOpen
+    bit BOX_KEY_BIT,[hl]
     ld hl,DemoTextMatchLocked
     jp z,ShowHint
-    ld b,ITEM_MATCH
+    ld hl,wMechanisms
+    res BOX_KEY_BIT,[hl]
+    set BOX_OPEN_BIT,[hl]
+    ld hl,DemoTextMatchUnlocked
+    jr .give
+.alreadyOpen:
     ld hl,DemoTextGotMatch
+.give:
+    ld b,ITEM_MATCH
     jr Collect
 TakeBottle:
     ld a,1
@@ -834,7 +857,7 @@ MenuDefinitions:
     menu_record DemoTextLaundryGuest, 3, GiveMatch, WrongMatch, InspectResident
     menu_record DemoTextRoomCommands, 2, 0, 0, 0
     menu_record DemoTextRoomNote, 1, ReadRoom, 0, 0
-    menu_record DemoTextMatchLatch, 1, OpenMatchLatch, 0, 0
+    menu_record DemoTextMatchKey, 1, TakeMatchKey, 0, 0
     menu_record DemoTextOilValve, 1, OpenValve, 0, 0
     menu_record DemoTextLanternCheck, 1, PrepareWick, 0, 0
     menu_record DemoTextFinalPrep, 1, OpenFinalLatch, 0, 0
@@ -846,11 +869,12 @@ MenuDefinitions:
     menu_record DemoTextItemMatchLantern, 0, 0, 0, 0
     menu_record DemoTextItemOilLantern, 0, 0, 0, 0
     menu_record DemoTextItemAll, 0, 0, 0, 0
-    menu_record DemoTextMatchLatchCloset, 2, OpenMatchLatch, HideInCloset, 0
+    menu_record DemoTextMatchKeyCloset, 2, TakeMatchKey, HideInCloset, 0
     menu_record DemoTextBottleCloset, 2, TakeBottle, HideInCloset, 0
     menu_record DemoTextLanternCheckCloset, 2, PrepareWick, HideInCloset, 0
     menu_record DemoTextFinalPrepCloset, 2, OpenFinalLatch, HideInCloset, 0
     menu_record DemoTextGuestCloset, 2, InspectResident, HideInCloset, 0
+    menu_record DemoTextItemKey, 0, 0, 0, 0
 
 ; Choose a destination other than the current tile. The LFSR seed comes
 ; from the hardware divider when the player starts/retries.
@@ -1448,6 +1472,8 @@ BuildImage:
     jr c,.selection
     cp MENU_ITEM_ALL+1
     jr c,.hud
+    cp MENU_ITEM_KEY
+    jr z,.hud
 .selection:
     cp MENU_EMPTY
     jr z,.hud
@@ -1888,9 +1914,9 @@ TextPointer:
     ld a, [wMenu]
     and a
     jr z, .hint
-    cp MENU_MATCHLATCH_CLOSET
+    cp MENU_MATCHKEY_CLOSET
     jr c,.menu
-    ld a,BANK(DemoTextMatchLatchCloset)
+    ld a,BANK(DemoTextMatchKeyCloset)
     ld [MBC5_ROM_BANK_LO],a
 .menu:
     call MenuDefinition
