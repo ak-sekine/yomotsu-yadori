@@ -98,7 +98,7 @@ wHasCrystal:: ds 1
 wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
 wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
 wCrystalDim:: ds 1
-wHeartbeatSample:: ds 2
+wHeartbeatControl:: ds 2
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wGhostWarn:: ds 1
 wStamina:: ds 1
@@ -120,7 +120,7 @@ wDrawRow:: ds 1
 wImage:: ds DEMO_ROW_WIDTH * (DEMO_VIEW_ROWS + DEMO_TEXT_ROWS)
 
 SECTION "Heartbeat timer vector", ROM0[$0050]
-    jp HeartbeatSampleInterrupt
+    jp HeartbeatControlInterrupt
 
 SECTION "ROM Header", ROM0[$0100]
     nop
@@ -1129,8 +1129,8 @@ HiddenInput:
     ld [wShowArrival],a
     jp ShowHint
 
-; A constant wave is the carrier; a 4096 Hz timer modulates the mixer
-; with an original damped impact. No looping pitched wave or click attack.
+; CH3 generates the pressure wave continuously. Update only its pitch and
+; envelope at 256 Hz; the mixer no longer carries low-resolution PCM.
 SoundInit:
     xor a
     ldh [rHeartIE],a
@@ -1139,23 +1139,25 @@ SoundInit:
     ldh [rAUDENA],a
     ld a,$77
     ldh [rAUDVOL],a
-    ld a,$cc ; PCM carrier and separate capture sound, both speakers
+    ld a,$cc ; wave and separate capture sound, both speakers
     ldh [rAUDTERM],a
     xor a
     ldh [rAUD3ENA],a
     ldh [rAUD3LEVEL],a
-    ld hl,_AUD3WAVERAM
+    ld hl,HeartbeatWave
+    ld de,_AUD3WAVERAM
     ld b,16
-    ld a,$ff
 .wave:
-    ld [hli],a
+    ld a,[hli]
+    ld [de],a
+    inc de
     dec b
     jr nz,.wave
     ld a,$80
     ldh [rAUD3ENA],a
-    xor a
+    ld a,$28
     ldh [rAUD3LOW],a
-    ld a,$80 ; start constant carrier without hardware length
+    ld a,$86 ; start once; retriggering active DMG CH3 can corrupt wave RAM
     ldh [rAUD3HIGH],a
     ret
 
@@ -1170,54 +1172,53 @@ StopHeartbeat:
     ret
 
 HeartbeatFirst:
-    ld hl,HeartbeatPCMFirst
+    ld hl,HeartbeatCurveFirst
     jr HeartbeatStart
 HeartbeatSecond:
-    ld hl,HeartbeatPCMSecond
+    ld hl,HeartbeatCurveSecond
 HeartbeatStart:
     call StopHeartbeat
-    ld a,l
-    ld [wHeartbeatSample],a
-    ld a,h
-    ld [wHeartbeatSample+1],a
-    xor a
-    ldh [rAUDVOL],a
+    call HeartbeatControlStep
     ld a,$20
     ldh [rAUD3LEVEL],a
     ldh a,[rHeartIF]
     res 2,a
     ldh [rHeartIF],a
-    ld a,$ff
+    ld a,$f0 ; 4096 / 16 = 256 control updates per second
     ldh [rHeartTMA],a
     ldh [rHeartTIMA],a
-    ld a,4 ; timer interrupt only / 4096 Hz
+    ld a,4
     ldh [rHeartIE],a
     ldh [rHeartTAC],a
     ei
     ret
 
-HeartbeatSampleInterrupt:
+HeartbeatControlInterrupt:
     push af
     push hl
-    ld a,[wHeartbeatSample+1]
+    ld a,[wHeartbeatControl+1]
     ld h,a
-    ld a,[wHeartbeatSample]
+    ld a,[wHeartbeatControl]
     ld l,a
-    ld a,[hli]
-    cp $ff
-    jr z,.end
-    ldh [rAUDVOL],a
-    ld a,l
-    ld [wHeartbeatSample],a
-    ld a,h
-    ld [wHeartbeatSample+1],a
-.done:
+    call HeartbeatControlStep
     pop hl
     pop af
     reti
-.end:
-    call StopHeartbeat
-    jr .done
+
+HeartbeatControlStep:
+    ld a,[hli]
+    cp $ff
+    jp z,StopHeartbeat
+    ldh [rAUDVOL],a
+    ld a,[hli]
+    ldh [rAUD3LOW],a
+    ld a,[hli]
+    ldh [rAUD3HIGH],a
+    ld a,l
+    ld [wHeartbeatControl],a
+    ld a,h
+    ld [wHeartbeatControl+1],a
+    ret
 
 INCLUDE "heartbeat.inc"
 

@@ -1,43 +1,38 @@
-"""Create the original two low, damped heartbeat hits for the DMG PCM player."""
+"""Generate a smooth DMG wave and slow pitch/volume controls for two heart sounds."""
 import math
 import sys
 from pathlib import Path
 
-RATE = 4096
+CONTROL_HZ = 256
 
 
-def impact(duration, strength, first_pitch):
-    samples = []
-    for i in range(round(duration * RATE)):
-        t = i / RATE
-        attack = min(1.0, t / 0.006)
-        attack = (1.0 - math.cos(math.pi * attack)) / 2
-        tail = min(1.0, (duration - t) / 0.015)
-        decay = math.exp(-max(0.0, t - 0.019) / 0.092) * tail
-        # A struck membrane drops quickly in pitch and leaves a low tail.
-        phase = math.tau * (82 * t + (first_pitch - 82) * .024 *
-                            (1 - math.exp(-t / .024)))
-        body = 0.79 * math.sin(phase) + 0.21 * math.sin(phase * 1.92)
-        body = math.tanh(1.8 * body) / math.tanh(1.8)
-        # Unsigned PCM; ramp the baseline and the waveform in together.
-        value = round(strength * attack * decay * (0.50 + 0.49 * body))
-        samples.append(value * 0x11)  # equal output level left and right
-    return samples + [0, 0xff]
+def db(out, values):
+    out.append("    db " + ",".join(f"${value:02x}" for value in values))
 
 
 def main():
-    out = Path(sys.argv[1])
-    out.parent.mkdir(parents=True, exist_ok=True)
-    lines = []
-    for label, args in (
-        ("HeartbeatPCMFirst", (.101, 7, 167)),
-        ("HeartbeatPCMSecond", (.086, 7, 151)),
+    out = ["HeartbeatWave:"]
+    # A rounded pressure pulse, with only a small second harmonic.
+    wave = []
+    for i in range(32):
+        phase = math.tau * i / 32
+        wave.append(round(7.5 + 7.2 * math.sin(phase) + .6 * math.sin(phase * 2)))
+    db(out, [(a << 4) | b for a, b in zip(wave[::2], wave[1::2])])
+
+    for name, pitch, levels in (
+        ("First", 164, [0, 1, 3, 5, 6, 7, 7, 7, 7, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 0, 0]),
+        ("Second", 149, [0, 1, 3, 5, 6, 7, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 0]),
     ):
-        lines.append(label + ":")
-        samples = impact(*args)
-        lines.extend("    db " + ",".join(f"${n:02x}" for n in samples[i:i + 16])
-                     for i in range(0, len(samples), 16))
-    out.write_text("\n".join(lines) + "\n", encoding="ascii")
+        out.append(f"HeartbeatCurve{name}:")
+        for i, level in enumerate(levels):
+            hz = 82 + (pitch - 82) * math.exp(-i / (CONTROL_HZ * .024))
+            period = 2048 - round(65536 / hz)
+            db(out, [level * 0x11, period & 0xff, period >> 8])
+        db(out, [0xff])
+
+    path = Path(sys.argv[1])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(out) + "\n", encoding="ascii")
 
 
 if __name__ == "__main__":

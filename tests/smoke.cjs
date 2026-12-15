@@ -370,11 +370,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+1024);
       levels.add(read(0xff24)&7);
     }
-    assert.ok(levels.size>=4,'mixer streams a varying sampled impact');
+    assert.ok(levels.size>=4 && levels.size<=8,'wave envelope rises through a few discrete levels');
+    assert.equal(read(0xff06),0xf0,'timer updates only the slow envelope and pitch');
     run(5);
     assert.equal(audioChannels(),0,'short quiet gap inside the double beat');
     run(1);
-    assert.equal(audioChannels(),4,'the second sampled impact starts');
+    assert.equal(audioChannels(),4,'the second low beat starts');
     run(half-8);
     assert.equal(audioChannels(),0,'no beat before the next distance boundary');
     run(1);
