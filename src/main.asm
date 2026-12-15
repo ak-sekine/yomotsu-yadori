@@ -883,7 +883,15 @@ WrongOil:
     ld hl,DemoTextWrongOil
     jp ShowHint
 HideInCloset:
-    ; Taking cover is allowed even when the ghost is at the door.
+    ; Taking cover turns the player to look out of this closet. The
+    ; heading survives emerging and drives both the compass and the orb.
+    ld a,[wLocation]
+    ld hl,DemoClosetFacing
+    call OffsetHL
+    ld a,[hl]
+    cp $ff
+    ret z
+    ld [wFacing],a
     xor a
     ld [wRoomSubject],a
     ld a, ST_HIDE
@@ -1583,7 +1591,13 @@ BuildImage:
     call PoseIndex
     jr .view
 .dark:
-    ld hl, DEMO_CELL_COUNT*4
+    ld a,[wLocation]
+    add a
+    ld hl,DemoHiddenViews
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
     jr .view
 .ending:
     ld hl, DEMO_CELL_COUNT*4+1
@@ -1861,7 +1875,7 @@ DrawCrystal:
     add 3
     ld d,a
 .bearing:
-    call DisplayFacing
+    ld a,[wFacing]
     ld c,a
     add a
     add a
@@ -2015,13 +2029,6 @@ CommitSpirit:
     ld a,LCDCF_OBJON
     ret
 
-DisplayFacing:
-    ld a,[wState]
-    cp ST_HIDE
-    jp z,RoomExitDirection ; look toward the door without altering the saved heading
-    ld a,[wFacing]
-    ret
-
 DrawCompass:
     ld a,[wState]
     cp ST_CHASE
@@ -2031,7 +2038,7 @@ DrawCompass:
     cp ST_EXPLORE
     ret nz
 .draw:
-    call DisplayFacing
+    ld a,[wFacing]
     add a
     add a
     ld hl,DemoCompass

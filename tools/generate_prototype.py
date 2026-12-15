@@ -186,8 +186,25 @@ def wall_art(kind):
         d.line((75,42,98,42),fill=1)
     else:
         plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
+        if kind == 'closet':
+            plate = plate.point([1,2,2,3]+[3]*252)
+        elif kind == 'fusuma':
+            plate = plate.point([0,0,1,2]+[2]*252)
         im.paste(plate,(x0+2,y0+2))
-    if kind in ('fusuma','closet'):
+    if kind == 'closet':
+        # A built-in wooden cabinet: upper cubby, horizontal rails and
+        # square pulls, distinct from a full-height paper sliding door.
+        d.rectangle((29,8,99,19),fill=2,outline=3)
+        d.line((63,9,63,19),fill=3,width=2)
+        d.line((28,20,100,20),fill=0,width=2)
+        d.line((28,22,100,22),fill=3,width=2)
+        for y in (29,37,45,53):
+            d.line((30,y,98,y),fill=3)
+            d.line((30,y+1,98,y+1),fill=1)
+        d.line((63,24,63,57),fill=3,width=2)
+        d.rectangle((52,34,59,40),fill=0,outline=3)
+        d.rectangle((68,34,75,40),fill=0,outline=3)
+    if kind == 'fusuma':
         d.line((x0+1,3,x1-1,3),fill=3)
         d.line((63,y0+2,63,y1-2),fill=3)
         d.ellipse((55,32,59,36),fill=3)
@@ -414,7 +431,7 @@ def direction_room(cell, facing):
                 count = len(kinds)
                 center = 80+(i-(count-1)/2)*38
                 w = (35 if count>1 else 48) if large else (18 if kind!='shoji' else 26)
-                h = 41 if large else 20
+                h = 35 if kind=='closet' else 41 if large else 20
                 im.paste(art.resize((w,h),Image.Resampling.NEAREST),
                          (round(center-w/2),48-h if large else 17))
             else:
@@ -424,7 +441,7 @@ def direction_room(cell, facing):
                 far = ((i+1)*16)//len(kinds)+1
                 for x in range(near,far):
                     t = x/18
-                    top = round(2+6*t) if large else round(13+6*t)
+                    top = round((11 if kind=='closet' else 2)+6*t) if large else round(13+6*t)
                     foot = round(61-13*t) if large else round(39-6*t)
                     u = (x-near)*art.width//(far-near)
                     if rel == 1:
@@ -632,6 +649,17 @@ def closet_dark():
     ))
 
 
+def closet_inside(cell):
+    # See into the room from the face of this particular cupboard, not
+    # toward its entrance. Keep the opening narrow and in shadow.
+    room = direction_room(cell, CLOSETS[cell]^2)
+    im = closet_dark()
+    im.paste(room.crop((70,6,90,60)).point([1,2,3,3]+[3]*252),(70,6))
+    d = ImageDraw.Draw(im)
+    d.line((68,5,68,61),fill=2)
+    d.line((91,5,91,61),fill=2)
+    return im
+
 
 def limit_local_tiles(scene, shared, pixels, limit=128):
     """Fit busy material detail in one DMG view bank without moving outlines.
@@ -820,6 +848,13 @@ def generate(out):
                     subject_scene_ids[frame]=len(scenes)
                     scenes.append(frame)
                 subject_views[cell].append(subject_scene_ids[frame])
+    hidden_views = {}
+    for cell in sorted(CLOSETS):
+        frame = tuple(scene_tiles(closet_inside(cell)))
+        if frame not in subject_scene_ids:
+            subject_scene_ids[frame] = len(scenes)
+            scenes.append(frame)
+        hidden_views[cell] = subject_scene_ids[frame]
     pixels=list(tw)
 
     def encode(indices):
@@ -890,6 +925,8 @@ def generate(out):
                  for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),
               'DemoRoomExits:',db([next((d for d in range(4) if neighbor(CELLS[c],d) != 255),255)
                                    if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
+              'DemoClosetFacing:',db([CLOSETS.get(c,255)^2 if c in CLOSETS else 255 for c in range(len(CELLS))]),
+              'DemoHiddenViews:',dw([str(hidden_views.get(c,len(CELLS)*4)) for c in range(len(CELLS))]),
               'DemoRoomSubjectViews:',dw([f'RoomSubject{c}' if c in subject_views else '0' for c in range(len(CELLS))]),
               *[line for c,indices in subject_views.items() for line in
                  (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(4-len(indices))]))],

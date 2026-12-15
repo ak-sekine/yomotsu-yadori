@@ -152,6 +152,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const keys = (...sequence) => sequence.forEach(press);
   const roomExit = cell => rom[romOffset('DemoRoomExits')+cell];
+  const closetFacing = cell => rom[romOffset('DemoClosetFacing')+cell];
+  const hiddenView = cell => rom.readUInt16LE(romOffset('DemoHiddenViews')+cell*2);
   const staminaRow = amount => {
     const start=romOffset('DemoStaminaRows')+amount*11;
     return rom.subarray(start,start+11);
@@ -263,7 +265,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const xy=romOffset('DemoCrystalXY');
     const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
     const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1];
-    const facing=val('wState')===3 ? roomExit(val('wLocation')) : val('wFacing');
+    const facing=val('wFacing');
     const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
     const inRange=val('wEnemy')===val('wLocation') || Math.hypot(x,y)<10;
     const mask=inRange ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
@@ -283,7 +285,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const subject=targets && hint && val('wRoomSubject') && !val('wMenu') && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
     const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
-                  hidden ? neighbors.length :
+                  hidden ? hiddenView(val('wLocation')) :
                   subject || val('wLocation')*4+val('wFacing');
     // A rapid turn/step can leave one picture in the middle of a VRAM
     // transfer. Bound the wait, then verify the exact pose and art bytes.
@@ -292,7 +294,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(i,pose,'the latest pose reaches the screen');
     const address=romOffset('DemoView'+i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
-    const heading=hidden ? roomExit(val('wLocation')) : val('wFacing');
+    const heading=val('wFacing');
     const hud=romOffset('DemoCompass')+heading*4;
     if (!intro && !caught) expected.set(rom.subarray(hud,hud+3),width-3);
     if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
@@ -703,7 +705,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostGoal'),32);
   face(1); press('up');
   assert.equal(val('wLocation'),19);
+  assert.equal(roomExit(19),3,'side-wall fixture room opens west');
+  assert.equal(closetFacing(19),2,'its north-wall closet looks south');
+  face(0); run(40); shot('closet-wood-front');
   hideInCloset();
+  assert.equal(val('wFacing'),2,'the hero turns to look outward from the closet');
+  compassShows(2);
   run(145);
   assert.equal(val('wState'),3,'do not emerge automatically during a remote search');
   assert.equal(val('wGhostMode'),4,'the ghost still checks its assigned search locations');
@@ -711,6 +718,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('A'); run(24);
   assert.equal(val('wState'),2);
   panelShows('RecoveredSearching');
+  assert.equal(val('wFacing'),2,'emerging still faces south, not the doorway or old direction');
+  compassShows(2);
   keys('A'); run(24); panelShows('RoomCommands',0);
   press('B'); leaveRoom(); run(24);
   assert.equal(val('wLocation'),36,'the room exit is usable again');
@@ -735,13 +744,25 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   panelShows('Hidden'); verifyCrystal();
   checkBrightOrb(3); // in the closet, the same ghost is in front
   keys('left','right','down');
-  compassShows(roomExit(0));
-  assert.equal(val('wFacing'),headingBeforeHide,'turn input is ignored while hidden');
+  compassShows(closetFacing(0));
+  assert.equal(val('wFacing'),closetFacing(0),'turn input is ignored while hidden');
   press('A'); run(24);
   assert.equal(val('wState'),2,'the doorway ghost does not block leaving the closet');
   assert.equal(val('wEnemy'),37);
-  assert.equal(val('wFacing'),headingBeforeHide,'emerging restores the heading from before hiding');
+  assert.equal(val('wFacing'),closetFacing(0),'emerging faces away from the closet');
   verifyCrystal();
+
+  // Check a real perpendicular doorway: the same west-side ghost moves
+  // from left on the north-facing view to right on the south-facing view.
+  setupGhost(19,36,1,19,235,3);
+  face(0); run(24);
+  checkBrightOrb(5);
+  hideInCloset(); run(24);
+  assert.equal(val('wState'),3);
+  checkBrightOrb(10); compassShows(2); shot('closet-side-orb');
+  press('A'); run(24);
+  checkBrightOrb(10); compassShows(2);
+  assert.equal(val('wFacing'),2);
 
   // The ghost can enter the room without seeing or catching the covered
   // player. The crystal warns in all four quadrants at the fastest rate.
