@@ -66,6 +66,7 @@ DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
 DEF CRYSTAL_CLOSEST_FRAMES EQU 28
+DEF HEARTBEAT_RANGE EQU 6
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 99
@@ -98,6 +99,7 @@ wHasCrystal:: ds 1
 wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
 wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
 wCrystalDim:: ds 1
+wHeartbeatFrame:: ds 1 ; 0 = off; otherwise elapsed frames plus one
 wHeartbeatControl:: ds 2
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wGhostWarn:: ds 1
@@ -230,6 +232,7 @@ ResetPrologue:
     ld [wCrystalFrame],a
     ld [wCrystalHalf],a
     ld [wCrystalDim],a
+    ld [wHeartbeatFrame],a
     ld [wPaused], a
     ld [wTimer], a
     ld [wHint], a
@@ -270,7 +273,7 @@ UpdateDemo:
     ld a, [wPaused]
     xor 1
     ld [wPaused], a
-    call StopHeartbeat
+    call ResetHeartbeatRange
     jp Refresh
 .noPause:
     ld a, [wPaused]
@@ -296,7 +299,7 @@ UpdateDemo:
 .tick:
     ld a,[wState]
     cp ST_CLEAR
-    jp z,StopHeartbeat
+    jp z,ResetHeartbeatRange
     call GhostTick
     jp CrystalTick
 .hidden:
@@ -344,7 +347,7 @@ SpawnSafe:
 ; Called only when changing maps. Nothing follows the player through a
 ; threshold: reset state, then start the patrol in the destination map.
 ResetZone:
-    call StopHeartbeat
+    call ResetHeartbeatRange
     xor a
     ld [wState],a
     ld [wGhostWarn],a
@@ -1111,7 +1114,7 @@ Caught:
     ld [wMenu], a
     ld a, ST_CAUGHT
     ld [wState], a
-    call StopHeartbeat
+    call ResetHeartbeatRange
     call CaughtSound
     jp Refresh
 
@@ -1174,6 +1177,9 @@ SoundInit:
     ldh [rAUD3HIGH],a
     ret
 
+ResetHeartbeatRange:
+    xor a
+    ld [wHeartbeatFrame],a
 StopHeartbeat:
     di
     xor a
@@ -1459,7 +1465,7 @@ DrawSpottedWarning:
     ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
 
-; A single phase clock drives the orb and the two-part heartbeat.
+; The orb and heartbeat use the same speed bands but separate ranges.
 ; Sample after movement, including the ghost's own move, before any new beat.
 CrystalTick:
     ld a,[wHasCrystal]
@@ -1474,6 +1480,9 @@ CrystalTick:
     call CrystalHalfCycle
     and a
     jr z,.silent
+    push af
+    call HeartbeatRangeTick
+    pop af
     ld b,a
     ld a,[wCrystalHalf]
     ld c,a
@@ -1486,10 +1495,7 @@ CrystalTick:
     inc [hl]
     ld a,[hl]
     cp b
-    jr nc,.flip
-    cp 7 ; second beat about 117 ms after the first
-    jp z,HeartbeatSecond
-    ret
+    ret c
 .flip:
     ld hl,wCrystalDim
     ld a,[hl]
@@ -1498,7 +1504,6 @@ CrystalTick:
 .first:
     xor a
     ld [wCrystalFrame],a
-    call HeartbeatFirst
     jp Refresh
 .silent:
     ld a,[wCrystalHalf]
@@ -1508,8 +1513,34 @@ CrystalTick:
     ld [wCrystalHalf],a
     ld [wCrystalFrame],a
     ld [wCrystalDim],a
-    call StopHeartbeat
+    call ResetHeartbeatRange
     jp Refresh
+
+; A = frames per pulse, B = capped squared distance. Start immediately
+; on entering range without resetting or speeding up the crystal blink.
+HeartbeatRangeTick:
+    ld c,a
+    ld a,b
+    cp HEARTBEAT_RANGE * HEARTBEAT_RANGE + 1
+    jr nc,.outOfRange
+    ld hl,wHeartbeatFrame
+    ld a,[hl]
+    and a
+    jr z,.first
+    inc [hl]
+    cp c
+    jr nc,.first
+    cp 7 ; second beat about 117 ms after the first
+    jp z,HeartbeatSecond
+    ret
+.first:
+    ld [hl],1
+    jp HeartbeatFirst
+.outOfRange:
+    ld a,[wHeartbeatFrame]
+    and a
+    jp nz,ResetHeartbeatRange
+    ret
 
 CrystalCoordinates:
     add a
@@ -1609,7 +1640,7 @@ DrawCrystal:
     ret
 
 ; Quantize Euclidean distance into [1,2), [2,3), ... [9,10).
-; Using squared distances avoids square roots or following map connections.
+; B also returns the capped squared distance for the heartbeat range check.
 CrystalHalfCycle:
     ld a,[wLocation]
     call CrystalCoordinates

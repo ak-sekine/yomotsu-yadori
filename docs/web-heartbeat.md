@@ -17,3 +17,5 @@ ROM自身が鳴らす。ほかの効果音には影響しない。
 エミュレーターを使わずに聞ける。候補 B は
 `python3 tools/prepare_web_heartbeat.py HROgg.ogg web/heartbeat-heavy.js --compare` で再生成する。
 ゲーム画面の Audio diagnostics には、最後に検出した心音の出力方式と録音の再生回数を表示する。
+
+心音は直線距離6マス以内で始まり、6マスを超えると止まる。水晶玉は従来どおり直線距離10マス未満で反応し、心音の開始・停止で点滅の位相は変わらない。

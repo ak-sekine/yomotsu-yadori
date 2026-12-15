@@ -355,14 +355,35 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(135);
   crystalShows(0,false);
 
+  // 6^2 exactly is in range, but sqrt(37) is not. Both are still in
+  // the sixth crystal speed band. Crossing the audio boundary does not
+  // restart the crystal phase, and it interrupts a playing native beat.
+  setupGhost(32,18,0,79,245); // squared distance 37
+  run(24);
+  assert.equal(val('wCrystalHalf'),76);
+  assert.equal(val('wHeartbeatFrame'),0,'just over six tiles is silent');
+  setupGhost(29,45,0,79,245); // squared distance 36
+  setPulse(18);
+  run(1);
+  assert.equal(val('wCrystalFrame'),19,'entering sound range leaves orb phase intact');
+  assert.equal(val('wHeartbeatFrame'),1,'exactly six tiles starts the first beat immediately');
+  assert.equal((read(0xff1c)>>5)&3,1);
+  setupGhost(29,46,0,79,245); // exactly seven tiles, still sensed by the orb
+  run(1);
+  assert.equal(val('wCrystalHalf'),90);
+  assert.equal(val('wHeartbeatFrame'),0);
+  assert.equal((read(0xff1c)>>5)&3,0);
+  run(12);
+  assert.equal((read(0xff1c)>>5)&3,0,'no delayed second beat outside six tiles');
+
   // Sample the actual APU channels, not just the distance/phase variables.
   const loudness = () => (read(0xff1c)>>5)&3;
   const audioChannels = () => read(0xff26)&(loudness() ? 12 : 8);
-  for (const [enemy,half] of [[32,28],[2,64],[21,128]]) {
+  for (const [enemy,half] of [[32,28],[2,64],[45,76]]) {
     setupGhost(29,enemy,0,79,245);
     run(24);
     assert.equal(val('wCrystalHalf'),half);
-    setPulse(half-1);
+    setVal('wHeartbeatFrame',half);
     run(1);
     assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
     assert.equal(read(0xff06),0xf0,'timer updates only the slow envelope');
@@ -380,7 +401,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(half-8);
     assert.equal(audioChannels(),0,'no beat before the next distance boundary');
     run(1);
-    assert.equal(audioChannels(),4,'next beat matches the orb phase change');
+    assert.equal(audioChannels(),4,'next beat follows the same distance band interval');
     setVal('wEnemy',60); // exactly ten tiles, while the first beat is active
     run(1);
     assert.equal(audioChannels(),0,'leaving range stops even the current beat');
@@ -388,7 +409,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(audioChannels(),0,'no delayed second beat beyond range');
   }
   setupGhost(29,32,0,79,245); run(24);
-  setPulse(27); run(1); assert.equal(audioChannels(),4);
+  setVal('wHeartbeatFrame',28); run(1); assert.equal(audioChannels(),4);
   press('start');
   assert.equal(audioChannels(),0,'pause mutes the heartbeat');
   run(36);
@@ -422,7 +443,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const hostTick = (context = ctx) => rend.step(context, null);
   hostTick();
   assert.equal(val('wHeartHostEnabled'),1);
-  setPulse(27);
+  setVal('wHeartbeatFrame',28);
   run(1);
   hostTick();
   hostTick();
@@ -437,14 +458,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wHeartHostCue'),2);
   assert.equal(shots.length,2,'second cue plays once, on the original game clock');
   assert.notEqual(shots[0].buffer,shots[1].buffer,'beats have separate sample data');
-  setVal('wEnemy',60);
+  setVal('wEnemy',0); // sqrt(41) at this player location, still inside the orb range
   run(1);
   hostTick();
-  assert.equal(val('wHeartHostCue'),0,'ten tiles stops the Web cue');
+  assert.equal(val('wCrystalHalf'),76);
+  assert.equal(val('wHeartHostCue'),0,'leaving six tiles stops the Web cue');
   assert.ok(shots[1].stopped,'an active sample stops on leaving range');
   setupGhost(29,32,0,79,245);
   run(24);
-  setPulse(27);
+  setVal('wHeartbeatFrame',28);
   run(1);
   hostTick();
   press('start');
@@ -453,7 +475,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('start');
   setupGhost(29,32,0,79,245);
   run(24);
-  setPulse(27);
+  setVal('wHeartbeatFrame',28);
   run(1);
   const n = shots.length;
   rend.step(null,null);
