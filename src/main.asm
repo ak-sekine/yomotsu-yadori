@@ -59,12 +59,7 @@ DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
-DEF CRYSTAL_NEAR_MAX EQU 3
-DEF CRYSTAL_MID_MAX EQU 6
-DEF CRYSTAL_FAR_MAX EQU 9
-DEF CRYSTAL_NEAR_FRAMES EQU 32
-DEF CRYSTAL_MID_FRAMES EQU 64
-DEF CRYSTAL_FAR_FRAMES EQU 128
+DEF CRYSTAL_CLOSEST_FRAMES EQU 28
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 99
@@ -94,7 +89,9 @@ wGhostRng:: ds 1
 wGhostSearchCount:: ds 1
 wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
 wHasCrystal:: ds 1
-wCrystalFrame:: ds 1
+wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
+wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
+wCrystalDim:: ds 1
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wGhostWarn:: ds 1
 wStamina:: ds 1
@@ -212,6 +209,8 @@ ResetPrologue:
     ld [wIntroPage], a
     ld [wHasCrystal],a
     ld [wCrystalFrame],a
+    ld [wCrystalHalf],a
+    ld [wCrystalDim],a
     ld [wPaused], a
     ld [wTimer], a
     ld [wHint], a
@@ -332,6 +331,8 @@ ResetZone:
     ld [wGhostMode],a
     ld [wStaminaWait],a
     ld [wCrystalFrame],a
+    ld [wCrystalHalf],a
+    ld [wCrystalDim],a
     ld a,STAMINA_MAX
     ld [wStamina],a
     ld a,1
@@ -1341,8 +1342,7 @@ DrawSpottedWarning:
     ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
 
-; Repaint on the smallest phase boundary. Half-cycles are 32, 64 or
-; 128 frames, depending on the route distance.
+; Advance the phase without redrawing the scene on every frame.
 CrystalTick:
     ld a,[wHasCrystal]
     and a
@@ -1350,12 +1350,21 @@ CrystalTick:
     ld a,[wGhostMode]
     and a
     ret z
+    ld a,[wCrystalHalf]
+    and a
+    ret z
+    ld b,a
     ld hl,wCrystalFrame
     inc [hl]
     ld a,[hl]
-    and CRYSTAL_NEAR_FRAMES-1
-    jp z,Refresh
-    ret
+    cp b
+    ret c
+    ld [hl],0
+    ld hl,wCrystalDim
+    ld a,[hl]
+    xor 1
+    ld [hl],a
+    jp Refresh
 
 CrystalCoordinates:
     add a
@@ -1383,11 +1392,10 @@ DrawCrystal:
     cp b
     jr nz,.direction
     ld c,%1111 ; same room: warn in every quadrant rather than inventing a bearing
-    ld e,CRYSTAL_NEAR_FRAMES
+    ld e,CRYSTAL_CLOSEST_FRAMES
     jr .phase
 .direction:
-    ; Find the world bearing, then rotate it into the player’s view. The pulse
-    ; still reflects distance through the corridor.
+    ; Find the world bearing, then rotate it into the player’s view.
     call CrystalCoordinates
     ld a,[hli]
     ld d,a
@@ -1432,37 +1440,20 @@ DrawCrystal:
     ld hl,DemoCrystalMasks
     call OffsetHL
     ld c,[hl]
-    ld a,[wLocation]
-    ld b,a
-    ld a,[wEnemy]
-    ld d,0
-.distance:
-    inc d
-    call PathStep
-    cp b
-    jr z,.inRange
-    cp $ff
-    jr z,.outOfRange
-    ld e,a ; next tile along the shortest path
-    ld a,d
-    cp CRYSTAL_FAR_MAX
-    ld a,e
-    jr c,.distance
-.outOfRange:
-    ld c,0 ; keep the crystal visible, with no quadrant lit
-    jr .phase
-.inRange:
-    ld a,d
-    ld e,CRYSTAL_NEAR_FRAMES
-    cp CRYSTAL_NEAR_MAX+1
-    jr c,.phase
-    ld e,CRYSTAL_MID_FRAMES
-    cp CRYSTAL_MID_MAX+1
-    jr c,.phase
-    ld e,CRYSTAL_FAR_FRAMES
+    push bc
+    call CrystalHalfCycle
+    ld e,a
+    pop bc
+    and a
+    jr nz,.phase
+    ld c,0 ; remain visible, but unlit outside the ten-tile radius
+    ld [wCrystalFrame],a
+    ld [wCrystalDim],a
 .phase:
-    ld a,[wCrystalFrame]
-    and e
+    ld a,e
+    ld [wCrystalHalf],a
+    ld a,[wCrystalDim]
+    and a
     ld de,DemoCrystalTiles+4 ; bright, one tile per quadrant
     jr z,.tiles
     ld de,DemoCrystalTiles+8 ; dim
@@ -1478,6 +1469,60 @@ DrawCrystal:
         inc de
     ENDR
     ret
+
+; Quantize Euclidean distance into [1,2), [2,3), ... [9,10).
+; Using squared distances avoids square roots or following map connections.
+CrystalHalfCycle:
+    ld a,[wLocation]
+    call CrystalCoordinates
+    ld d,[hl]
+    inc hl
+    ld e,[hl]
+    ld a,[wEnemy]
+    call CrystalCoordinates
+    ld a,[hli]
+    sub d
+    push hl
+    call .axisSquared
+    ld b,a
+    pop hl
+    ld a,[hl]
+    sub e
+    call .axisSquared
+    add b
+    ld b,a
+    ld hl,CrystalPulseBands
+.next:
+    ld a,[hli]
+    and a
+    ret z
+    ld c,a
+    ld a,b
+    cp [hl]
+    inc hl
+    jr nc,.next
+    ld a,c
+    ret
+.axisSquared:
+    jr nc,.absolute
+    cpl
+    inc a
+.absolute:
+    cp 10
+    jr nc,.cap
+    ld hl,CrystalSquares
+    call OffsetHL
+    ld a,[hl]
+    ret
+.cap:
+    ld a,100
+    ret
+
+CrystalSquares:
+    db 0,1,4,9,16,25,36,49,64,81
+CrystalPulseBands:
+    db CRYSTAL_CLOSEST_FRAMES,4, 36,9, 44,16, 54,25, 64,36
+    db 76,49, 90,64, 108,81, 128,100, 0
 
 CrystalSpritePositions:
     db CRYSTAL_Y+16,CRYSTAL_X+8,0,0

@@ -256,7 +256,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1];
     const facing=val('wState')===3 ? roomExit(val('wLocation')) : val('wFacing');
     const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
-    const inRange=val('wEnemy')===val('wLocation') || routeDistance()<=9;
+    const inRange=val('wEnemy')===val('wLocation') || Math.hypot(x,y)<10;
     const mask=inRange ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
       bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0) : 0;
     const rendered=crystalSprites();
@@ -314,29 +314,46 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
-  // Test pulse thresholds on both sides of every route-distance boundary.
-  const checkPulse = (enemy,frame,mask,dim,enemyFacing=3,hero=29,distance=null) => {
+  const setPulse = (frames=0) => {
+    setVal('wCrystalFrame',frames);
+    setVal('wCrystalDim',0);
+    setVal('wDirty',1);
+  };
+  const checkPulse = (enemy,frame,mask,dim,enemyFacing=3,hero=29) => {
     setupGhost(hero,enemy,enemyFacing,79,245);
     run(50);
-    setVal('wCrystalFrame',frame);
-    setVal('wDirty',1);
+    setPulse(frame);
     run(10);
     assert.equal(val('wState'),0);
-    if (distance!==null) assert.equal(routeDistance(),distance);
     crystalShows(mask,dim);
   };
-  for (const [cell,distance,mask,half] of [
-    [28,1,5,32], [26,3,5,32], [25,4,5,64], [33,6,4,64],
-    [35,7,4,128], [0,9,4,128],
-  ]) {
-    checkPulse(cell,half-14,mask,false,0,29,distance);
-    checkPulse(cell,half+2,mask,true,0,29,distance);
+  const halfCycles=[28,36,44,54,64,76,90,108,128];
+  // The last wing does not span ten tiles; inject synthetic long-range
+  // placements on the coordinate plane to exercise the outer bands.
+  for (const [index,[hero,enemy]] of [
+    [29,32],[29,34],[29,36],[29,3],[29,2],[29,0],[30,0],[29,49],[29,21],
+  ].entries()) {
+    setupGhost(hero,enemy,0,79,245);
+    run(24);
+    const xy=romOffset('DemoCrystalXY');
+    const h=xy+2*hero, g=xy+2*enemy;
+    assert.equal(Math.floor(Math.hypot(rom[g]-rom[h],rom[g+1]-rom[h+1])),index+1);
+    assert.equal(val('wCrystalHalf'),halfCycles[index],'one distinct speed for each one-tile band');
+    if(index===0) assert.ok(routeDistance()>=2,'diagonal must not count as two walking steps');
+    setPulse(halfCycles[index]-19);
+    run(10);
+    assert.equal(val('wCrystalDim'),0,'still bright before the boundary');
+    verifyCrystal();
+    run(13);
+    assert.equal(val('wCrystalDim'),1,'dark after the boundary');
+    verifyCrystal();
   }
-  // Keep the unlit orb through every pulse phase outside its range.
-  for (const frame of [2,34,66,130,194]) {
-    checkPulse(1,frame,0,false,0,29,10);
-  }
-  checkPulse(0,130,4,true,0,29,9); // crossing back into range restores the signal
+  setupGhost(29,60,0,79,245); // exact ten-tile boundary
+  run(24);
+  assert.equal(val('wCrystalHalf'),0);
+  crystalShows(0,false);
+  run(135);
+  crystalShows(0,false);
 
   for (const [cell,mask] of [[5,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
     checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
@@ -350,8 +367,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   face(2);
   run(18);
   assert.equal(val('wFacing'),2);
-  setVal('wCrystalFrame',0);
-  setVal('wDirty',1);
+  setPulse();
   run(8);
   crystalShows(8,false);
 
@@ -369,8 +385,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setupGhost(0,37,2,2,245);
   setVal('wFacing',2);
   run(50);
-  setVal('wCrystalFrame',0);
-  setVal('wDirty',1);
+  setPulse();
   run(8);
   crystalShows(12,false); // behind the indoor view, across the fusuma
   run(32);
@@ -512,7 +527,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wFacing',2);
   run(20);
   const checkBrightOrb = mask => {
-    setVal('wCrystalFrame',0); setVal('wDirty',1);
+    setPulse();
     run(8); crystalShows(mask,false);
   };
   checkBrightOrb(12); // the doorway ghost is behind the room view
@@ -538,7 +553,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(8);
   assert.equal(val('wState'),3);
   panelShows('Hidden'); verifyCrystal();
-  setVal('wCrystalFrame',0); setVal('wDirty',1);
+  setPulse();
   run(8); crystalShows(15,false);
   run(32); crystalShows(15,true);
   assert.equal(val('wEnemy'),0);
@@ -576,7 +591,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     if (!val('wStamina')) run(76);
     face(facing); press('up'); run(25);
     assert.equal(val('wLocation'),dest);
-    assert.equal(val('wGhostMode'),mode);
+    // Spawn facing is seeded by the divider; the final wing may spot the
+    // player immediately. Either active state is valid at an unsafe gate.
+    if (mode===1) assert.ok([1,2].includes(val('wGhostMode')),'the destination starts its own ghost');
+    else assert.equal(val('wGhostMode'),mode);
     verifyView();
   };
   const safe = () => { setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
@@ -640,5 +658,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),2);
     panelShows('Arrival30'); verifyCrystal();
   }
-  console.log('DMG ROM: stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, and the final stage through the ending passed.');
+  console.log('DMG ROM: nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, and the final stage through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });
