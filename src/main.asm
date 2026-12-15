@@ -1125,39 +1125,44 @@ SoundInit:
     ldh [rAUDVOL], a
     ld a, $cc ; wave and noise to both speakers
     ldh [rAUDTERM], a
-    call StopHeartbeat
+    xor a
+    ldh [rAUD3ENA],a ; wave RAM can only be filled while the DAC is off
+    ldh [rAUD3LEVEL],a
     ld hl, HeartbeatWave
     ld de, _AUD3WAVERAM
     ld bc, 16
-    jp CopyRAM
+    call CopyRAM
+    ld a,$80
+    ldh [rAUD3ENA],a ; keep the DAC on to avoid pops at the start of each hit
+    ret
 
 HeartbeatWave:
-    db $89,$bc,$ef,$ee,$dc,$ba,$88,$76
-    db $54,$32,$11,$12,$34,$56,$77,$88
+    ; One rounded impact and a smaller trailing lobe, with silence at
+    ; both ends. The hardware length expires before this wave can repeat.
+    db $00,$13,$6a,$df,$eb,$74,$21,$12
+    db $34,$55,$43,$21,$00,$00,$00,$00
 
 StopHeartbeat:
     xor a
-    ldh [rAUD3ENA],a
+    ldh [rAUD3LEVEL],a ; mute without switching the DAC off
     ret
 
 HeartbeatFirst:
-    ld c,$20 ; stronger first beat, at about 80 Hz
-    ld b,$cd
+    ld c,$20 ; stronger first beat
     jr HeartbeatStrike
 HeartbeatSecond:
-    ld c,$40 ; quieter second beat, at about 67 Hz
-    ld b,$55
+    ld c,$40 ; quieter second beat
 HeartbeatStrike:
-    call StopHeartbeat
-    ld a,$80
-    ldh [rAUD3ENA],a
-    ld a,$f5 ; 11 length ticks, about 43 ms; stops without CPU intervention
+    ldh a,[rAUDENA]
+    bit 2,a
+    ret nz ; don't retrigger a running wave on DMG
+    ld a,$f9 ; seven 256-Hz ticks: no second pass through the waveform
     ldh [rAUD3LEN],a
     ld a,c
     ldh [rAUD3LEVEL],a
-    ld a,b
+    xor a ; slowest wave clock: one nibble every ~0.98 ms
     ldh [rAUD3LOW],a
-    ld a,$c4 ; frequency high bits, length enabled, trigger
+    ld a,$c0 ; trigger, length enabled, low pitch
     ldh [rAUD3HIGH],a
     ret
 

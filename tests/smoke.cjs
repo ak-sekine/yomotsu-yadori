@@ -356,8 +356,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   crystalShows(0,false);
 
   // Sample the actual APU channels, not just the distance/phase variables.
-  const audioChannels = () => read(0xff26)&12;
   const loudness = () => (read(0xff1c)>>5)&3;
+  const audioChannels = () => read(0xff26)&(loudness() ? 12 : 8);
   for (const [enemy,half] of [[32,28],[2,64],[21,128]]) {
     setupGhost(29,enemy,0,79,245);
     run(24);
