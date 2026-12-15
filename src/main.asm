@@ -1304,6 +1304,8 @@ BuildImage:
     jr z, .dark
     cp ST_CLEAR
     jr z,.ending
+    cp ST_CAUGHT
+    jr z,.caught
     cp ST_INTRO
     jr nz,.pose
     ld hl, DEMO_CELL_COUNT*4+2 ; the innkeeper in the safe hub
@@ -1329,6 +1331,9 @@ BuildImage:
     jr .view
 .ending:
     ld hl, DEMO_CELL_COUNT*4+1
+    jr .view
+.caught:
+    ld hl,DEMO_CAPTURE_VIEW
 .view:
     ld a,l
     ld [wViewPending],a

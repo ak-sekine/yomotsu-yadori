@@ -82,3 +82,13 @@ def seated_character(kind, height):
 
 def mountain(size):
     return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)
+
+
+def spirit_closeup(size):
+    # The source is framed at the same ratio as the illustration window.
+    # Dark hair and background should collapse to the same ink tone, leaving
+    # more of the private Game Boy tiles available for the eyes and face.
+    plate = ImageOps.fit(_atlas('spirit-closeup-photo.png'), size, Image.Resampling.LANCZOS)
+    light = ImageOps.autocontrast(plate, cutoff=2)
+    return light.point([3 if n < 76 else 2 if n < 134 else 1 if n < 197 else 0
+                        for n in range(256)])

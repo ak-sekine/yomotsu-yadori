@@ -8,7 +8,7 @@ from functools import lru_cache
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import photo, wooddoor, shoji_window, seated_character, mountain as photo_mountain
+from photo_art import photo, wooddoor, shoji_window, seated_character, spirit_closeup, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -642,6 +642,9 @@ def generate(out):
     common.extend(t for t,_ in freq.most_common() if t not in captions_used)
     common=common[:128]
     shared={t:128+i for i,t in enumerate(common)}
+    # Do not change the shared palette/tile choices for the normal room views.
+    capture_view = len(scenes)
+    scenes.append(scene_tiles(spirit_closeup((VIEW_WIDTH, VIEW_HEIGHT))))
     pixels=list(tw)
 
     def encode(indices):
@@ -656,6 +659,7 @@ def generate(out):
            f'ASSERT DEMO_ROW_WIDTH == {VIEW_WIDTH//TILE_SIZE}',
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
+           f'DEF DEMO_CAPTURE_VIEW EQU {capture_view}',
            'SECTION "Shared artwork", ROMX',
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
            'SECTION "Prototype panels", ROMX, BANK[1]',

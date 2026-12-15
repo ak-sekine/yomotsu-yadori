@@ -266,8 +266,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const verifyView = () => {
     const viewIndex = () => val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
     const intro = val('wState')===4;
+    const caught = val('wState')===5;
     const room = roomExit(val('wLocation'))!==255;
-    const pose=intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
+    const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
                   val('wLocation')*4+(room ? 0 : val('wFacing'));
     // A rapid turn/step can leave one picture in the middle of a VRAM
     // transfer. Bound the wait, then verify the exact pose and art bytes.
@@ -278,7 +279,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
     const heading=room ? roomExit(val('wLocation'))^2 : val('wFacing');
     const hud=romOffset('DemoCompass')+heading*4;
-    if (!intro) expected.set(rom.subarray(hud,hud+3),width-3);
+    if (!intro && !caught) expected.set(rom.subarray(hud,hud+3),width-3);
     if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
@@ -690,6 +691,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('A'); run(24);
   assert.equal(val('wState'),5,'coming out on the same tile applies normal contact');
   panelShows('Caught');
+  verifyView(); verifyCrystal(); shot('caught-closet-closeup');
 
   setupGhost(0,68,1,68,80,4);
   setVal('wFacing',2); setVal('wGhostSearchCount',0); run(20);
@@ -704,6 +706,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
 
   setupGhost(30,29,1,30,1,2); run(24);
   panelShows('Caught');
+  verifyView(); verifyCrystal(); shot('caught-corridor-closeup');
   setVal('wReturned',1); setVal('wInventory',3); press('A');
   assert.equal(val('wLocation'),81);
   assert.equal(val('wInventory'),1,'retry preserves only items already returned to the hub');
