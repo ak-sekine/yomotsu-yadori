@@ -1,6 +1,12 @@
 INCLUDE "hardware.inc"
 INCLUDE "input.inc"
 
+DEF rHeartTIMA EQU $ff05
+DEF rHeartTMA EQU $ff06
+DEF rHeartTAC EQU $ff07
+DEF rHeartIF EQU $ff0f
+DEF rHeartIE EQU $ffff
+
 DEF MBC5_RAM_ENABLE EQU $0000
 DEF MBC5_ROM_BANK_LO EQU $2000
 DEF MBC5_ROM_BANK_HI EQU $3000
@@ -92,6 +98,7 @@ wHasCrystal:: ds 1
 wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
 wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
 wCrystalDim:: ds 1
+wHeartbeatSample:: ds 2
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wGhostWarn:: ds 1
 wStamina:: ds 1
@@ -111,6 +118,9 @@ wBgSelect:: ds 1
 wImageTileMode:: ds 1
 wDrawRow:: ds 1
 wImage:: ds DEMO_ROW_WIDTH * (DEMO_VIEW_ROWS + DEMO_TEXT_ROWS)
+
+SECTION "Heartbeat timer vector", ROM0[$0050]
+    jp HeartbeatSampleInterrupt
 
 SECTION "ROM Header", ROM0[$0100]
     nop
@@ -189,7 +199,9 @@ Main:
     ldh [rLCDC], a
 .loop:
     call WaitVBlank
+    di ; keep VBlank transfers within their hardware deadline
     call DrawStep
+    ei
     call Input_Update
     call UpdateDemo
     ; Do not replace a back buffer currently being streamed to VRAM.
@@ -1117,64 +1129,97 @@ HiddenInput:
     ld [wShowArrival],a
     jp ShowHint
 
-; Wave channel: heartbeat. Noise channel: the separate capture cue.
+; A constant wave is the carrier; a 4096 Hz timer modulates the mixer
+; with an original damped impact. No looping pitched wave or click attack.
 SoundInit:
-    ld a, $80
-    ldh [rAUDENA], a
-    ld a, $77
-    ldh [rAUDVOL], a
-    ld a, $cc ; wave and noise to both speakers
-    ldh [rAUDTERM], a
     xor a
-    ldh [rAUD3ENA],a ; wave RAM can only be filled while the DAC is off
-    ldh [rAUD3LEVEL],a
-    ld hl, HeartbeatWave
-    ld de, _AUD3WAVERAM
-    ld bc, 16
-    call CopyRAM
+    ldh [rHeartIE],a
+    ldh [rHeartTAC],a
     ld a,$80
-    ldh [rAUD3ENA],a ; keep the DAC on to avoid pops at the start of each hit
+    ldh [rAUDENA],a
+    ld a,$77
+    ldh [rAUDVOL],a
+    ld a,$cc ; PCM carrier and separate capture sound, both speakers
+    ldh [rAUDTERM],a
+    xor a
+    ldh [rAUD3ENA],a
+    ldh [rAUD3LEVEL],a
+    ld hl,_AUD3WAVERAM
+    ld b,16
+    ld a,$ff
+.wave:
+    ld [hli],a
+    dec b
+    jr nz,.wave
+    ld a,$80
+    ldh [rAUD3ENA],a
+    xor a
+    ldh [rAUD3LOW],a
+    ld a,$80 ; start constant carrier without hardware length
+    ldh [rAUD3HIGH],a
     ret
 
-HeartbeatWave:
-    ; Rounded bass plus a quieter second harmonic so a small speaker
-    ; still carries the impact. Start near zero to avoid a click.
-    db $00,$13,$57,$9b,$cd,$ef,$ff,$ff
-    db $ff,$ff,$ff,$ed,$cb,$97,$53,$10
-
 StopHeartbeat:
+    di
     xor a
-    ldh [rAUD3LEVEL],a ; mute without switching the DAC off
+    ldh [rHeartTAC],a
+    ldh [rHeartIE],a
+    ldh [rAUD3LEVEL],a
+    ld a,$77 ; leave the capture cue at its existing volume
+    ldh [rAUDVOL],a
     ret
 
 HeartbeatFirst:
-    ld b,$b7 ; approximately 112 Hz
-    ld c,$f1 ; about 59 ms
-    jr HeartbeatStrike
+    ld hl,HeartbeatPCMFirst
+    jr HeartbeatStart
 HeartbeatSecond:
-    ld b,$8a ; approximately 104 Hz
-    ld c,$f4 ; about 47 ms
-HeartbeatStrike:
-    ldh a,[rAUDENA]
-    bit 2,a
-    ret nz ; don't retrigger a running wave on DMG
-    ld a,c
-    ldh [rAUD3LEN],a
-    ld a,$40 ; soft edges, then the body rises to full level
-    ldh [rAUD3LEVEL],a
-    ld a,b
-    ldh [rAUD3LOW],a
-    ld a,$c5 ; trigger, length enabled, frequency high bits
-    ldh [rAUD3HIGH],a
-    ret
-HeartbeatBody:
+    ld hl,HeartbeatPCMSecond
+HeartbeatStart:
+    call StopHeartbeat
+    ld a,l
+    ld [wHeartbeatSample],a
+    ld a,h
+    ld [wHeartbeatSample+1],a
+    xor a
+    ldh [rAUDVOL],a
     ld a,$20
     ldh [rAUD3LEVEL],a
+    ldh a,[rHeartIF]
+    res 2,a
+    ldh [rHeartIF],a
+    ld a,$ff
+    ldh [rHeartTMA],a
+    ldh [rHeartTIMA],a
+    ld a,4 ; timer interrupt only / 4096 Hz
+    ldh [rHeartIE],a
+    ldh [rHeartTAC],a
+    ei
     ret
-HeartbeatFade:
-    ld a,$40
-    ldh [rAUD3LEVEL],a
-    ret
+
+HeartbeatSampleInterrupt:
+    push af
+    push hl
+    ld a,[wHeartbeatSample+1]
+    ld h,a
+    ld a,[wHeartbeatSample]
+    ld l,a
+    ld a,[hli]
+    cp $ff
+    jr z,.end
+    ldh [rAUDVOL],a
+    ld a,l
+    ld [wHeartbeatSample],a
+    ld a,h
+    ld [wHeartbeatSample+1],a
+.done:
+    pop hl
+    pop af
+    reti
+.end:
+    call StopHeartbeat
+    jr .done
+
+INCLUDE "heartbeat.inc"
 
 CaughtSound:
     ld a, $35
@@ -1405,14 +1450,6 @@ CrystalTick:
     jr nc,.flip
     cp 7 ; second beat about 117 ms after the first
     jp z,HeartbeatSecond
-    cp 1
-    jp z,HeartbeatBody
-    cp 8
-    jp z,HeartbeatBody
-    cp 3
-    jp z,HeartbeatFade
-    cp 9
-    jp z,HeartbeatFade
     ret
 .flip:
     ld hl,wCrystalDim
