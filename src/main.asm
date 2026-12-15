@@ -1386,7 +1386,7 @@ DrawCrystal:
     ld e,CRYSTAL_NEAR_FRAMES
     jr .phase
 .direction:
-    ; Find the world bearing, then rotate it into Mio’s view. The pulse
+    ; Find the world bearing, then rotate it into the player’s view. The pulse
     ; still reflects distance through the corridor.
     call CrystalCoordinates
     ld a,[hli]
@@ -1415,7 +1415,14 @@ DrawCrystal:
     add 3
     ld d,a
 .bearing:
-    ld a,[wFacing] ; indoors this is the fixed direction away from the door
+    ; The room view faces away from the entrance. From the closet the
+    ; player looks back toward it, without changing the room's saved pose.
+    ld a,[wState]
+    cp ST_HIDE
+    ld a,[wFacing]
+    jr nz,.viewBearing
+    xor 2
+.viewBearing:
     ld c,a
     add a
     add a

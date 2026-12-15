@@ -253,7 +253,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     }
     const xy=romOffset('DemoCrystalXY');
     const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
-    const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1], facing=val('wFacing');
+    const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1];
+    const facing=val('wState')===3 ? roomExit(val('wLocation')) : val('wFacing');
     const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
     const inRange=val('wEnemy')===val('wLocation') || routeDistance()<=9;
     const mask=inRange ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
@@ -510,14 +511,22 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setupGhost(0,37,2,0,245,3);
   setVal('wFacing',2);
   run(20);
+  const checkBrightOrb = mask => {
+    setVal('wCrystalFrame',0); setVal('wDirty',1);
+    run(8); crystalShows(mask,false);
+  };
+  checkBrightOrb(12); // the doorway ghost is behind the room view
   hideInCloset();
   run(24);
   assert.equal(val('wState'),3,'being adjacent does not block hiding');
   assert.equal(val('wEnemy'),37);
   panelShows('Hidden'); verifyCrystal();
+  checkBrightOrb(3); // in the closet, the same ghost is in front
   press('A'); run(24);
   assert.equal(val('wState'),2,'the doorway ghost does not block leaving the closet');
   assert.equal(val('wEnemy'),37);
+  assert.equal(val('wFacing'),roomExit(0)^2,'emerging keeps the original room pose');
+  checkBrightOrb(12);
 
   // The ghost can enter the room without seeing or catching the covered
   // player. The crystal warns in all four quadrants at the fastest rate.
