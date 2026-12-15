@@ -1137,10 +1137,10 @@ SoundInit:
     ret
 
 HeartbeatWave:
-    ; One rounded impact and a smaller trailing lobe, with silence at
-    ; both ends. The hardware length expires before this wave can repeat.
-    db $00,$13,$6a,$df,$eb,$74,$21,$12
-    db $34,$55,$43,$21,$00,$00,$00,$00
+    ; Rounded bass plus a quieter second harmonic so a small speaker
+    ; still carries the impact. Start near zero to avoid a click.
+    db $00,$13,$57,$9b,$cd,$ef,$ff,$ff
+    db $ff,$ff,$ff,$ed,$cb,$97,$53,$10
 
 StopHeartbeat:
     xor a
@@ -1148,22 +1148,32 @@ StopHeartbeat:
     ret
 
 HeartbeatFirst:
-    ld c,$20 ; stronger first beat
+    ld b,$b7 ; approximately 112 Hz
+    ld c,$f1 ; about 59 ms
     jr HeartbeatStrike
 HeartbeatSecond:
-    ld c,$40 ; quieter second beat
+    ld b,$8a ; approximately 104 Hz
+    ld c,$f4 ; about 47 ms
 HeartbeatStrike:
     ldh a,[rAUDENA]
     bit 2,a
     ret nz ; don't retrigger a running wave on DMG
-    ld a,$f9 ; seven 256-Hz ticks: no second pass through the waveform
-    ldh [rAUD3LEN],a
     ld a,c
+    ldh [rAUD3LEN],a
+    ld a,$40 ; soft edges, then the body rises to full level
     ldh [rAUD3LEVEL],a
-    xor a ; slowest wave clock: one nibble every ~0.98 ms
+    ld a,b
     ldh [rAUD3LOW],a
-    ld a,$c0 ; trigger, length enabled, low pitch
+    ld a,$c5 ; trigger, length enabled, frequency high bits
     ldh [rAUD3HIGH],a
+    ret
+HeartbeatBody:
+    ld a,$20
+    ldh [rAUD3LEVEL],a
+    ret
+HeartbeatFade:
+    ld a,$40
+    ldh [rAUD3LEVEL],a
     ret
 
 CaughtSound:
@@ -1395,6 +1405,14 @@ CrystalTick:
     jr nc,.flip
     cp 7 ; second beat about 117 ms after the first
     jp z,HeartbeatSecond
+    cp 1
+    jp z,HeartbeatBody
+    cp 8
+    jp z,HeartbeatBody
+    cp 3
+    jp z,HeartbeatFade
+    cp 9
+    jp z,HeartbeatFade
     ret
 .flip:
     ld hl,wCrystalDim
