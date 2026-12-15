@@ -77,7 +77,7 @@ DEF CRYSTAL_CLOSEST_FRAMES EQU 28
 DEF HEARTBEAT_RANGE EQU 6
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
-DEF DEMO_CELL_COUNT EQU 99
+DEF DEMO_CELL_COUNT EQU 102
 DEF HUB_START EQU 80
 DEF HUB_HOST EQU 81
 DEF FINAL_RITE EQU 98
@@ -92,6 +92,11 @@ wEnemy:: ds 1
 wTimer:: ds 1
 wPaused:: ds 1
 wHint:: ds 2
+wHintBank:: ds 1
+wPuzzleBits:: ds 3
+wPuzzleId:: ds 1
+wPuzzleStep:: ds 1
+wPuzzleTarget:: ds 1
 wInventory:: ds 1 ; item bits, including those found on the current trip
 wReturned:: ds 1 ; items that have safely reached the hub
 wMechanisms:: ds 1 ; box key, oil valve, wick, final latch, box unlocked
@@ -258,6 +263,10 @@ ResetPrologue:
     ld [wInventory], a
     ld [wReturned],a
     ld [wMechanisms],a
+    ld [wPuzzleBits],a
+    ld [wPuzzleBits+1],a
+    ld [wPuzzleBits+2],a
+    ld [wPuzzleStep],a
     ld [wBolt], a
     ld [wBottle], a
     ld [wGhostMode], a
@@ -588,6 +597,8 @@ MenuInput:
     jr z, .close
     cp MENU_ROOM_COMMAND
     jr z,.close
+    cp MENU_PUZZLE_START
+    jp nc,PuzzleBack
     ld a, [wCommand]
     ld [wCursor], a
     jr OpenCommands
@@ -630,10 +641,16 @@ MenuInput:
     jr z, OpenTargets
     cp MENU_ROOM_COMMAND
     jr z, OpenTargets
+    cp MENU_PUZZLE_START
+    jr nc,.puzzleChoice
     ld a,[wCursor]
     inc a
     ld [wRoomSubject],a
     dec a
+    jr .dispatch
+.puzzleChoice:
+    ld a,[wCursor]
+.dispatch:
     add a
     call OffsetHL
     ld a, [hli]
@@ -667,15 +684,22 @@ OpenTargets:
     jp Refresh
 
 MenuDefinition:
-    ; 16-byte record: panel, count, three action pointers, reserved bytes.
+    ; 16-byte record: panel, count, four action pointers, panel bank.
     ld a,[wMenu]
+    cp 36
+    jr nc,.extra
     dec a
+    ld de,MenuDefinitions
+    jr .index
+.extra:
+    sub 36
+    ld de,ExtraMenuDefinitions
+.index:
     ld l,a
     ld h,0
     REPT 4
         add hl,hl
     ENDR
-    ld de,MenuDefinitions
     add hl,de
     ret
 
@@ -704,6 +728,10 @@ InspectHost:
     jp ShowHint
 
 InspectRite:
+    ld a,[wPuzzleBits+1]
+    and %00001100
+    cp %00001100
+    jp nz,HintNeedRite
     ld a,[wReturned]
     cp ITEM_COMPLETE
     ld hl,DemoTextRiteMissing
@@ -726,6 +754,9 @@ ReadOld:
     jp ShowHint
 
 TakeMatchKey:
+    ld a,[wPuzzleBits]
+    bit 2,a
+    jp z,HintNeedKeyBox
     ld hl,wMechanisms
     bit BOX_OPEN_BIT,[hl]
     jr nz,.used
@@ -738,16 +769,31 @@ TakeMatchKey:
     ld hl,DemoTextMatchKeyUsed
     jp ShowHint
 OpenValve:
+    ld a,[wPuzzleBits]
+    bit 3,a
+    jp z,HintNeedPipe
+    bit 4,a
+    jp z,HintNeedFilter
     ld hl,wMechanisms
     set 1,[hl]
     ld hl,DemoTextValveOpen
     jp ShowHint
 PrepareWick:
+    ld a,[wPuzzleBits]
+    bit 6,a
+    jp z,HintNeedTrim
     ld hl,wMechanisms
     set 2,[hl]
     ld hl,DemoTextWickReady
     jp ShowHint
 OpenFinalLatch:
+    ld a,[wPuzzleBits]
+    bit 7,a
+    jp z,HintNeedFinalPuzzles
+    ld a,[wPuzzleBits+1]
+    and 3
+    cp 3
+    jp nz,HintNeedFinalPuzzles
     ld hl,wMechanisms
     set 3,[hl]
     ld hl,DemoTextFinalReady
@@ -784,6 +830,11 @@ GiveOil:
     bit 1,a
     ld hl,DemoTextNeedValve
     jp z,ShowHint
+    ld a,[wPuzzleBits+1]
+    bit 5,a
+    jp z,HintNeedRinse
+    bit 6,a
+    jp z,HintNeedVent
     ld b,ITEM_OIL
     ld hl,DemoTextGotOil
     jr Collect
@@ -792,6 +843,9 @@ GiveLantern:
     bit 2,a
     ld hl,DemoTextNeedWick
     jp z,ShowHint
+    ld a,[wPuzzleBits+2]
+    bit 0,a
+    jp z,HintNeedLid
     ld b,ITEM_LANTERN
     ld hl,DemoTextGotLantern
 Collect:
@@ -803,12 +857,21 @@ Collect:
     ld [wInventory],a
     jp ShowHint
 OpenBolt:
+    ld a,[wPuzzleBits]
+    bit 5,a
+    jp z,HintNeedCord
+    ld a,[wPuzzleBits+1]
+    bit 7,a
+    jp z,HintNeedWeight
     ld a,1
     ld [wBolt],a
     ld hl,DemoTextBoltOpen
     jp ShowHint
 HintHaveItem:
     ld hl,DemoTextHaveItem
+    jp ShowHint
+HintMissingBottle:
+    ld hl,DemoTextNeedBottle
     jp ShowHint
 HintNeedBolt:
     ld hl,DemoTextNeedBolt
@@ -827,6 +890,10 @@ HideInCloset:
     ld [wState], a
     jp Refresh
 ShowHint:
+    ld b,1
+ShowBankedHint:
+    ld a,b
+    ld [wHintBank],a
     ld a,l
     ld [wHint],a
     ld a,h
@@ -837,7 +904,13 @@ MACRO menu_record
     dw \1
     db \2
     dw \3, \4, \5
-    ds 7, 0
+    IF _NARG == 6
+        dw \6
+    ELSE
+        dw 0
+    ENDC
+    db BANK(\1)
+    ds 4, 0
 ENDM
 MenuDefinitions:
     menu_record DemoTextCommands, 2, 0, 0, 0
@@ -875,6 +948,122 @@ MenuDefinitions:
     menu_record DemoTextFinalPrepCloset, 2, OpenFinalLatch, HideInCloset, 0
     menu_record DemoTextGuestCloset, 2, InspectResident, HideInCloset, 0
     menu_record DemoTextItemKey, 0, 0, 0, 0
+
+PuzzleBack:
+    ld a,[wLocation]
+    ld hl,LocationTargets
+    call OffsetHL
+    ld a,[hl]
+    ld [wMenu],a
+    ld a,[wPuzzleTarget]
+    ld [wCursor],a
+    xor a
+    ld [wRoomSubject],a
+    jp Refresh
+
+; A is a puzzle id. Keep partial sequences only for this same apparatus.
+OpenPuzzle:
+    ld c,a
+    call PuzzleBit
+    and [hl]
+    jp nz,PuzzleDoneText
+    ld a,[wPuzzleId]
+    cp c
+    jr z,.same
+    xor a
+    ld [wPuzzleStep],a
+.same:
+    ld a,c
+    ld [wPuzzleId],a
+    add MENU_PUZZLE_START
+    ld [wMenu],a
+    ld a,[wCursor]
+    ld [wPuzzleTarget],a
+    xor a
+    ld [wCursor],a
+    jp Refresh
+
+; C id → HL byte and A mask, preserving C.
+PuzzleBit:
+    ld hl,wPuzzleBits
+    bit 4,c
+    jr nz,.third
+    bit 3,c
+    jr z,.byte
+    inc hl
+    jr .byte
+.third:
+    inc hl
+    inc hl
+.byte:
+    ld a,c
+    and 7
+    ld b,a
+    inc b
+    ld a,1
+    jr .test
+.shift:
+    add a
+.test:
+    dec b
+    jr nz,.shift
+    ret
+
+PuzzleChoice0:
+    xor a
+    jr PuzzleChoice
+PuzzleChoice1:
+    ld a,1
+    jr PuzzleChoice
+PuzzleChoice2:
+    ld a,2
+    jr PuzzleChoice
+PuzzleChoice3:
+    ld a,3
+PuzzleChoice:
+    ld d,a
+    ld a,[wPuzzleTarget]
+    inc a
+    ld [wRoomSubject],a
+    ld a,[wPuzzleId]
+    ld c,a
+    add a
+    add a
+    ld hl,PuzzleTrials
+    call OffsetHL
+    ld a,[wPuzzleStep]
+    call OffsetHL
+    ld a,[hli]
+    cp d
+    jr nz,.wrong
+    ld a,[hl]
+    cp $ff
+    jr z,.done
+    ld hl,wPuzzleStep
+    inc [hl]
+    jp HintNextPuzzle
+.wrong:
+    xor a
+    ld [wPuzzleStep],a
+    jp HintWrongPuzzle
+.done:
+    call PuzzleBit
+    or [hl]
+    ld [hl],a
+    xor a
+    ld [wPuzzleStep],a
+PuzzleDoneText:
+    ld a,c
+    add a
+    add c
+    ld hl,PuzzleSuccess
+    call OffsetHL
+    ld a,[hli]
+    ld b,a
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    jp ShowBankedHint
 
 ; Choose a destination other than the current tile. The LFSR seed comes
 ; from the hardware divider when the player starts/retries.
@@ -1914,12 +2103,13 @@ TextPointer:
     ld a, [wMenu]
     and a
     jr z, .hint
-    cp MENU_MATCHKEY_CLOSET
-    jr c,.menu
-    ld a,BANK(DemoTextMatchKeyCloset)
-    ld [MBC5_ROM_BANK_LO],a
-.menu:
     call MenuDefinition
+    push hl
+    ld de,11
+    add hl,de
+    ld a,[hl]
+    ld [MBC5_ROM_BANK_LO],a
+    pop hl
     ld a, [hli]
     ld h, [hl]
     ld l, a
@@ -1930,7 +2120,11 @@ TextPointer:
     ld h,[hl]
     ld l,a
     or h
-    ret nz
+    jr z,.arrival
+    ld a,[wHintBank]
+    ld [MBC5_ROM_BANK_LO],a
+    ret
+.arrival:
     ld a, [wShowArrival]
     and a
     ld hl, DemoTextIdle

@@ -38,5 +38,5 @@ obj/main.o: obj/prototype.inc obj/heartbeat.inc
 obj/heartbeat.inc: tools/generate_heartbeat.py
 	$(PYTHON) tools/generate_heartbeat.py $@
 
-obj/prototype.inc: tools/generate_prototype.py tools/photo_art.py tools/stages.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
+obj/prototype.inc: tools/generate_prototype.py tools/photo_art.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
 	$(PYTHON) tools/generate_prototype.py $@

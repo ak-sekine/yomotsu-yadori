@@ -252,7 +252,7 @@ class PrototypeViewTests(unittest.TestCase):
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 99)
+        self.assertEqual(len(CELLS), 102)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -279,7 +279,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_only_rooms_have_commands_and_each_has_a_real_partition(self):
         from stages import AT, CLOSETS, DOORS, PROPS, ROOM_SPECS
         neighbor, sight = MODEL['neighbor'], MODEL['sight_neighbor']
-        self.assertEqual(len(ROOM_SPECS), 26)
+        self.assertEqual(len(ROOM_SPECS), 29)
         self.assertTrue(set(CLOSETS) | set(PROPS) <= ROOM_SPECS.keys())
         self.assertEqual(len(DOORS), len(ROOM_SPECS))
         for cell,(entry,_) in ROOM_SPECS.items():

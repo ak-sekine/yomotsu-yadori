@@ -5,6 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
+from puzzles import ROOM_TARGETS, PUZZLES, CLUES
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -394,6 +395,8 @@ def direction_room(cell, facing):
     fixtures = [(door, ROOM_SPECS[cell][1])]
     if cell in CLOSETS:
         fixtures.append((CLOSETS[cell], 'closet'))
+    if cell in (99,100):
+        fixtures.append(((door+2)%4, 'shoji'))
     if cell in PROPS and PROPS[cell][1] in ('notice','bolt'):
         fixtures.append(((door+2)%4, PROPS[cell][1]))
     elif cell not in PROPS and cell not in ROOM_CHARACTERS and cell not in (0,HUB_START):
@@ -432,18 +435,7 @@ def direction_room(cell, facing):
 
 
 def room_subjects(cell):
-    if cell == HUB_HOST:
-        return ['person:host']
-    prop = PROPS.get(cell)
-    if prop and prop[0] == 'Laundry':
-        return ['box:striped','box:plain','person:laundry_guest']
-    if prop and prop[0] == 'Oil':
-        return ['jar:mountain','jar:wave']
-    if prop:
-        return [prop[1]]
-    if cell in ROOM_CHARACTERS:
-        return ['person:'+ROOM_CHARACTERS[cell]]
-    return []
+    return [art for _,_,art in ROOM_TARGETS.get(cell, ())]
 
 
 def subject_scene(cell, subject):
@@ -453,9 +445,11 @@ def subject_scene(cell, subject):
         figure,mask = seated_character(subject.split(':',1)[1],38)
         im.paste(figure,((VIEW_WIDTH-figure.width)//2,56-figure.height),mask)
         return im
+    if subject == 'closet':
+        return im
     if ':' in subject:
         kind,mark = subject.split(':',1)
-        art = room_fixture('matches' if kind=='box' else 'jars').resize((61,38),Image.Resampling.NEAREST)
+        art = room_fixture({'box':'matches', 'jar':'jars', 'lantern':'lantern'}[kind]).resize((61,38),Image.Resampling.NEAREST)
         im.paste(art,(50,18))
         dr = ImageDraw.Draw(im)
         if kind=='box':
@@ -463,6 +457,13 @@ def subject_scene(cell, subject):
             if mark=='striped':
                 for x in range(75,90,3):
                     dr.line((x,32,x,39),fill=3)
+        elif kind == 'lantern':
+            dr.rectangle((73,31,89,43),fill=1,outline=3)
+            if mark == 'moon':
+                dr.ellipse((77,33,85,41),fill=3)
+                dr.ellipse((80,32,86,39),fill=1)
+            else:
+                dr.line(((81,33),(82,37),(86,37),(83,39),(84,42),(81,40),(78,42),(79,39),(76,37),(80,37),(81,33)),fill=3)
         else:
             dr.rectangle((73,31,89,42),fill=0,outline=3)
             points=((76,39),(81,34),(86,39)) if mark=='mountain' else ((76,38),(79,36),(83,39),(86,37))
@@ -679,7 +680,15 @@ def generate(out):
     blank=solid(0)
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
-    for name, lines in TEXT.items():
+    assert set(ROOM_TARGETS) == set(ROOM_SPECS)
+    assert all(len(targets) == 4 and len({t[0] for t in targets}) == 4 for targets in ROOM_TARGETS.values())
+    choices = {f'Inspect{c}': tuple(' '+t[0] for t in targets) for c,targets in ROOM_TARGETS.items()}
+    game_text = {**CLUES, **choices}
+    for i,(_,options,sequence,success) in enumerate(PUZZLES):
+        assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
+        game_text[f'PuzzleChoices{i}'] = tuple(' '+o for o in options)
+        game_text[f'PuzzleSolved{i}'] = success
+    for name, lines in {**TEXT, **game_text}.items():
         if len(lines) > TEXT_LINES:
             raise ValueError(f'{name}: more than {TEXT_LINES} lines')
         mat=[
@@ -800,13 +809,17 @@ def generate(out):
     capture_view = len(scenes)
     scenes.append(scene_tiles(spirit_closeup((VIEW_WIDTH, VIEW_HEIGHT))))
     subject_views = {}
+    subject_scene_ids = {}
     for cell in sorted(ROOM_SPECS):
         choices = room_subjects(cell)
         if choices:
             subject_views[cell] = []
             for subject in choices:
-                subject_views[cell].append(len(scenes))
-                scenes.append(scene_tiles(subject_scene(cell,subject)))
+                frame=tuple(scene_tiles(subject_scene(cell,subject)))
+                if frame not in subject_scene_ids:
+                    subject_scene_ids[frame]=len(scenes)
+                    scenes.append(frame)
+                subject_views[cell].append(subject_scene_ids[frame])
     pixels=list(tw)
 
     def encode(indices):
@@ -830,7 +843,7 @@ def generate(out):
            f'DEF DEMO_TRANSPARENT_TILE EQU ${shared[blank]:02x}']
     room_target_panels = {"MatchKeyCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset","ItemKey"}
     for name,data in captions.items():
-        if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels:
+        if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text:
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
     cols = VIEW_WIDTH//TILE_SIZE
     parts += ['DemoSpottedRow:', db([shared[k] for k in captions['SpottedWarning'][7*cols:9*cols]])]
@@ -879,7 +892,7 @@ def generate(out):
                                    if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
               'DemoRoomSubjectViews:',dw([f'RoomSubject{c}' if c in subject_views else '0' for c in range(len(CELLS))]),
               *[line for c,indices in subject_views.items() for line in
-                 (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(3-len(indices))]))],
+                 (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(4-len(indices))]))],
               'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
@@ -891,18 +904,7 @@ def generate(out):
                                      for value in (dst,face^2,mask)]),
               'LocationTargets:']
     for c in range(len(CELLS)):
-        inspect = 'MENU_'+PROPS[c][0].upper() if c in PROPS else 'MENU_EMPTY'
-        if c in RESIDENTS:
-            assert inspect in ('MENU_EMPTY','MENU_LAUNDRY'), 'resident shares an unsupported menu'
-            inspect = 'MENU_GUEST' if inspect == 'MENU_EMPTY' else 'MENU_LAUNDRY_GUEST'
-        if c in CLOSETS:
-            if inspect == 'MENU_EMPTY':
-                inspect = 'MENU_HIDE_CLOSET'
-            else:
-                assert inspect in ('MENU_MATCHKEY','MENU_BOTTLE','MENU_LANTERNCHECK',
-                                   'MENU_FINALPREP','MENU_GUEST'), 'unsupported closet combination'
-                inspect += '_CLOSET'
-        parts += ['    db '+inspect]
+        parts += [f'    db MENU_INSPECT_{c}' if c in ROOM_TARGETS else '    db MENU_EMPTY']
     parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]
     parts += ['SECTION "Pursuit routes", ROMX',
               'DemoPursuit:',dw([f'DemoPath{i}' for i in range(len(CELLS))])]
@@ -913,6 +915,42 @@ def generate(out):
     for i in range(len(CELLS)):
         checks = search_candidates(i)
         parts += [f'DemoSearch{i}:', db([len(checks),*checks])]
+    # Menus share the regular four-line caption layout. Each label records
+    # its own ROM bank; all input callbacks are in fixed ROM.
+    parts += ['SECTION "Room and puzzle commands", ROM0', 'ExtraMenuDefinitions:']
+    index = 36
+    for c, targets in sorted(ROOM_TARGETS.items()):
+        parts += [f'DEF MENU_INSPECT_{c} EQU {index}',
+                  f'    menu_record DemoTextInspect{c}, 4, '+', '.join(
+                      ('Hint'+action if action in CLUES else action) for _,action,_ in targets)]
+        index += 1
+    parts += [f'DEF MENU_PUZZLE_START EQU {index}']
+    for i,(_,options,_,_) in enumerate(PUZZLES):
+        actions = [f'PuzzleChoice{j}' for j in range(len(options))]
+        parts += [f'    menu_record DemoTextPuzzleChoices{i}, {len(options)}, '+', '.join(actions+['0']*(4-len(actions)))]
+    for key in CLUES:
+        parts += [f'Hint{key}:',f'    ld hl,DemoText{key}',f'    ld b,BANK(DemoText{key})','    jp ShowBankedHint']
+    for i in range(len(PUZZLES)):
+        parts += [f'Puzzle{i}:']
+        prereq = {0:(12,'NeedCatch'),1:(0,'NeedTag'),2:(1,'NeedCover'),8:(7,'NeedAir'),11:(10,'NeedStand')}
+        if i in prereq:
+            other, hint = prereq[i]
+            parts += [f'    ld a,[wPuzzleBits+{other//8}]', f'    bit {other%8},a',f'    jp z,Hint{hint}']
+        if i == 13:
+            parts += ['    ld a,[wBottle]', '    and a', '    jp z,HintMissingBottle']
+        parts += [f'    ld a,{i}','    jp OpenPuzzle']
+    parts += ['PuzzleTrials:']
+    for i,(_,options,sequence,_) in enumerate(PUZZLES):
+        # Fixed size: three steps, then the terminator. Steps are choice indices.
+        assert len(sequence) <= 3
+        parts += [db([*sequence,*([255]*(4-len(sequence)))])]
+    parts += ['PuzzleSuccess:']
+    for i in range(len(PUZZLES)):
+        parts += [f'    db BANK(DemoTextPuzzleSolved{i})',f'    dw DemoTextPuzzleSolved{i}']
+    for i,(name,_) in enumerate(game_text.items()):
+        if i%70 == 0:
+            parts += [f'SECTION "Room and puzzle captions {i//70}", ROMX']
+        parts += [f'DemoText{name}:',db([shared[k] for k in captions[name]])]
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text('\n'.join(parts)+'\n')
     print(f'{len(common)} shared tiles and up to {max(counts)} per view; {len(scenes)} views, {len(captions)} panels')

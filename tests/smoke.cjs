@@ -189,6 +189,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(14);
   };
   const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
+  const menuRooms = Array.from({length:neighbors.length/4},(_,cell)=>cell).filter(cell=>roomExit(cell)!==255);
+  assert.equal(menuRooms.length,29);
+  for (const room of menuRooms) {
+    const menu=rom[romOffset('LocationTargets')+room];
+    assert.ok(menu>=36);
+    const record=romOffset('ExtraMenuDefinitions')+(menu-36)*16;
+    assert.equal(rom[record+2],4,'four targets exist for room '+room);
+    assert.ok([0,1,2,3].every(slot=>rom.readUInt16LE(record+3+2*slot)!==0));
+  }
   const routeDistance = () => {
     // Independent shortest path over door/corridor adjacencies.
     const source=val('wEnemy'), target=val('wLocation');
@@ -778,10 +787,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // interaction menus. Suppress random patrol only after testing each transfer.
   setVal('wReturned',0); setVal('wInventory',0);
   setVal('wMechanisms',0); setVal('wBolt',0); setVal('wBottle',0);
+  setVal('wPuzzleBits',0); emu._emulator_write_mem(e,symbol('wPuzzleBits')+1,0);
   run(35); panelShows('Arrival81'); verifyView();
   assert.equal(val('wRoomSubject'),0,'the host is not drawn on arrival');
   shot('hub-host-before-inspection');
-  keys('A','A'); run(24); panelShows('Host',0); verifyView();
+  keys('A','A'); run(24); panelShows('Inspect81',0); verifyView();
   assert.equal(val('wRoomSubject'),0,'selecting the inspect command does not reveal the host');
   press('A'); run(24); panelShows('Host1'); verifyView();
   assert.equal(val('wRoomSubject'),1,'selecting the person shows their portrait with the response');
@@ -802,6 +812,27 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     else assert.equal(val('wGhostMode'),mode);
     verifyView();
   };
+  const walk = to => {
+    const start=val('wLocation'), seen=new Set([start]), queue=[[start,[]]];
+    for (const [cell,path] of queue) {
+      if (cell===to) { route(...path); return; }
+      for (const next of neighbors.subarray(cell*4,cell*4+4)) {
+        if (next===255 || seen.has(next)) continue;
+        seen.add(next); queue.push([next,[...path,next]]);
+      }
+    }
+    assert.fail('no walkable route to '+to);
+  };
+  const choose = (cell,target,id,sequence) => {
+    for (const [j,choice] of sequence.entries()) {
+      check(cell,target);
+      panelShows('PuzzleChoices'+id,0);
+      for(let i=0;i<choice;i++) press('down');
+      press('A'); run(24);
+      panelShows(j===sequence.length-1?'PuzzleSolved'+id:'NextPuzzle');
+      assert.equal(val('wRoomSubject'),target+1,'response reveals the chosen object, not the choice index');
+    }
+  };
   const safe = () => { setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
   route(83,84); through(1,84); panelShows('GateLocked');
   route(83,86); through(0,86); panelShows('FinalLocked');
@@ -812,7 +843,21 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(4); panelShows('MatchLocked');
   check(4,1); panelShows('WrongMatch');
   check(4,2); panelShows('GuestLaundry'); verifyView();
-  route(32,30,29,5); check(5); panelShows('GotMatchKey');
+  walk(5); check(5); panelShows('NeedKeyBox');
+  check(5,2); panelShows('NeedCover');
+  walk(3); check(3,1); panelShows('NeedTag');
+  walk(0); check(0,1); panelShows('DrawerClue');
+  walk(1); check(1,1); panelShows('NeedCatch');
+  walk(19); choose(19,1,12,[0]);
+  walk(1); check(1,1); panelShows('PuzzleChoices0',0);
+  press('B'); run(24); panelShows('Inspect1',1);
+  press('A'); run(24); panelShows('PuzzleChoices0',0);
+  press('A'); run(24); panelShows('WrongPuzzle');
+  choose(1,1,0,[1]);
+  walk(3); choose(3,1,1,[0]);
+  walk(18); check(18,1); panelShows('KnobClue');
+  walk(5); choose(5,2,2,[0,2,1]);
+  check(5); panelShows('GotMatchKey');
   assert.equal(val('wMechanisms') & 17, 1, 'picking up the key does not open the distant box');
   assert.equal(val('wInventory'),0, 'the key is not a ritual item');
   keys('A','down','A'); run(25); panelShows('ItemKey'); keys('B','B');
@@ -834,10 +879,16 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // Take the lantern before oil to prove the chapters are independent.
   route(85); through(3,17,1); safe();
   route(71,72,73); go([0],73); run(24); panelShows('NeedBolt');
-  route(74,75,70,13); check(13); panelShows('BoltOpen');
+  route(74,75,70,13); check(13); panelShows('NeedCord');
+  choose(13,1,5,[0,1]); check(13); panelShows('NeedWeight');
+  walk(24); choose(24,1,15,[1]);
+  walk(13); check(13); panelShows('BoltOpen');
   route(70,75,74,73,15); check(15); panelShows('NeedWick');
-  route(73,72,71,14); check(14); panelShows('WickReady');
-  route(71,72,73,15); check(15); panelShows('GotLantern');
+  route(73,72,71,14); check(14); panelShows('NeedTrim');
+  choose(14,2,6,[1]); check(14); panelShows('WickReady');
+  route(71,72,73,15); check(15,1); panelShows('WrongLantern');
+  check(15); panelShows('NeedLid');
+  choose(15,2,16,[2]); check(15); panelShows('GotLantern');
   assert.equal(val('wInventory'),5);
   keys('A','down','A'); run(25); panelShows('ItemMatchLantern'); keys('B','B');
   route(73,72,71,17); through(3,85); assert.equal(val('wReturned'),5);
@@ -848,15 +899,27 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(8); panelShows('NeedBottle');
   route(53,51,49,47,46,45,44,9); check(9); assert.equal(val('wBottle'),1);
   route(44,45,46,47,49,51,53,8); check(8); panelShows('NeedValve');
-  route(53,59,58,57,56,55,54,52,50,7); check(7); panelShows('ValveOpen');
-  route(50,52,54,55,56,57,58,59,53,8); check(8); panelShows('GotOil');
+  route(53,59,58,57,56,55,54,52,50,7); check(7); panelShows('NeedPipe');
+  choose(7,1,3,[1]); check(7); panelShows('NeedFilter');
+  choose(7,2,4,[0]); check(7); panelShows('ValveOpen');
+  route(50,52,54,55,56,57,58,59,53,8); check(8); panelShows('NeedRinse');
+  walk(9); choose(9,3,13,[0]);
+  walk(8); check(8); panelShows('NeedVent');
+  walk(10); choose(10,1,14,[1]);
+  walk(8); check(8); panelShows('GotOil');
   assert.equal(val('wInventory'),7);
   route(53,59,58,57,56,55,54); through(3,84); panelShows('HubAll');
   assert.equal(val('wReturned'),7); assert.equal(val('wGhostMode'),0);
   route(83,86); through(0,87,1); safe(); shot('final-entry');
   route(88,89,90,91); go([1],91); run(24); panelShows('NeedFinalPrep');
-  route(92,93,97); check(97); panelShows('FinalReady');
-  route(93,92,91,98); verifyView();
+  route(92,93,97); check(97); panelShows('NeedFinalPuzzles');
+  walk(99); choose(99,0,7,[1]);
+  walk(100); choose(100,0,8,[1]);
+  walk(97); choose(97,2,9,[1,0,1]); check(97); panelShows('FinalReady');
+  walk(101); check(101,0); panelShows('StandClue');
+  walk(98); run(48); check(98); panelShows('NeedRite');
+  check(98,2); panelShows('NeedStand');
+  choose(98,1,10,[3]); choose(98,2,11,[1]);
   check(98); run(24); // inspection and ending use consecutive picture uploads
   assert.equal(val('wState'),6); panelShows('Clear'); shot('clear');
   // Nearby pursuit and searching keep the ordinary location caption;
@@ -871,5 +934,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),2);
     panelShows('Arrival30'); verifyCrystal();
   }
-  console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, and the final stage through the ending passed.');
+  console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, 17 choice mechanisms, four targets in every room, and the final ritual through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });

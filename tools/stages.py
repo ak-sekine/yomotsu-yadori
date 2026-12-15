@@ -38,10 +38,12 @@ HUB_START, HUB_HOST = 80, 81
 FINAL_PREP, FINAL_RITE = 97, 98
 CELLS += [(30,5),(31,5),(30,4),(31,4),(32,4),(29,4),(31,3),
           (34,4),(35,4),(36,4),(37,4),(37,3),(37,2),(36,2),(35,2),
-          (34,2),(34,3),(36,1),(38,3)]
+          (34,2),(34,3),(36,1),(38,3),
+          (35,5),(38,2),(35,1)]
 ROOM_SPECS.update({
     HUB_START: ((30,4),'fusuma'), HUB_HOST: ((31,4),'wooddoor'),
     FINAL_PREP: ((36,2),'wooddoor'), FINAL_RITE: ((37,3),'fusuma'),
+    99: ((35,4),'fusuma'), 100: ((37,2),'wooddoor'), 101: ((35,2),'fusuma'),
 })
 AT = {p:i for i,p in enumerate(CELLS)}
 def wing(x):
@@ -105,6 +107,8 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
         line = 'ひともしの したくべや。'
     elif i == FINAL_RITE:
         line = 'おくりびの ま。'
+    elif i in (99,100,101):
+        line = {99:'かぜとおしの へや。',100:'かざよけの へや。',101:'とうろうの したくべや。'}[i]
     elif i >= HUB_START:
         line = 'おもやの ろうか。' if REGIONS[i]==0 else 'みおくりとうの ろうか。'
     elif i in RESIDENTS:
