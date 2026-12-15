@@ -120,7 +120,7 @@ wUploadSource:: ds 2
 wUploadDest:: ds 2
 wShowArrival:: ds 1
 wMenu:: ds 1
-wRoomInspected:: ds 1
+wRoomSubject:: ds 1
 wCursor:: ds 1
 wCommand:: ds 1
 wDirty:: ds 1
@@ -251,7 +251,7 @@ ResetPrologue:
     ld [wHint+1], a
     ld [wShowArrival], a
     ld [wMenu], a
-    ld [wRoomInspected],a
+    ld [wRoomSubject],a
     ld [wInventory], a
     ld [wReturned],a
     ld [wMechanisms],a
@@ -362,7 +362,7 @@ SpawnSafe:
 ResetZone:
     call ResetHeartbeatRange
     xor a
-    ld [wRoomInspected],a
+    ld [wRoomSubject],a
     ld [wState],a
     ld [wGhostWarn],a
     ld [wGhostMode],a
@@ -476,10 +476,16 @@ Navigation:
     xor 2
     jr .turn
 .notBack:
-    bit 2,b ; up only moves in corridors
+    bit 2,b ; in a room, only the doorway leads anywhere
     jr z,.action
     call RoomExitDirection
+    jr z,.forward
+    ld b,a
+    ld a,[wFacing]
+    cp b
     ret nz
+    xor a
+    ld [wRoomSubject],a
 .forward:
     call PoseIndex
     push hl
@@ -520,11 +526,12 @@ Navigation:
     ld a,b
     ld [wLocation], a
     xor a
-    ld [wRoomInspected],a
+    ld [wRoomSubject],a
     ld a, 1
     ld [wShowArrival], a
 .changed:
     xor a
+    ld [wRoomSubject],a
     ld [wHint], a
     ld [wHint+1], a
     jp Refresh
@@ -532,6 +539,7 @@ Navigation:
     bit 4, b ; A opens the menu; never execute a command directly.
     ret z
     xor a
+    ld [wRoomSubject],a
     ld [wCursor], a
     ld [wHint], a
     ld [wHint+1], a
@@ -566,15 +574,6 @@ OpenCommands:
 .store:
     ld [wMenu],a
     jp Refresh
-
-LeaveRoom:
-    ld a,[wStamina]
-    and a
-    jp z,Navigation.exhausted
-    call RoomExitDirection
-    ret z
-    ld [wFacing],a
-    jp Navigation.forward
 
 MenuInput:
     ld a, [wJoyPressed]
@@ -628,7 +627,10 @@ MenuInput:
     jr z, OpenTargets
     cp MENU_ROOM_COMMAND
     jr z, OpenTargets
-    ld a, [wCursor]
+    ld a,[wCursor]
+    inc a
+    ld [wRoomSubject],a
+    dec a
     add a
     call OffsetHL
     ld a, [hli]
@@ -639,13 +641,7 @@ MenuInput:
     jp hl
 
 OpenTargets:
-    ld a, [wCursor]
-    cp 2
-    jr nz,.target
-    xor a
-    ld [wMenu],a
-    jp LeaveRoom
-.target:
+    ld a,[wCursor]
     ld [wCommand], a
     cp 1 ; inventory is independent of position
     jr nz,.local
@@ -653,11 +649,6 @@ OpenTargets:
     add MENU_ITEM_NONE
     jr .open
 .local:
-    call RoomExitDirection
-    jr z,.lookup
-    ld a,1
-    ld [wRoomInspected],a
-.lookup:
     ld a,[wLocation]
     ld hl,LocationTargets
     call OffsetHL
@@ -807,6 +798,8 @@ WrongOil:
     jp ShowHint
 HideInCloset:
     ; Taking cover is allowed even when the ghost is at the door.
+    xor a
+    ld [wRoomSubject],a
     ld a, ST_HIDE
     ld [wState], a
     jp Refresh
@@ -839,7 +832,7 @@ MenuDefinitions:
     menu_record DemoTextBottle, 1, TakeBottle, 0, 0
     menu_record DemoTextGuest, 1, InspectResident, 0, 0
     menu_record DemoTextLaundryGuest, 3, GiveMatch, WrongMatch, InspectResident
-    menu_record DemoTextRoomCommands, 3, 0, 0, 0
+    menu_record DemoTextRoomCommands, 2, 0, 0, 0
     menu_record DemoTextRoomNote, 1, ReadRoom, 0, 0
     menu_record DemoTextMatchLatch, 1, OpenMatchLatch, 0, 0
     menu_record DemoTextOilValve, 1, OpenValve, 0, 0
@@ -1338,28 +1331,43 @@ BuildImage:
     inc hl ; same room before the innkeeper speaks
     jr .view
 .pose:
-    call RoomExitDirection
-    jr nz,.room
-    call PoseIndex
-    jr .view
-.room:
-    ld a,[wRoomInspected]
+    ld a,[wPaused]
     and a
-    jr z,.unexamined
+    jr nz,.ordinary
+    ld a,[wMenu]
+    and a
+    jr nz,.ordinary
+    ld a,[wHint]
+    ld b,a
+    ld a,[wHint+1]
+    or b
+    jr z,.ordinary
+    ld a,[wRoomSubject]
+    and a
+    jr z,.ordinary
+    dec a
+    ld c,a
     ld a,[wLocation]
     add a
-    ld hl,DemoRoomInspectViews
+    ld hl,DemoRoomSubjectViews
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
     ld l,a
-    jr .view
-.unexamined:
-    ld a,[wLocation]
+    ld a,h
+    or l
+    jr z,.ordinary
+    ld a,c
+    add a
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
     ld l,a
-    ld h,0
-    add hl,hl
-    add hl,hl ; room has one canonical image, independent of facing
+    ld a,h
+    or l
+    jr nz,.view
+.ordinary:
+    call PoseIndex
     jr .view
 .dark:
     ld hl, DEMO_CELL_COUNT*4

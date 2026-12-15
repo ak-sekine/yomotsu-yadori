@@ -281,7 +281,7 @@ ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_gu
 assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
-def room_scene(cell, *, opening_host=False, inspected=True):
+def room_scene(cell, *, opening_host=False, inspected=True, default_window=True):
     """View into the room, with the entrance behind the player."""
     assert not opening_host or cell == HUB_START
     im = Image.new('L', (VIEW_WIDTH,VIEW_HEIGHT), 1)
@@ -338,7 +338,7 @@ def room_scene(cell, *, opening_host=False, inspected=True):
     # Architectural surfaces remain visible; the furnishings and people
     # are revealed only on examining, except in the scripted opening.
     if not inspected:
-        if cell not in PROPS and cell not in ROOM_CHARACTERS and cell not in (0,HUB_START):
+        if default_window and cell not in PROPS and cell not in ROOM_CHARACTERS and cell not in (0,HUB_START):
             place('shoji', (67,12,30,34))
         return im
     # A low display shelf, not the doorway, sits against the left wall.
@@ -362,6 +362,106 @@ def room_scene(cell, *, opening_host=False, inspected=True):
         figure,mask = seated_character(character, 34)
         # Same scale and floor contact as the opening scene.
         im.paste(figure, ((VIEW_WIDTH-figure.width)//2, 56-figure.height), mask)
+    return im
+
+
+def doorway_heading(cell):
+    origin = CELLS[cell]
+    entry, _ = ROOM_SPECS[cell]
+    return DIRS.index((entry[0]-origin[0],entry[1]-origin[1]))
+
+
+@lru_cache(maxsize=None)
+def room_fixture(kind):
+    pixels = wall_art(kind)
+    im = Image.frombytes('L',(128,64), bytes(pixels[x,y] for y in range(64) for x in range(128)))
+    return im.crop(im.point(lambda px: 255 if px != 1 else 0).getbbox())
+
+
+def direction_room(cell, facing):
+    # Furniture is omitted until inspected. Architectural fixtures are
+    # anchored to absolute room walls and projected onto front/side walls.
+    im = room_scene(cell, inspected=False, default_window=False)
+    door = doorway_heading(cell)
+    fixtures = [(door, ROOM_SPECS[cell][1])]
+    if cell in CLOSETS:
+        fixtures.append((CLOSETS[cell], 'closet'))
+    if cell in PROPS and PROPS[cell][1] in ('notice','bolt'):
+        fixtures.append(((door+2)%4, PROPS[cell][1]))
+    elif cell not in PROPS and cell not in ROOM_CHARACTERS and cell not in (0,HUB_START):
+        fixtures.append(((door+2)%4,'shoji'))
+    visible = {0:[], 1:[], 3:[]}
+    for heading,kind in fixtures:
+        rel = (heading-facing)%4
+        if rel in visible:
+            visible[rel].append(kind)
+    for rel,kinds in visible.items():
+        for i,kind in enumerate(kinds):
+            art = room_fixture(kind)
+            large = kind in ('wooddoor','fusuma','closet')
+            if rel == 0:
+                count = len(kinds)
+                center = 80+(i-(count-1)/2)*38
+                w = (35 if count>1 else 48) if large else (18 if kind!='shoji' else 26)
+                h = 41 if large else 20
+                im.paste(art.resize((w,h),Image.Resampling.NEAREST),
+                         (round(center-w/2),48-h if large else 17))
+            else:
+                # Side panels deepen toward the screen edge, like the
+                # room's side-wall quadrilaterals.
+                near = (i*16)//len(kinds)+1
+                far = ((i+1)*16)//len(kinds)+1
+                for x in range(near,far):
+                    t = x/18
+                    top = round(2+6*t) if large else round(13+6*t)
+                    foot = round(61-13*t) if large else round(39-6*t)
+                    u = (x-near)*art.width//(far-near)
+                    if rel == 1:
+                        u = art.width-1-u
+                    column = art.crop((u,0,u+1,art.height)).resize((1,foot-top),Image.Resampling.NEAREST)
+                    im.paste(column,(x if rel==3 else VIEW_WIDTH-1-x,top))
+    return im
+
+
+def room_subjects(cell):
+    if cell == HUB_HOST:
+        return ['person:host']
+    prop = PROPS.get(cell)
+    if prop and prop[0] == 'Laundry':
+        return ['box:striped','box:plain','person:laundry_guest']
+    if prop and prop[0] == 'Oil':
+        return ['jar:mountain','jar:wave']
+    if prop:
+        return [prop[1]]
+    if cell in ROOM_CHARACTERS:
+        return ['person:'+ROOM_CHARACTERS[cell]]
+    return []
+
+
+def subject_scene(cell, subject):
+    # An inspection close-up shows only the selected subject.
+    im = room_scene(cell, inspected=False, default_window=False)
+    if subject.startswith('person:'):
+        figure,mask = seated_character(subject.split(':',1)[1],38)
+        im.paste(figure,((VIEW_WIDTH-figure.width)//2,56-figure.height),mask)
+        return im
+    if ':' in subject:
+        kind,mark = subject.split(':',1)
+        art = room_fixture('matches' if kind=='box' else 'jars').resize((61,38),Image.Resampling.NEAREST)
+        im.paste(art,(50,18))
+        dr = ImageDraw.Draw(im)
+        if kind=='box':
+            dr.rectangle((72,31,90,40),fill=1,outline=3)
+            if mark=='striped':
+                for x in range(75,90,3):
+                    dr.line((x,32,x,39),fill=3)
+        else:
+            dr.rectangle((73,31,89,42),fill=0,outline=3)
+            points=((76,39),(81,34),(86,39)) if mark=='mountain' else ((76,38),(79,36),(83,39),(86,37))
+            dr.line(points,fill=3)
+        return im
+    art = room_fixture(subject)
+    im.paste(art.resize((60,38),Image.Resampling.NEAREST),(50,18))
     return im
 
 
@@ -594,8 +694,7 @@ def generate(out):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
                 for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
-    scenes = [scene_tiles(room_scene(p, inspected=False) if p in ROOM_SPECS else view(p,d))
-              if p not in ROOM_SPECS or d == 0 else None
+    scenes = [scene_tiles(direction_room(p,d) if p in ROOM_SPECS else view(p,d))
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
                   (closet_dark(), mountain(), room_scene(HUB_START,opening_host=True), room_scene(HUB_START)))
@@ -692,10 +791,14 @@ def generate(out):
     # Do not change the shared palette/tile choices for the normal room views.
     capture_view = len(scenes)
     scenes.append(scene_tiles(spirit_closeup((VIEW_WIDTH, VIEW_HEIGHT))))
-    inspect_views = [0]*len(CELLS)
+    subject_views = {}
     for cell in sorted(ROOM_SPECS):
-        inspect_views[cell] = len(scenes)
-        scenes.append(scene_tiles(room_scene(cell)))
+        choices = room_subjects(cell)
+        if choices:
+            subject_views[cell] = []
+            for subject in choices:
+                subject_views[cell].append(len(scenes))
+                scenes.append(scene_tiles(subject_scene(cell,subject)))
     pixels=list(tw)
 
     def encode(indices):
@@ -766,7 +869,9 @@ def generate(out):
                  for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),
               'DemoRoomExits:',db([next((d for d in range(4) if neighbor(CELLS[c],d) != 255),255)
                                    if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
-              'DemoRoomInspectViews:',dw([str(idx) for idx in inspect_views]),
+              'DemoRoomSubjectViews:',dw([f'RoomSubject{c}' if c in subject_views else '0' for c in range(len(CELLS))]),
+              *[line for c,indices in subject_views.items() for line in
+                 (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(3-len(indices))]))],
               'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),

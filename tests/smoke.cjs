@@ -158,7 +158,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const staminaShows = (amount,offset=0) =>
     assert.deepEqual(Buffer.from(background().slice(offset,offset+11)),staminaRow(amount));
-  const leaveRoom = () => keys('A','up','A'); // wrap to へやを でる
+  const leaveRoom = () => { face(roomExit(val('wLocation'))); press('up'); };
   const go = (directions, location) => {
     for (const direction of directions) {
       if (!val('wStamina')) {
@@ -269,10 +269,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const caught = val('wState')===5;
     const room = roomExit(val('wLocation'))!==255;
     const hidden = val('wState')===3;
-    const inspected = rom.readUInt16LE(romOffset('DemoRoomInspectViews')+2*val('wLocation'));
+    const targets = rom.readUInt16LE(romOffset('DemoRoomSubjectViews')+2*val('wLocation'));
+    const hint = val('wHint') || read(symbol('wHint')+1);
+    const subject=targets && hint && val('wRoomSubject') && !val('wMenu') && !val('wPaused')
+      ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
     const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
                   hidden ? neighbors.length :
-                  room && val('wRoomInspected') ? inspected : val('wLocation')*4+(room ? 0 : val('wFacing'));
+                  subject || val('wLocation')*4+val('wFacing');
     // A rapid turn/step can leave one picture in the middle of a VRAM
     // transfer. Bound the wait, then verify the exact pose and art bytes.
     for(let f=0; f<24 && viewIndex()!==pose; f++) run(1);
@@ -315,7 +318,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     }
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
-        wState:mode===1 ? 0 : 2, wRoomInspected:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
+        wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
   // Check real OAM across the current map's longest unobstructed corridor.
@@ -567,7 +570,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   compassShows(1);
   crystalShows(5,false);
   press('up');
-  assert.equal(val('wLocation'),0,'up does not leave a room');
+  assert.equal(val('wLocation'),0,'up does not leave a room while facing a wall');
   press('down'); run(16);
   compassShows(3);
   verifyCrystal();
@@ -700,7 +703,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wState'),2);
   panelShows('RecoveredSearching');
   keys('A'); run(24); panelShows('RoomCommands',0);
-  keys('up','A'); run(24);
+  press('B'); leaveRoom(); run(24);
   assert.equal(val('wLocation'),36,'the room exit is usable again');
 
   // Take cover with the ghost at the doorway, and choose to leave while
@@ -776,11 +779,19 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wReturned',0); setVal('wInventory',0);
   setVal('wMechanisms',0); setVal('wBolt',0); setVal('wBottle',0);
   run(35); panelShows('Arrival81'); verifyView();
-  assert.equal(val('wRoomInspected'),0,'the host is not drawn on arrival');
+  assert.equal(val('wRoomSubject'),0,'the host is not drawn on arrival');
   shot('hub-host-before-inspection');
-  inspect(); run(22); panelShows('Host1'); verifyView();
-  assert.equal(val('wRoomInspected'),1,'inspection switches to the furnished view');
+  keys('A','A'); run(24); panelShows('Host',0); verifyView();
+  assert.equal(val('wRoomSubject'),0,'selecting the inspect command does not reveal the host');
+  press('A'); run(24); panelShows('Host1'); verifyView();
+  assert.equal(val('wRoomSubject'),1,'selecting the person shows their portrait with the response');
   shot('hub-host');
+  const oldView=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
+  press('right'); run(24); verifyView();
+  assert.equal(val('wRoomSubject'),0,'turning dismisses the response and portrait');
+  assert.notEqual(val('wViewActive')+(read(symbol('wViewActive')+1)<<8),oldView);
+  assert.equal(val('wLocation'),81,'turning remains an indoor action');
+  face(roomExit(81)); run(24); verifyView(); shot('hub-host-facing-door');
   const through = (facing,dest,mode=0) => {
     if (!val('wStamina')) run(76);
     face(facing); press('up'); run(25);
