@@ -5,7 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS
 from pathlib import Path
 from PIL import Image, ImageDraw
 from photo_art import photo, wooddoor, shoji_window, seated_character, mountain as photo_mountain
@@ -33,8 +33,8 @@ def offset(p, direction):
 def neighbor(p, d):
     dest = offset(p, d)
     nxt = AT.get(dest,255)
-    if nxt == 255:
-        return nxt
+    if nxt == 255 or REGIONS[AT[p]] != REGIONS[nxt]:
+        return 255
     if AT[p] in ROOM_SPECS or nxt in ROOM_SPECS:
         return nxt if frozenset((p,dest)) in DOORS else 255
     return nxt
@@ -55,7 +55,9 @@ def next_step(enemy, player):
                 continue
             seen.add(nxt)
             todo.append((nxt, nxt if p == enemy else first))
-    raise ValueError('disconnected cells')
+    if REGIONS[enemy] == REGIONS[player]:
+        raise ValueError(f'disconnected cells in region: {enemy}, {player}')
+    return 255
 
 def search_candidates(anchor):
     """Check rooms behind visible doors and corridor bends/junctions.
@@ -106,6 +108,8 @@ def wall_edges(pos, direction):
         return (x*rx+y*ry,x*fx+y*fy)
 
     for index,(x,y) in enumerate(CELLS):
+        if REGIONS[index] != REGIONS[pos]:
+            continue
         for heading,(dx,dy) in enumerate(DIRS):
             if (origin[0]-x)*dx+(origin[1]-y)*dy > 0:
                 continue  # see the partition from the side facing the camera
@@ -152,6 +156,7 @@ PROP_BOX = {
     'fusuma': (15,4,112,62),
     'wooddoor': (20,4,108,62), 'shelf': (23,12,105,58),
     'alcove': (30,5,98,59), 'shoji': (30,6,98,59),
+    'matches': (30,21,101,46),
 }
 
 def wall_art(kind):
@@ -162,8 +167,17 @@ def wall_art(kind):
     size = (x1-x0-3,y1-y0-3)
     # The wood, battens and iron pull all come from the same image; only
     # the dark jamb is drawn as part of the map-aligned boundary.
-    plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
-    im.paste(plate,(x0+2,y0+2))
+    if kind == 'matches':
+        # Resting matchbox: striped sleeve and an exposed match with a dark tip.
+        d.rectangle((35,24,92,42),fill=1,outline=2)
+        for x in range(41,80,9):
+            d.line((x,25,x-4,41),fill=2,width=3)
+        d.rectangle((82,26,95,42),fill=0,outline=2)
+        d.line((86,37,97,30),fill=2,width=2)
+        d.ellipse((94,26,99,31),fill=3)
+    else:
+        plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
+        im.paste(plate,(x0+2,y0+2))
     if kind in ('fusuma','closet'):
         d.line((x0+1,3,x1-1,3),fill=3)
         d.line((63,y0+2,63,y1-2),fill=3)
@@ -256,14 +270,20 @@ for room,(entry,kind) in ROOM_SPECS.items():
     for key in ((room,dr),(AT[entry],(dr+2)%4)):
         assert key not in ART
         DOOR_ART[key] = photo_fusuma() if key == NORTH_CORRIDOR_FUSUMA else wall_art(kind)
+# Portals are drawn on a solid boundary, but aren't ordinary neighbors:
+# only deliberate player movement can transfer between maps.
+for cell,heading in PORTALS:
+    assert neighbor(CELLS[cell],heading) == 255
+    assert (cell,heading) not in ART and (cell,heading) not in SHOJI_WALLS
+    DOOR_ART[cell,heading] = wall_art('wooddoor')
 ART.update(DOOR_ART)
-ROOM_CHARACTERS = {1:'host',4:'laundry_guest',20:'staff_guest',23:'old_guest'}
-assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {1}
+ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_guest'}
+assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
 def room_scene(cell, *, opening_host=False):
     """View into the room, with the entrance behind the player."""
-    assert not opening_host or cell == 0
+    assert not opening_host or cell == HUB_START
     im = Image.new('L', (VIEW_WIDTH,VIEW_HEIGHT), 1)
     dr = ImageDraw.Draw(im)
     dr.polygon(((0,0),(18,7),(18,48),(0,63)),fill=2,outline=3)
@@ -326,7 +346,9 @@ def room_scene(cell, *, opening_host=False):
             # Keep the desk/linen visible and inspectable beside the person.
             box = (109,27,31,29) if character else (57,24,51,32)
             place(PROPS[cell][1], box)
-        elif not character:
+        elif cell == 0:
+            place('futa', (57,24,51,32))
+        elif not character and cell != HUB_START:
             place('shoji', (67,12,30,34))
     if cell in CLOSETS:
         place('closet', (109,11,31,38))
@@ -570,7 +592,7 @@ def generate(out):
               if p not in ROOM_SPECS or d == 0 else None
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
-                  (closet_dark(), mountain(), room_scene(0,opening_host=True), room_scene(0)))
+                  (closet_dark(), mountain(), room_scene(HUB_START,opening_host=True), room_scene(HUB_START)))
     figure = photo('spirit',(16,24))
     figure_tiles=[tile(figure.crop((x,y,x+8,y+8)).tobytes())
                   for y in range(0,24,8) for x in range(0,16,8)]
@@ -634,8 +656,9 @@ def generate(out):
            f'ASSERT DEMO_ROW_WIDTH == {VIEW_WIDTH//TILE_SIZE}',
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
-           'SECTION "Prototype panels", ROMX, BANK[1]',
+           'SECTION "Shared artwork", ROMX',
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
+           'SECTION "Prototype panels", ROMX, BANK[1]',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}']
     for name,data in captions.items():
         if not name.startswith('Arrival') and name != 'SpottedWarning':
@@ -643,9 +666,13 @@ def generate(out):
     cols = VIEW_WIDTH//TILE_SIZE
     parts += ['DemoSpottedRow:', db([shared[k] for k in captions['SpottedWarning'][7*cols:9*cols]])]
     parts += ['SECTION "Arrival captions", ROMX, BANK[2]']
+    # Multiple corridor cells share the same arrival caption.
+    arrivals={}
     for name,data in captions.items():
         if name.startswith('Arrival'):
-            parts += [f'DemoText{name}:',db([shared[k] for k in data])]
+            arrivals.setdefault(tuple(data),[]).append(f'DemoText{name}:')
+    for data,labels in arrivals.items():
+        parts.extend([*labels,db([shared[k] for k in data])])
     counts=[]
     scene_names = []
     for idx,scene in enumerate(scenes):
@@ -681,10 +708,12 @@ def generate(out):
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoRegions:',db(REGIONS),'DemoSpawns:',db(SPAWNS),
-              'DemoPursuit:',dw([f'DemoPath{i}' for i in range(len(CELLS))])]
-    for e in range(len(CELLS)):
-        parts.extend((f'DemoPath{e}:',db([next_step(e,p) for p in range(len(CELLS))])))
-    parts += ['LocationTargets:']
+              f'ASSERT HUB_START == {HUB_START} && HUB_HOST == {HUB_HOST}',
+              'DemoGateIndex:',db([{p:i for i,p in enumerate(PORTALS)}.get((c,d),255)
+                                  for c in range(len(CELLS)) for d in range(4)]),
+              'DemoGateRecords:',db([value for dst,face,mask in PORTALS.values()
+                                     for value in (dst,face^2,mask)]),
+              'LocationTargets:']
     for c in range(len(CELLS)):
         inspect = 'MENU_'+PROPS[c][0].upper() if c in PROPS else 'MENU_EMPTY'
         if c in RESIDENTS:
@@ -693,6 +722,10 @@ def generate(out):
         hide = 'MENU_HIDE_CLOSET' if c in CLOSETS else 'MENU_EMPTY'
         parts += ['    db '+inspect+', '+hide]
     parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]
+    parts += ['SECTION "Pursuit routes", ROMX',
+              'DemoPursuit:',dw([f'DemoPath{i}' for i in range(len(CELLS))])]
+    for e in range(len(CELLS)):
+        parts.extend((f'DemoPath{e}:',db([next_step(e,p) for p in range(len(CELLS))])))
     parts += ['SECTION "Ghost search", ROMX',
               'DemoSearchLists:',dw([f'DemoSearch{i}' for i in range(len(CELLS))])]
     for i in range(len(CELLS)):

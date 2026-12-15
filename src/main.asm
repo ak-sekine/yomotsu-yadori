@@ -25,13 +25,20 @@ DEF MENU_OLDNOTE EQU 10
 DEF MENU_BOLT EQU 11
 DEF MENU_LANTERN EQU 12
 DEF MENU_BOTTLE EQU 13
-DEF MENU_ITEM_NONE EQU 14
-DEF MENU_ITEM_CLOTH EQU 15
-DEF MENU_ITEM_OIL EQU 16
-DEF MENU_ITEM_ALL EQU 17
-DEF MENU_GUEST EQU 18
-DEF MENU_LAUNDRY_GUEST EQU 19
-DEF MENU_ROOM_COMMAND EQU 20
+DEF MENU_GUEST EQU 14
+DEF MENU_LAUNDRY_GUEST EQU 15
+DEF MENU_ROOM_COMMAND EQU 16
+DEF MENU_ROOMNOTE EQU 17
+DEF MENU_MATCHLATCH EQU 18
+DEF MENU_OILVALVE EQU 19
+DEF MENU_LANTERNCHECK EQU 20
+DEF MENU_FINALPREP EQU 21
+DEF MENU_ITEM_NONE EQU 22
+DEF MENU_ITEM_ALL EQU MENU_ITEM_NONE+7
+DEF ITEM_MATCH EQU 1
+DEF ITEM_OIL EQU 2
+DEF ITEM_LANTERN EQU 4
+DEF ITEM_COMPLETE EQU 7
 DEF GHOST_PATROL EQU 1
 DEF GHOST_TRACK EQU 2
 DEF GHOST_LAST EQU 3
@@ -60,7 +67,10 @@ DEF CRYSTAL_MID_FRAMES EQU 64
 DEF CRYSTAL_FAR_FRAMES EQU 128
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
-DEF DEMO_CELL_COUNT EQU 80
+DEF DEMO_CELL_COUNT EQU 99
+DEF HUB_START EQU 80
+DEF HUB_HOST EQU 81
+DEF FINAL_RITE EQU 98
 DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
 SECTION "Prototype WRAM", WRAM0
@@ -72,7 +82,9 @@ wEnemy:: ds 1
 wTimer:: ds 1
 wPaused:: ds 1
 wHint:: ds 2
-wInventory:: ds 1 ; 0 → te-nugui → oil → lantern
+wInventory:: ds 1 ; item bits, including those found on the current trip
+wReturned:: ds 1 ; items that have safely reached the hub
+wMechanisms:: ds 1 ; match latch, oil valve, wick, final latch
 wBolt:: ds 1
 wBottle:: ds 1
 wGhostMode:: ds 1
@@ -145,10 +157,14 @@ Main:
     call Input_Init
     call ResetPrologue
     call SoundInit
+    ld a,BANK(DemoCommon)
+    ld [MBC5_ROM_BANK_LO],a
     ld hl, DemoCommon
     ld de, $8800
     ld bc, DemoCommonEnd-DemoCommon
     call CopyRAM
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
     ld a, $ff
     ld [wViewActive], a
     ld [wViewActive+1], a
@@ -189,8 +205,9 @@ Main:
     jr .loop
 
 ResetPrologue:
+    ld a,HUB_START
+    ld [wLocation],a
     xor a
-    ld [wLocation], a
     ld [wFacing], a
     ld [wIntroPage], a
     ld [wHasCrystal],a
@@ -202,6 +219,8 @@ ResetPrologue:
     ld [wShowArrival], a
     ld [wMenu], a
     ld [wInventory], a
+    ld [wReturned],a
+    ld [wMechanisms],a
     ld [wBolt], a
     ld [wBottle], a
     ld [wGhostMode], a
@@ -286,34 +305,43 @@ AdvanceIntro:
 BeginExplore:
     ld a,1
     ld [wHasCrystal],a
-    xor a
+    ld a,HUB_START
     jr SpawnSafe
 RetryStage:
-    ld a, 1
+    ld a,[wReturned]
+    ld [wInventory],a
+    ld a,HUB_HOST
 SpawnSafe:
-    ld [wLocation], a
+    ld [wLocation],a
     xor a
-    ld [wMenu], a
-    ld [wFacing], a
-    ld [wState], a
-    ld [wHint], a
-    ld [wHint+1], a
-    ld [wStaminaWait],a
+    ld [wMenu],a
+    ld [wHint],a
+    ld [wHint+1],a
+    call ResetZone
+    call RoomExitDirection
+    xor 2
+    ld [wFacing],a
+    jp Refresh
+
+; Called only when changing maps. Nothing follows the player through a
+; threshold: reset state, then start the patrol in the destination map.
+ResetZone:
+    xor a
+    ld [wState],a
     ld [wGhostWarn],a
+    ld [wGhostMode],a
+    ld [wStaminaWait],a
+    ld [wCrystalFrame],a
     ld a,STAMINA_MAX
     ld [wStamina],a
     ld a,1
     ld [wShowArrival],a
-    ; Starting and retrying place the player inside a room, not at a
-    ; threshold. Face into the room just as when arriving from the hall.
-    call RoomExitDirection
-    xor 2
-    ld [wFacing],a
-    ld a,[wInventory]
-    cp 3
-    jr c,.stage
-    ld a,2
-.stage:
+    ld a,[wLocation]
+    ld hl,DemoRegions
+    call OffsetHL
+    ld a,[hl]
+    and a
+    ret z ; no ghost in the hub
     ld hl,DemoSpawns
     call OffsetHL
     ld a,[hl]
@@ -328,8 +356,54 @@ SpawnSafe:
     ld [wGhostFacing],a
     ld a,START_PATROL_FRAMES
     ld [wTimer],a
-    call NewPatrolGoal
-    jp Refresh
+    jp NewPatrolGoal
+
+UseGate:
+    ld b,a
+    add a
+    add b
+    ld hl,DemoGateRecords
+    call OffsetHL
+    ld a,[hli]
+    ld b,a
+    ld a,[hli]
+    ld c,a
+    ld a,[wReturned]
+    and [hl]
+    cp [hl]
+    jr z,.cross
+    ld a,[hl]
+    ld hl,DemoTextGateLocked
+    cp ITEM_COMPLETE
+    jp nz,ShowHint
+    ld hl,DemoTextFinalLocked
+    jp ShowHint
+.cross:
+    ld a,[wStamina]
+    and a
+    jp z,Navigation.exhausted
+    ld a,b
+    ld [wLocation],a
+    ld a,c
+    ld [wFacing],a
+    xor a
+    ld [wHint],a
+    ld [wHint+1],a
+    call ResetZone
+    ld a,[wGhostMode]
+    and a
+    jp nz,Refresh
+    ld a,[wReturned]
+    ld b,a
+    ld a,[wInventory]
+    cp b
+    jp z,Refresh
+    ld [wReturned],a
+    ld hl,DemoTextHubReturned
+    cp ITEM_COMPLETE
+    jp nz,ShowHint
+    ld hl,DemoTextHubAll
+    jp ShowHint
 
 ; Returns the heading of the room's only doorway, or $ff in a corridor.
 RoomExitDirection:
@@ -369,28 +443,33 @@ Navigation:
     jr .turn
 .forward:
     call PoseIndex
-    ld de, DemoNeighbors
-    add hl, de
-    ld a, [hl]
+    push hl
+    ld de,DemoGateIndex
+    add hl,de
+    ld a,[hl]
+    pop hl
+    cp $ff
+    jp nz,UseGate
+    ld de,DemoNeighbors
+    add hl,de
+    ld a,[hl]
     cp $ff
     ret z
     ld b,a
     cp 15
-    jr nz, .region
+    jr nz,.notLantern
     ld a,[wBolt]
     and a
-    jp z, HintNeedBolt
-.region:
+    jp z,HintNeedBolt
+.notLantern:
     ld a,b
-    ld hl,DemoRegions
-    call OffsetHL
-    ld a,[wInventory]
-    inc a
-    cp [hl]
-    jr nc,.enter
-    dec a
-    jp z, HintNeedCloth
-    jp HintNeedOil
+    cp FINAL_RITE
+    jr nz,.enter
+    ld a,[wMechanisms]
+    bit 3,a
+    jr nz,.enter
+    ld hl,DemoTextNeedFinalPrep
+    jp ShowHint
 .enter:
     ld hl,wStamina
     ld a,[hl]
@@ -572,26 +651,31 @@ InspectResident:
     jp ShowHint
 
 InspectHost:
-    ld a,[wInventory]
-    add a
-    ld hl,HostPanels
-    call OffsetHL
-    ld a,[hli]
-    ld h,[hl]
-    ld l,a
+    ld a,[wReturned]
+    ld hl,DemoTextHost1
+    and a
+    jp z,ShowHint
+    cp ITEM_MATCH
+    ld hl,DemoTextHost2
+    jp z,ShowHint
+    cp ITEM_COMPLETE
+    ld hl,DemoTextHost3
+    jp nz,ShowHint
+    ld hl,DemoTextHost4
     jp ShowHint
-HostPanels:
-    dw DemoTextHost1,DemoTextHost2,DemoTextHost3,DemoTextHost4
 
 InspectRite:
-    ld a,[wInventory]
-    cp 3
+    ld a,[wReturned]
+    cp ITEM_COMPLETE
     ld hl,DemoTextRiteMissing
     jp nz,ShowHint
     ld a,ST_CLEAR
     ld [wState],a
     jp Refresh
 
+ReadRoom:
+    ld hl,DemoTextReadRoom
+    jp ShowHint
 ReadLaundry:
     ld hl,DemoTextReadLaundry
     jp ShowHint
@@ -602,9 +686,34 @@ ReadOld:
     ld hl,DemoTextReadOld
     jp ShowHint
 
-GiveCloth:
-    ld b,0
-    ld hl,DemoTextGotCloth
+OpenMatchLatch:
+    ld hl,wMechanisms
+    set 0,[hl]
+    ld hl,DemoTextMatchOpen
+    jp ShowHint
+OpenValve:
+    ld hl,wMechanisms
+    set 1,[hl]
+    ld hl,DemoTextValveOpen
+    jp ShowHint
+PrepareWick:
+    ld hl,wMechanisms
+    set 2,[hl]
+    ld hl,DemoTextWickReady
+    jp ShowHint
+OpenFinalLatch:
+    ld hl,wMechanisms
+    set 3,[hl]
+    ld hl,DemoTextFinalReady
+    jp ShowHint
+
+GiveMatch:
+    ld a,[wMechanisms]
+    bit 0,a
+    ld hl,DemoTextMatchLocked
+    jp z,ShowHint
+    ld b,ITEM_MATCH
+    ld hl,DemoTextGotMatch
     jr Collect
 TakeBottle:
     ld a,1
@@ -616,17 +725,26 @@ GiveOil:
     and a
     ld hl,DemoTextNeedBottle
     jp z,ShowHint
-    ld b,1
+    ld a,[wMechanisms]
+    bit 1,a
+    ld hl,DemoTextNeedValve
+    jp z,ShowHint
+    ld b,ITEM_OIL
     ld hl,DemoTextGotOil
     jr Collect
 GiveLantern:
-    ld b,2
+    ld a,[wMechanisms]
+    bit 2,a
+    ld hl,DemoTextNeedWick
+    jp z,ShowHint
+    ld b,ITEM_LANTERN
     ld hl,DemoTextGotLantern
 Collect:
     ld a,[wInventory]
-    cp b
+    and b
     jr nz,HintHaveItem
-    inc a
+    ld a,[wInventory]
+    or b
     ld [wInventory],a
     jp ShowHint
 OpenBolt:
@@ -640,14 +758,8 @@ HintHaveItem:
 HintNeedBolt:
     ld hl,DemoTextNeedBolt
     jp ShowHint
-HintNeedCloth:
-    ld hl,DemoTextNeedCloth
-    jp ShowHint
-HintNeedOil:
-    ld hl,DemoTextNeedOil
-    jp ShowHint
-WrongCloth:
-    ld hl,DemoTextWrongCloth
+WrongMatch:
+    ld hl,DemoTextWrongMatch
     jp ShowHint
 WrongOil:
     ld hl,DemoTextWrongOil
@@ -677,20 +789,29 @@ MenuDefinitions:
     menu_record DemoTextHost, 1, InspectHost, 0, 0
     menu_record DemoTextRite, 1, InspectRite, 0, 0
     menu_record DemoTextLaundryNote, 1, ReadLaundry, 0, 0
-    menu_record DemoTextLaundry, 2, GiveCloth, WrongCloth, 0
+    menu_record DemoTextLaundry, 2, GiveMatch, WrongMatch, 0
     menu_record DemoTextKitchenNote, 1, ReadKitchen, 0, 0
     menu_record DemoTextOil, 2, GiveOil, WrongOil, 0
     menu_record DemoTextOldNote, 1, ReadOld, 0, 0
     menu_record DemoTextBolt, 1, OpenBolt, 0, 0
     menu_record DemoTextLantern, 1, GiveLantern, 0, 0
     menu_record DemoTextBottle, 1, TakeBottle, 0, 0
-    menu_record DemoTextItemNone, 0, 0, 0, 0
-    menu_record DemoTextItemCloth, 0, 0, 0, 0
-    menu_record DemoTextItemOil, 0, 0, 0, 0
-    menu_record DemoTextItemAll, 0, 0, 0, 0
     menu_record DemoTextGuest, 1, InspectResident, 0, 0
-    menu_record DemoTextLaundryGuest, 3, GiveCloth, WrongCloth, InspectResident
+    menu_record DemoTextLaundryGuest, 3, GiveMatch, WrongMatch, InspectResident
     menu_record DemoTextRoomCommands, 4, 0, 0, 0
+    menu_record DemoTextRoomNote, 1, ReadRoom, 0, 0
+    menu_record DemoTextMatchLatch, 1, OpenMatchLatch, 0, 0
+    menu_record DemoTextOilValve, 1, OpenValve, 0, 0
+    menu_record DemoTextLanternCheck, 1, PrepareWick, 0, 0
+    menu_record DemoTextFinalPrep, 1, OpenFinalLatch, 0, 0
+    menu_record DemoTextItemNone, 0, 0, 0, 0
+    menu_record DemoTextItemMatch, 0, 0, 0, 0
+    menu_record DemoTextItemOilOnly, 0, 0, 0, 0
+    menu_record DemoTextItemMatchOil, 0, 0, 0, 0
+    menu_record DemoTextItemLanternOnly, 0, 0, 0, 0
+    menu_record DemoTextItemMatchLantern, 0, 0, 0, 0
+    menu_record DemoTextItemOilLantern, 0, 0, 0, 0
+    menu_record DemoTextItemAll, 0, 0, 0, 0
 
 ; Choose a destination other than the current tile. The LFSR seed comes
 ; from the hardware divider when the player starts/retries.
@@ -709,11 +830,20 @@ NewPatrolGoal:
     ld a,[wEnemy]
     cp b
     jr z,.choose
+    ld hl,DemoRegions
+    call OffsetHL
+    ld c,[hl]
+    ld hl,DemoRegions
+    ld a,[wEnemy]
+    call OffsetHL
+    ld a,[hl]
+    cp c
+    jr nz,.choose
     ld a,b
     ld [wGhostGoal],a
     jp Refresh
 
-; A = exclusive upper bound (1..80), returns A in [0,bound).
+; A = exclusive upper bound (1..127), returns A in [0,bound).
 GhostRandomBelow:
     ld b,a
 .loop:
@@ -834,6 +964,8 @@ GhostTick:
     cp b
     jr z,.arrived
     call PathStep
+    cp $ff
+    jp z,NewPatrolGoal
     ld c,a
     ; Face the direction actually travelled, not the bearing to the goal.
     ld a,[wEnemy]
@@ -953,6 +1085,10 @@ PursuitStep:
     ld b, a
     ld a, [wEnemy]
 PathStep: ; A = start, B = destination; preserves BC and DE.
+    push af
+    ld a,BANK(DemoPursuit)
+    ld [MBC5_ROM_BANK_LO],a
+    pop af
     add a
     ld hl, DemoPursuit
     call OffsetHL
@@ -961,7 +1097,11 @@ PathStep: ; A = start, B = destination; preserves BC and DE.
     ld l,a
     ld a,b
     call OffsetHL
-    ld a, [hl]
+    ld a,[hl]
+    push af
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    pop af
     ret
 
 Caught:
@@ -1042,7 +1182,7 @@ BuildImage:
     jr z,.ending
     cp ST_INTRO
     jr nz,.pose
-    ld hl, DEMO_CELL_COUNT*4+2 ; the innkeeper seated beside the futon
+    ld hl, DEMO_CELL_COUNT*4+2 ; the innkeeper in the safe hub
     ld a,[wIntroPage]
     and a
     jr nz,.view
@@ -1294,11 +1434,14 @@ DrawCrystal:
     call PathStep
     cp b
     jr z,.inRange
+    cp $ff
+    jr z,.outOfRange
     ld e,a ; next tile along the shortest path
     ld a,d
     cp CRYSTAL_FAR_MAX
     ld a,e
     jr c,.distance
+.outOfRange:
     ld c,0 ; keep the crystal visible, with no quadrant lit
     jr .phase
 .inRange:
@@ -1466,7 +1609,7 @@ TextPointer:
 
 ; Only the caption advances. The prologue does not alter the player's pose.
 IntroPanels:
-    dw DemoTextIntroFall,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn,DemoTextIntroCrystal
+    dw DemoTextIntroWake,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn,DemoTextIntroCrystal
 DEF INTRO_PAGE_COUNT EQU (@ - IntroPanels) / 2
 
 CopyRAM:

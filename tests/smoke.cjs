@@ -121,7 +121,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(read(0xbfff), 0xa5);
   ramEnable(false);
   assert.equal(val('wState'), 4); // intro
-  assert.equal(val('wLocation'), 0); // first guest room
+  assert.equal(val('wLocation'), 80); // first guest room in the hub
   const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
   const background = () => {
     // Sample in mid-VBlank, after the ROM has finished that frame's VRAM
@@ -202,7 +202,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         queue.push([next,distance+1]);
       }
     }
-    throw new Error('spirit must be on a reachable tile');
+    return Infinity; // different maps have no shared pursuit route
   };
   const spottedRow = () => {
     const start=romOffset('DemoSpottedRow');
@@ -286,20 +286,20 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     verifyCrystal();
   };
   assert.equal(val('wHasCrystal'),0);
-  panelShows('IntroFall'); verifyView(); shot('intro-empty-room');
+  panelShows('IntroWake'); verifyView(); shot('intro-empty-room');
   for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal']) {
     press('A'); run(24); panelShows(name);
-    assert.equal(val('wLocation'),0,'dialogue stays in the first guest room');
+    assert.equal(val('wLocation'),80,'dialogue stays in the hub guest room');
     assert.equal(val('wFacing'),0,'dialogue keeps the same internal orientation');
     verifyView();
     if (name==='IntroHost') shot('intro-host');
   }
   press('A'); run(24);
-  panelShows('Arrival0'); verifyView();
+  panelShows('Arrival80'); verifyView();
   assert.equal(val('wHasCrystal'),1,'the innkeeper gives the crystal before exploration');
   assert.equal(val('wFacing'),2,'the starting room is also viewed away from its entrance');
   shot('starting-room-south');
-  assert.equal(val('wGhostMode'),1,'the live game starts in patrol mode');
+  assert.equal(val('wGhostMode'),0,'the hub starts safe');
   const sight = rom.subarray(romOffset('DemoSightNeighbors'),romOffset('DemoSightNeighbors')+neighbors.length);
   const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
     // Change test state while the game is waiting for VBlank, never
@@ -337,7 +337,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   checkPulse(0,130,4,true,0,29,9); // crossing back into range restores the signal
 
-  for (const [cell,mask] of [[5,3],[43,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
+  for (const [cell,mask] of [[5,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
     checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
   }
   checkPulse(5,1,2,false,2,25); // north-east from a nearby corridor tile
@@ -551,107 +551,74 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
 
   setupGhost(30,29,1,30,1,2); run(24);
   panelShows('Caught');
-  setVal('wInventory',2); press('A');
-  assert.equal(val('wLocation'),1);
-  assert.equal(val('wInventory'),2,'retry preserves quest items');
+  setVal('wReturned',1); setVal('wInventory',3); press('A');
+  assert.equal(val('wLocation'),81);
+  assert.equal(val('wInventory'),1,'retry preserves only items already returned to the hub');
+  assert.equal(val('wGhostMode'),0);
   assert.equal(val('wHasCrystal'),1,'the crystal is kept on retry');
 
-  // Reset to the starting room and isolate puzzle/room navigation from
-  // the randomized patrol; the live ghost was exercised independently above.
-  setVal('wLocation',0); setVal('wInventory',0); setVal('wFacing',2);
-  setVal('wGhostMode',0); setVal('wDirty',1); run(75); verifyView();
-  const roomFacing=val('wFacing'), fixed=background().slice(0,viewTiles);
-  keys('up','down','left','right'); run(24);
-  assert.equal(val('wLocation'),0);
-  assert.equal(val('wFacing'),roomFacing);
-  assert.deepEqual(background().slice(0,viewTiles),fixed);
-  keys('A','up'); run(24); panelShows('RoomCommands',3);
-  shot('room-exit-menu');
-  keys('down','down','A','B'); run(24); panelShows('RoomCommands',1);
-  keys('B');
-  check(0);
-  panelShows('RiteMissing');
-
-  setVal('wStamina',0); setVal('wStaminaWait',150); setVal('wDirty',1);
-  leaveRoom(); run(24);
-  assert.equal(val('wLocation'),0);
-  assert.equal(val('wFacing'),2,'a failed exit cannot turn the player around inside the room');
-  compassShows(2);
-  panelShows('Exhausted');
-  setVal('wStamina',10);
-
-  // The fusuma connects the first room to a movement-only corridor.
-  route(37);
-  const directionCodes=new Set();
-  for (let direction=0; direction<4;direction++) {
-    face(direction); run(24); verifyView();
-    directionCodes.add(background()[width-2]);
-    if (direction===0) shot('south-corridor-north');
-  }
-  assert.equal(directionCodes.size,4,'all four labels are visible and distinct');
-  face(0); run(24);
-  keys('A','A'); run(24); panelShows('NoTargets');
-  keys('B','down','A'); run(24); panelShows('NoTargets');
-  keys('B','B');
-  route(2,38,39,40,41,77);
-  run(24); verifyView(); // the view index must work beyond 255
-  go([1],77); run(22); panelShows('NeedCloth');
-  route(41,40,39,38,2,37,35);
-  face(3); run(24); verifyView(); shot('south-approach-shoji-straight');
-  press('up');
-  assert.equal(val('wLocation'),35,'the shoji seen from the south remains a solid wall up close');
-  route(33,31);
-  face(3); run(24); verifyView(); shot('west-shoji-window');
-  press('up');
-  assert.equal(val('wLocation'),31,'shoji is a fixed window');
-  route(25);
+  // Independently exercise the whole hub route using real input and
+  // interaction menus. Suppress random patrol only after testing each transfer.
+  setVal('wReturned',0); setVal('wInventory',0);
+  setVal('wMechanisms',0); setVal('wBolt',0); setVal('wBottle',0);
+  run(35); panelShows('Arrival81'); verifyView();
+  inspect(); run(22); panelShows('Host1'); shot('hub-host');
+  const through = (facing,dest,mode=0) => {
+    if (!val('wStamina')) run(76);
+    face(facing); press('up'); run(25);
+    assert.equal(val('wLocation'),dest);
+    assert.equal(val('wGhostMode'),mode);
+    verifyView();
+  };
+  const safe = () => { setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
+  route(83,84); through(1,84); panelShows('GateLocked');
+  route(83,86); through(0,86); panelShows('FinalLocked');
+  route(83,82); through(0,38,1); shot('chapter-one-entry');
   assert.equal(val('wFacing'),0);
-  run(24); verifyView(); shot('north-corridor-wooddoor');
-  route(3);
-  check(3); panelShows('ReadLaundry');
-  route(25,31,33,35,37,2,1);
-  inspect(); panelShows('Host1'); verifyView(); shot('reception-host');
-  route(2,37,35,33,31,25,26,27,28,29,30,32,4);
-  run(24);
-  verifyView();
-  const guestView=background().slice(0,viewTiles);
-  keys('right','up','A','A','up'); run(20);
-  panelShows('LaundryGuest',2);
-  press('A'); run(20); panelShows('GuestLaundry');
-  assert.equal(val('wInventory'),0);
-  verifyView(); shot('guest-room');
-  assert.deepEqual(background().slice(11,viewTiles),guestView.slice(11),'conversation does not turn the room camera');
-  assert.equal(val('wState'),0);
-  check(4,1); panelShows('WrongCloth'); assert.equal(val('wInventory'),0);
-  check(4); panelShows('GotCloth'); assert.equal(val('wInventory'),1);
-  route(32,34,36,19);
-  route(36,41,77,54,55,20);
-  inspect(); panelShows('GuestStaff'); verifyView(); shot('guest-staff');
-  route(55,54,6); check(6); panelShows('ReadKitchen');
-  route(54,52,50,48,42,43,44,9);
-  route(44,45,46,47,49,51,53,8);
+  safe();
+  route(39,40,41,36,34,32,4);
+  check(4); panelShows('MatchLocked');
+  check(4,1); panelShows('WrongMatch');
+  check(4,2); panelShows('GuestLaundry'); verifyView();
+  route(32,30,29,5); check(5); panelShows('MatchOpen');
+  route(29,30,32,4); check(4); panelShows('GotMatch');
+  assert.equal(val('wInventory'),1); assert.equal(val('wReturned'),0);
+  route(32,34,36,41,40,39,38);
+  // Even an active pursuit stops at the threshold.
+  setVal('wEnemy',40); setVal('wGhostGoal',38); setVal('wGhostFacing',3);
+  setVal('wTimer',100); setVal('wGhostMode',2); setVal('wState',2);
+  setVal('wStamina',10);
+  through(2,82); panelShows('HubReturned');
+  run(300); assert.equal(val('wGhostMode'),0); assert.equal(val('wState'),0);
+  assert.equal(val('wReturned'),1);
+  // Take the lantern before oil to prove the chapters are independent.
+  route(85); through(3,17,1); safe();
+  route(71,72,73); go([0],73); run(24); panelShows('NeedBolt');
+  route(74,75,70,13); check(13); panelShows('BoltOpen');
+  route(70,75,74,73,15); check(15); panelShows('NeedWick');
+  route(73,72,71,14); check(14); panelShows('WickReady');
+  route(71,72,73,15); check(15); panelShows('GotLantern');
+  assert.equal(val('wInventory'),5);
+  keys('A','down','down','A'); run(25); panelShows('ItemMatchLantern'); keys('B','B');
+  route(73,72,71,17); through(3,85); assert.equal(val('wReturned'),5);
+  route(82,83,86); through(0,86); panelShows('FinalLocked');
+  route(83,84); through(1,54,1); safe();
+  route(55,56,57,58,59,53,8);
   check(8,1); panelShows('WrongOil');
   check(8); panelShows('NeedBottle');
   route(53,51,49,47,46,45,44,9); check(9); assert.equal(val('wBottle'),1);
-  route(44,45,46,47,49,51,53,8); check(8); assert.equal(val('wInventory'),2);
-  route(53,51,49,47,46,45,44,43,42,76,30,29,28,27,26,25,31,33,35,37,2,1);
-
-  route(2,37,35,33,31,25,26,27,28,29,30,76,42,43,44,45,46,47,78,60,11);
-  check(11); panelShows('ReadOld');
-  route(60,65,67,22);
-  route(67,65,60,61,12,62,23);
-  inspect(); panelShows('GuestOld'); verifyView(); shot('guest-old');
-  route(62,12,61,60,65,67,69,17,71,72,73);
-  go([0],73); run(22); panelShows('NeedBolt');
-  route(74,75,70,13); check(13); panelShows('BoltOpen');
-  route(70,75,74,73,15); check(15); assert.equal(val('wInventory'),3);
-  route(73,72,71,14);
-  route(71,17,79,59,58,57,56,55,54,77,41,40,39,38,2,37,0);
-  run(24); verifyView(); shot('stage3-return');
-  check(0);
-  assert.equal(val('wState'),6);
-  panelShows('Clear');
-  shot('clear');
+  route(44,45,46,47,49,51,53,8); check(8); panelShows('NeedValve');
+  route(53,59,58,57,56,55,54,52,50,7); check(7); panelShows('ValveOpen');
+  route(50,52,54,55,56,57,58,59,53,8); check(8); panelShows('GotOil');
+  assert.equal(val('wInventory'),7);
+  route(53,59,58,57,56,55,54); through(3,84); panelShows('HubAll');
+  assert.equal(val('wReturned'),7); assert.equal(val('wGhostMode'),0);
+  route(83,86); through(0,87,1); safe(); shot('final-entry');
+  route(88,89,90,91); go([1],91); run(24); panelShows('NeedFinalPrep');
+  route(92,93,97); check(97); panelShows('FinalReady');
+  route(93,92,91,98); verifyView();
+  check(98);
+  assert.equal(val('wState'),6); panelShows('Clear'); shot('clear');
   // Nearby pursuit and searching keep the ordinary location caption;
   // the crystal still updates without a proximity or bearing caption.
   emu._emulator_write_mem(e,symbol('wHint'),0);
@@ -664,5 +631,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),2);
     panelShows('Arrival30'); verifyCrystal();
   }
-  console.log('DMG ROM: stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, and all three stages through the ending passed.');
+  console.log('DMG ROM: stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, and the final stage through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });

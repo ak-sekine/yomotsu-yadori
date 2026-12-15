@@ -1,4 +1,4 @@
-"""Fixed layout and writing for the three-stage DMG playtest."""
+"""Layout, portals and writing for the hub-and-chapter playtest."""
 # Keep plot and test room IDs stable; layout is generated from three walkable wings.
 # North is -Y. Inner courtyards are not walkable. Intermediate cells are real
 # steps, not room-to-room shortcuts.
@@ -32,14 +32,37 @@ ROOM_SPECS.update({len(ANCHORS)+i: (entry,kind)
                    for i,(_,entry,kind) in enumerate(EXTRA_ROOMS)})
 CELLS += [p for p in ring(0)+ring(7)+ring(14)+[(6,0),(6,4),(13,0),(13,4)]
           if p not in CELLS]
+# Append cells to keep the chapter/test room IDs stable. Each region
+# is a separate map: this composite coordinate plane is only for rendering.
+HUB_START, HUB_HOST = 80, 81
+FINAL_PREP, FINAL_RITE = 97, 98
+CELLS += [(30,5),(31,5),(30,4),(31,4),(32,4),(29,4),(31,3),
+          (34,4),(35,4),(36,4),(37,4),(37,3),(37,2),(36,2),(35,2),
+          (34,2),(34,3),(36,1),(38,3)]
+ROOM_SPECS.update({
+    HUB_START: ((30,4),'fusuma'), HUB_HOST: ((31,4),'wooddoor'),
+    FINAL_PREP: ((36,2),'wooddoor'), FINAL_RITE: ((37,3),'fusuma'),
+})
 AT = {p:i for i,p in enumerate(CELLS)}
 def wing(x):
     return 1 if x <= 6 else 2 if x <= 13 else 3
 REGIONS = [wing(ROOM_SPECS[i][0][0] if i in ROOM_SPECS else x)
+           if i < HUB_START else 0 if i < 87 else 4
            for i,(x,_) in enumerate(CELLS)]
 DOORS = {frozenset((CELLS[i], entry)):kind for i,(entry,kind) in ROOM_SPECS.items()}
-SPAWNS = (5,10,16)
-CLOSETS = {0:2,5:0,9:2,14:0,16:2, **{i:0 for i in range(18,25)}}
+# (hub cell, direction), (stage cell, return direction), prerequisite mask.
+GATES = (
+    ((82,0),(38,2),0),
+    ((84,1),(54,3),1),
+    ((85,3),(17,3),1),
+    ((86,0),(87,3),7),
+)
+PORTALS = {}
+for home,stage,need in GATES:
+    PORTALS[home] = (*stage,need)
+    PORTALS[stage] = (*home,0)
+SPAWNS = (255,5,10,16,95)
+CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2, **{i:0 for i in range(18,25)}}
 # Decorations are attached to a particular map cell and wall direction.
 # Each window belongs to the same solid wall from every camera angle.
 SHOJI_EDGES = {
@@ -55,21 +78,36 @@ LANDMARKS = {
     (16,4): (2,'alcove'), (19,2): (1,'alcove'),
 }
 # For inspect menus, props are normally placed at the first nearby solid edge.
-PROPS = {0:('Rite','futa'),1:('Host','desk'),3:('LaundryNote','notice'),
-         4:('Laundry','linen'),6:('KitchenNote','hearth'),8:('Oil','jars'),9:('Bottle','bottle'),
-         11:('OldNote','notice'),13:('Bolt','bolt'),15:('Lantern','lantern')}
+PROPS = {1:('RoomNote','notice'),3:('LaundryNote','notice'),4:('Laundry','matches'),
+         5:('MatchLatch','bolt'),6:('KitchenNote','hearth'),7:('OilValve','bolt'),
+         8:('Oil','jars'),9:('Bottle','bottle'),11:('OldNote','notice'),13:('Bolt','bolt'),
+         14:('LanternCheck','notice'),15:('Lantern','lantern'),
+         HUB_HOST:('Host','desk'),FINAL_PREP:('FinalPrep','bolt'),FINAL_RITE:('Rite','lantern')}
 # The innkeeper is a separate scripted resident. Ordinary guests do not move.
 # room: (dialogue key, facing from which the seated figure is visible)
 RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1)}
 ARRIVALS = [
-    'もとの きゃくしつ。','ちょうば。 おかみが いる。',
-    'ほんかんの ろうか。','せんたくべや。','ものほしば。 きゃくが いる。','となりの きゃくしつ。',
+    'きゃくしつ。','きゃくしつ。',
+    'ほんかんの ろうか。','せんたくべや。','どうぐべや。 きゃくが いる。','となりの きゃくしつ。',
     'ちゅうぼうの しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
     'なかいの へや。','きゅうかんの こべや。','きゅうかんの ろうか。',
-    'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','みおくりの ま。','はなれの きゃくしつ。','おくの ろうか。']
+    'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','はなれの きゃくしつ。','おくの ろうか。']
 # For corridor steps describe the branch, rather than naming every square a room.
 for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
-    if i in RESIDENTS:
+    if i in {82,84,85,86,38,54,17,87}:
+        line = {82:'きゃくしつとうの とびら。',84:'ちゅうぼうとうの とびら。',
+                85:'きゅうかんへの とびら。',86:'みおくりとうの とびら。'}.get(i,'おもやに もどる とびら。')
+    elif i == HUB_START:
+        line = 'おもやの きゃくしつ。'
+    elif i == HUB_HOST:
+        line = 'ちょうば。 おかみが いる。'
+    elif i == FINAL_PREP:
+        line = 'ひともしの したくべや。'
+    elif i == FINAL_RITE:
+        line = 'おくりびの ま。'
+    elif i >= HUB_START:
+        line = 'おもやの ろうか。' if REGIONS[i]==0 else 'みおくりとうの ろうか。'
+    elif i in RESIDENTS:
         line = 'きゃくしつ。 きゃくが いる。'
     elif i in ROOM_SPECS:
         line = 'あきべや。'
@@ -87,53 +125,73 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     ARRIVALS.append(line)
 TEXT = {
     'Idle': (),
-    'IntroFall':('やまみちで あしを すべらせ、','みおは きが とおくなった。','めを さますと、','しらない やどの へやだった。'),
+    'IntroWake':('めを さました。','たたみの においが する。','ふすまの むこうで','そっと あしおとが とまった。'),
     'IntroHost':('おかみが そばに すわった。','「ここは しんだひとが',' ふねを まつ やどだよ。',' あんたは まだ いきてる」'),
-    'IntroThreat':('「いきた からだを うばえば',' いきかえれると しんじる',' あくりょうが おそってくる。',' いきかえれないのに」'),
-    'IntroReturn':('「おくりびを ともせば',' あんたは かえれる。',' まず ものほしばに ほした',' あんたの てぬぐいを」'),
-    'IntroCrystal':('おかみが たまを くれた。','「みぎしたの ひかる ほうに',' あくりょう。ちかいと はやい」','すいしょうだまを もらった。'),
+    'IntroThreat':('「いきた からだを うばえば',' いきかえれると しんじる',' あくりょうが おそってくる。',' おもやには はいれないよ」'),
+    'IntroReturn':('「おくりびで かえれるよ。',' マッチと あぶらと とうろうを',' おもやに もちかえりな。',' まずは きゃくしつとうだ」'),
+    'IntroCrystal':('おかみが たまを みせた。','「みぎしたの ひかる ほうに',' あくりょう。ちかいと はやい」','たまを にぎりしめた。'),
     'Commands': (' しらべる',' かくれる',' どうぐ'),
     'RoomCommands': (' しらべる',' かくれる',' どうぐ',' へやを でる'),
     'NoTargets': ('たいしょうが ありません',),
     'HideCloset': (' おしいれ',),
-    'ItemNone': ('もちもの','すいしょうだま',),
-    'ItemCloth': ('もちもの','すいしょうだま','てぬぐい',),
-    'ItemOil': ('すいしょうだま','てぬぐい','あぶら',),
-    'ItemAll': ('すいしょうだま','てぬぐい','あぶら','とうろう',),
+    'ItemNone': ('もちもの','すいしょうだま'),
+    'ItemMatch': ('すいしょうだま','マッチ'),
+    'ItemOilOnly': ('すいしょうだま','あぶら'),
+    'ItemMatchOil': ('すいしょうだま','マッチ','あぶら'),
+    'ItemLanternOnly': ('すいしょうだま','とうろう'),
+    'ItemMatchLantern': ('すいしょうだま','マッチ','とうろう'),
+    'ItemOilLantern': ('すいしょうだま','あぶら','とうろう'),
+    'ItemAll': ('すいしょうだま','マッチ','あぶら','とうろう'),
     'Host': (' おかみ',),
-    'Rite': (' ふとんの そば',),
+    'Rite': (' おくりびを ともす',),
     'LaundryNote': (' おかみの メモ',),
-    'Laundry': (' しまの てぬぐい',' むじの てぬぐい'),
-    'LaundryGuest': (' しまの てぬぐい',' むじの てぬぐい',' きゃく'),
+    'Laundry': (' しまの はこ',' むじの はこ'),
+    'LaundryGuest': (' しまの はこ',' むじの はこ',' きゃく'),
     'Guest': (' きゃく',),
     'GuestLaundry': ('「おどろかせて ごめんね。',' わたしは ふねを まつだけ。',' あんたを おそったりしないよ」'),
-    'GuestStaff': ('「きたと みなみに',' わたりろうかが あるよ。',' どちらからでも いける」'),
+    'GuestStaff': ('「あぶらは さきに',' ちゅうぼうで せんを',' ひらいてから くむんだ」'),
     'GuestOld': ('「あくりょうも もとは',' わたしと おなじ きゃくさ。',' まだ このよが こいしいのね」'),
     'KitchenNote': (' だいどころの メモ',),
     'Bottle': (' あきびん',),
     'Oil': (' やまの しるしの かめ',' なみの しるしの かめ'),
-    'OldNote': (' みおくりの まの ふだ',),
+    'OldNote': (' くらの ふだ',),
     'Bolt': (' かけがね',),
     'Lantern': (' とうろう',),
-    'Host1': ('「せんたくべやに',' わたしの メモが あるよ」',),
-    'Host2': ('「つぎは あぶらだね。',' ちゅうぼうで さがしな」',),
-    'Host3': ('「とうろうは きゅうかんの',' みおくりの まに あるよ」',),
-    'Host4': ('「そろったね。 めを さました',' へやで ひを ともすんだよ」',),
-    'RiteMissing': ('ここで おくりびを ともせば',' かえれる。','まだ どうぐが たりない。',),
-    'ReadLaundry': ('「みおさんの てぬぐいは',' しまもよう。',' ものほしばの ひだり」',),
-    'WrongCloth': ('みおの てぬぐいでは ない。',),
-    'GotCloth': ('てぬぐいを とった。','つぎは ちゅうぼうの あぶら。',),
-    'ReadKitchen': ('「あぶらは やまの しるし。',' なみの かめには みず。',' あきびんは はいぜんだい」',),
+    'Host1': ('「きゃくしつとうの',' せんたくべやを みておいで。',' マッチを もちかえるんだよ」'),
+    'Host2': ('「ちゅうぼうとうに あぶら、',' きゅうかんに とうろう。',' どちらからでも いいよ」'),
+    'Host3': ('「まだ ない どうぐを',' もちかえって おいで」',),
+    'Host4': ('「みおくりとうが ひらいた。',' おくの へやで おくりびを',' ともせば このよへ かえれる」',),
+    'RiteMissing': ('おくりびの どうぐが','まだ そろっていない。',),
+    'RoomNote': (' はこの ふだ',),
+    'ReadRoom': ('「しまの はこに マッチ。',' むじの はこは から」',),
+    'ReadLaundry': ('「どうぐべやの はこは',' きゃくしつの かけがねで',' あけること」',),
+    'MatchLatch': (' はこの かけがね',),
+    'MatchOpen': ('はこの かけがねを はずした。',),
+    'MatchLocked': ('はこには かけがねが ある。',),
+    'WrongMatch': ('むじの はこは からだ。',),
+    'GotMatch': ('マッチを とった。','おもやへ もちかえろう。',),
+    'ReadKitchen': ('「あぶらは やまの しるし。',' なみの かめには みず。',' あきびんは ものおきに」',),
     'GotBottle': ('あきびんを とった。','これで あぶらを はこべる。',),
     'NeedBottle': ('あぶらを いれる','あきびんが ひつようだ。',),
+    'OilValve': (' あぶらの せん',),
+    'ValveOpen': ('あぶらの せんを ひらいた。',),
+    'NeedValve': ('ちゅうぼうの せんが','しまっている。',),
     'WrongOil': ('かめの なかみは みずだ。',),
-    'GotOil': ('あぶらを びんに いれた。','つぎは きゅうかんの とうろう。',),
-    'ReadOld': ('「みおくりの まの とびらは',' かわぞいの どうぐべやで',' かけがねを はずすこと」',),
-    'BoltOpen': ('かけがねを はずした。','みおくりの まが ひらいた。',),
-    'GotLantern': ('とうろうを とった。','もとの へやへ もどろう。',),
+    'GotOil': ('あぶらを びんに いれた。','おもやへ もちかえろう。',),
+    'ReadOld': ('「くらの かけがねは',' かわぞいの どうぐべや。',' しんは きゃくしつに ある」',),
+    'BoltOpen': ('かけがねを はずした。','とうろうの くらが ひらいた。',),
+    'LanternCheck': (' とうろうの しん',),
+    'WickReady': ('とうろうの しんを とった。',),
+    'NeedWick': ('とうろうに しんが ない。','きゅうかんで さがそう。',),
+    'GotLantern': ('しんを つけて とうろうを','とった。 おもやへ もどろう。',),
+    'FinalPrep': (' ひともしの かけがね',),
+    'FinalReady': ('おくりびの まの','とびらが ひらいた。',),
+    'NeedFinalPrep': ('とびらが しまっている。','したくべやを さがそう。',),
+    'HubReturned': ('おもやに もどった。','どうぐを もちかえった。',),
+    'HubAll': ('みっつの どうぐが そろった。','みおくりとうが ひらいた。',),
+    'GateLocked': ('まず マッチを とって','おもやに もちかえろう。',),
+    'FinalLocked': ('おくりびの どうぐを','みっつ もちかえろう。',),
     'HaveItem': ('もう もっている。',),
-    'NeedCloth': ('まずは てぬぐいを さがそう。',),
-    'NeedOil': ('まずは あぶらを さがそう。',),
     'NeedBolt': ('とびらに かけがねが ある。','ここからは はずせない。',),
     'NoChase': ('いまは かくれる ひつようが ない',),
     'Hidden': ('おしいれに かくれている。','Aで おしいれから でる',),
@@ -142,7 +200,7 @@ TEXT = {
     'Exhausted': ('つかれて うごけない。','すこし やすもう。'),
     'Caught': ('あくりょうに つかまった。','A：ちょうばから やりなおす',),
     'Paused': ('ポーズ','START：もどる',),
-    'Clear': ('おくりびが ともる。','ふすまの さきに やまみち。','みおは いきを すいこんだ。','おわり',),
+    'Clear': ('おくりびが ともる。','めを とじて、ひといき。','ひらくと、あさの ひかり。','おわり',),
 }
 for i, line in enumerate(ARRIVALS):
     TEXT[f'Arrival{i}'] = (line,)

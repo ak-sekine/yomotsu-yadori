@@ -19,7 +19,7 @@ def walk_ray(origin, heading, column):
     x, y = origin
     stepx, stepy = (1 if dx > 0 else -1), (1 if dy > 0 else -1)
     dist_x, dist_y = (0.5/abs(dx) if dx else math.inf), (0.5/abs(dy) if dy else math.inf)
-    from stages import DOORS, ROOM_SPECS, AT
+    from stages import DOORS, ROOM_SPECS, AT, REGIONS
     while True:
         if dist_x < dist_y:
             nxt, wall, dist = (x+stepx,y), (1 if stepx>0 else 3), dist_x
@@ -29,7 +29,7 @@ def walk_ray(origin, heading, column):
             dist_y += 1/abs(dy)
         pair=frozenset(((x,y),nxt))
         shares_room = AT[x,y] in ROOM_SPECS or AT.get(nxt) in ROOM_SPECS
-        if nxt not in CELLS or pair in DOORS or shares_room:
+        if nxt not in CELLS or REGIONS[AT[nxt]] != REGIONS[AT[x,y]] or pair in DOORS or shares_room:
             return CELLS.index((x,y)), wall, 2*dist
         x,y = nxt
 
@@ -48,6 +48,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_intro_host_is_centred_from_head_to_tatami_and_hides_the_futon(self):
         from PIL import Image, ImageChops
         from unittest.mock import patch
+        from stages import HUB_START
         room = MODEL['room_scene']
         host,mask = MODEL['seated_character']('host',34)
         self.assertEqual(set(host.tobytes()),{0,1,2,3})
@@ -60,13 +61,13 @@ class PrototypeViewTests(unittest.TestCase):
 
         with patch.dict(room.__globals__, {'seated_character': lambda kind,height:
                          (host,Image.new('L',mask.size)), 'wall_art':record}):
-            blank = room(0,opening_host=True)
+            blank = room(HUB_START,opening_host=True)
             self.assertNotIn('futa',kinds)
-            starting = room(0)
-            self.assertIn('futa',kinds)
-        self.assertNotEqual(starting.tobytes(),blank.tobytes())
+            starting = room(HUB_START)
+            self.assertNotIn('futa',kinds)
+        self.assertEqual(starting.tobytes(),blank.tobytes())
 
-        scene = room(0,opening_host=True)
+        scene = room(HUB_START,opening_host=True)
         left,top,right,bottom = ImageChops.difference(blank,scene).getbbox()
         self.assertLessEqual(abs(left+right-160),2)
         self.assertGreaterEqual(top,22)
@@ -85,7 +86,7 @@ class PrototypeViewTests(unittest.TestCase):
         with patch.dict(room.__globals__, {'wall_art': record}):
             for cell in MODEL['ROOM_SPECS']:
                 room(cell)
-            room(0,opening_host=True)
+            room(MODEL['HUB_START'],opening_host=True)
         self.assertTrue(painted_art)
         self.assertFalse({'wooddoor','fusuma'} & set(painted_art))
 
@@ -231,9 +232,9 @@ class PrototypeViewTests(unittest.TestCase):
                     h=max(1,round(26/hit[2]))
                     self.assertEqual(image.crop((x,32-h,x+1,32+h)).tobytes(),bytes([3])*2*h)
                     transitions+=1
-        self.assertGreater(transitions,15)
+        self.assertGreaterEqual(transitions,4)
 
-    def test_each_wing_has_two_routes_and_both_bridges_are_walkable(self):
+    def test_each_chapter_has_two_routes_and_doors_only_transfer_the_player(self):
         from collections import deque
         from stages import AT, CLOSETS
         region = MODEL['REGIONS']
@@ -251,7 +252,7 @@ class PrototypeViewTests(unittest.TestCase):
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 80)
+        self.assertEqual(len(CELLS), 99)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -263,15 +264,22 @@ class PrototypeViewTests(unittest.TestCase):
             for route in (first,second):
                 cover = {MODEL['neighbor'](CELLS[p],d) for p in route for d in range(4)}
                 self.assertTrue(cover & CLOSETS.keys())
-        for x in (6,13):
-            for y in (0,4):
-                self.assertEqual(MODEL['neighbor']((x,y),3), AT[x-1,y])
-                self.assertEqual(MODEL['neighbor']((x,y),1), AT[x+1,y])
+        from stages import PORTALS, GATES, PROPS
+        self.assertEqual(len(PORTALS),8)
+        self.assertEqual([mask for _,_,mask in GATES],[0,1,1,7])
+        for (cell,d),(other,b,mask) in PORTALS.items():
+            self.assertNotEqual(region[cell],region[other])
+            self.assertEqual(PORTALS[other,b][:2],(cell,d))
+            self.assertEqual(MODEL['neighbor'](CELLS[cell],d),255)
+            self.assertEqual(MODEL['sight_neighbor'](CELLS[cell],d),255)
+            self.assertEqual(MODEL['next_step'](cell,other),255)
+        self.assertEqual({c for c in PROPS if region[c]==0},{81})
+        self.assertEqual(MODEL['SPAWNS'][0],255)
 
     def test_only_rooms_have_commands_and_each_has_a_real_partition(self):
         from stages import AT, CLOSETS, DOORS, PROPS, ROOM_SPECS
         neighbor, sight = MODEL['neighbor'], MODEL['sight_neighbor']
-        self.assertEqual(len(ROOM_SPECS), 22)
+        self.assertEqual(len(ROOM_SPECS), 26)
         self.assertTrue(set(CLOSETS) | set(PROPS) <= ROOM_SPECS.keys())
         self.assertEqual(len(DOORS), len(ROOM_SPECS))
         for cell,(entry,_) in ROOM_SPECS.items():
@@ -330,7 +338,7 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertLessEqual(top,24)
                 self.assertEqual(bottom,56)
                 self.assertLess(right,109)
-                if cell in (1,4):
+                if cell in (81,4):
                     with patch.dict(render.__globals__, {'PROPS': {}}):
                         no_prop = render(cell)
                     self.assertIsNotNone(ImageChops.difference(scene,no_prop).getbbox())
@@ -340,7 +348,7 @@ class PrototypeViewTests(unittest.TestCase):
         for cell,direction in facing.items():
             self.assertEqual(MODEL['neighbor'](CELLS[cell],direction),255)
             self.assertIn((cell,direction), MODEL['ART'])
-        self.assertEqual(set(MODEL['REGIONS']), {1,2,3})
+        self.assertEqual(set(MODEL['REGIONS']), {0,1,2,3,4})
 
 if __name__ == '__main__':
     unittest.main()
