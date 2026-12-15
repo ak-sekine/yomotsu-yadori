@@ -10,6 +10,8 @@
       this.buffers = null;
       this.serial = null;
       this.source = null;
+      this.recordedPlays = 0;
+      this.lastOutput = null;
     }
 
     read(offset) {
@@ -49,6 +51,9 @@
           this.read(0) !== MAGIC) return;
       const serial = this.read(2);
       const cue = this.read(3);
+      if (!this.read(1) && (this.module._emulator_read_mem(this.emulator, 0xff1c) & 0x60)) {
+        this.lastOutput = 'ROMの電子音';
+      }
       if (!context || context.state !== 'running') {
         this.serial = serial; // do not replay missed beats on foreground resume
         this.stop();
@@ -82,6 +87,8 @@
         if (this.source === source) this.source = null;
       };
       source.start();
+      ++this.recordedPlays;
+      this.lastOutput = '録音';
     }
   }
   window.GameHeartbeat = GameHeartbeat;

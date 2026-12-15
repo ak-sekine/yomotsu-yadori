@@ -1056,12 +1056,14 @@ let audioDiagnosticRun = 0;
 function formatAudioDiagnostic() {
   const state = window.__yomotsuYadoriAudio;
   if (!state) return 'Audio diagnostics\nAudio state is not available yet.';
+  const heartbeat = emulator?.audio?.heartbeat;
   return [
     `Audio diagnostics (${state.version || 'unknown'})`,
     `Recovery: ${state.recoveryState || 'unknown'}; mode: ${state.recoveryMode || 'none'}; failure: ${state.recoveryFailure || 'none'}`,
     `Foreground suspend: ${state.foregroundSuspendState || 'none'}`,
     `Foreground resumes: ${state.foregroundResumeCount || 0}; retry taps: ${state.manualRetryClicks || 0}`,
     `Last resume: ${state.resumeResult || 'unknown'}`,
+    `心音: ${heartbeat?.lastOutput || '未再生'}（録音の再生回数: ${heartbeat?.recordedPlays ?? 0}）`,
     `Context: ${state.contextState || 'unknown'}; clock: ${typeof state.recoveryClockAfter === 'number' ? state.recoveryClockAfter.toFixed(3) : 'n/a'} s`,
     `Checks: clock=${state.recoveryClockCheck || 'n/a'}; buffer=${state.recoveryBufferCheck || 'n/a'}`,
     `Buffers: ${state.bufferPushes || 0} (+BUFFER_DELTA); level max: LEVEL_MAX; volume: ${typeof vm.volume === 'number' ? vm.volume.toFixed(2) : 'n/a'}`,

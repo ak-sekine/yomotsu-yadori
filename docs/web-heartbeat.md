@@ -12,3 +12,8 @@ FFmpeg・NumPy・SciPy のある環境で
 距離判定・間隔・二拍の順序はROMが決める。Webプレイヤーはサンプルを用意できた場合にだけ
 WRAMの通知を受け取り、ROMの心音を差し替える。実機や単体エミュレーターでは従来どおり
 ROM自身が鳴らす。ほかの効果音には影響しない。
+
+聞き比べページでは現在の音源 A と、同じ録音の別の心拍から調整した候補 B を、
+エミュレーターを使わずに聞ける。候補 B は
+`python3 tools/prepare_web_heartbeat.py HROgg.ogg web/heartbeat-heavy.js --compare` で再生成する。
+ゲーム画面の Audio diagnostics には、最後に検出した心音の出力方式と録音の再生回数を表示する。

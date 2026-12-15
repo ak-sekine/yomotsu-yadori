@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>黄泉津宿り · 心音の聞き比べ</title>
+<style>
+body{font:1rem/1.65 system-ui,sans-serif;background:#151a14;color:#e9eee7;margin:0;padding:1.25rem}
+main{max-width:28rem;margin:auto} h1{font-size:1.4rem}
+audio{width:100%;display:block} section{margin:1.4rem 0}
+h2{font-size:1.05rem;margin-bottom:.4rem} a{color:#c3df9f}
+</style>
+</head>
+<body>
+<main>
+<h1>黄泉津宿り：心音の聞き比べ</h1>
+<p>ゲームを起動しなくても聞けます。どちらも実際の心音から切り出した二拍を、同じ間隔で3回鳴らします。</p>
+<section><h2>A：現在のWeb版</h2><audio id="current" controls preload="metadata" aria-label="A：現在のWeb版"></audio></section>
+<section><h2>B：低く重い音の候補</h2><audio id="heavy" controls preload="metadata" aria-label="B：低く重い音の候補"></audio></section>
+<p><a href="./">ゲームに戻る</a></p>
+<p><small>原音：<a href="https://commons.wikimedia.org/wiki/File:HROgg.ogg">James Heilman, MD, HROgg.ogg</a>（CC0、加工済み）</small></p>
+</main>
+<script src="./heartbeat-samples.js?v=heartbeat-compare-40"></script>
+<script src="./heartbeat-heavy.js?v=heartbeat-compare-40"></script>
+<script src="./heartbeat-check.js?v=heartbeat-compare-40"></script>
+</body>
+</html>
