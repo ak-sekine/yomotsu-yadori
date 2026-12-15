@@ -365,14 +365,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     setPulse(half-1);
     run(1);
     assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
-    const levels = new Set();
-    for(let i=0;i<70;i++) {
-      emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+1024);
-      levels.add(read(0xff24)&7);
+    assert.equal(read(0xff06),0xf0,'timer updates only the slow envelope');
+    const bodyLevels = [read(0xff24)&7];
+    for (let frame = 0; frame < 3; ++frame) {
+      run(1);
+      bodyLevels.push(read(0xff24)&7);
     }
-    assert.ok(levels.size>=4 && levels.size<=8,'wave envelope rises through a few discrete levels');
-    assert.equal(read(0xff06),0xf0,'timer updates only the slow envelope and pitch');
-    run(5);
+    assert.ok(Math.max(...bodyLevels)>=5,'first strike has a strong body');
+    assert.ok(bodyLevels.at(-1)<Math.max(...bodyLevels),'first strike is already decaying');
+    run(3);
     assert.equal(audioChannels(),0,'short quiet gap inside the double beat');
     run(1);
     assert.equal(audioChannels(),4,'the second low beat starts');

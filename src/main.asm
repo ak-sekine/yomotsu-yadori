@@ -1129,8 +1129,8 @@ HiddenInput:
     ld [wShowArrival],a
     jp ShowHint
 
-; CH3 generates the pressure wave continuously. Update only its pitch and
-; envelope at 256 Hz; the mixer no longer carries low-resolution PCM.
+; CH3 holds one low pitch per hit. The envelope alone is updated at
+; 256 Hz, with a short body and a decay instead of a pitch sweep.
 SoundInit:
     xor a
     ldh [rHeartIE],a
@@ -1178,6 +1178,10 @@ HeartbeatSecond:
     ld hl,HeartbeatCurveSecond
 HeartbeatStart:
     call StopHeartbeat
+    ld a,[hli] ; pitch is set once per strike, with no retrigger or glide
+    ldh [rAUD3LOW],a
+    ld a,[hli]
+    ldh [rAUD3HIGH],a
     call HeartbeatControlStep
     ld a,$20
     ldh [rAUD3LEVEL],a
@@ -1210,10 +1214,6 @@ HeartbeatControlStep:
     cp $ff
     jp z,StopHeartbeat
     ldh [rAUDVOL],a
-    ld a,[hli]
-    ldh [rAUD3LOW],a
-    ld a,[hli]
-    ldh [rAUD3HIGH],a
     ld a,l
     ld [wHeartbeatControl],a
     ld a,h
