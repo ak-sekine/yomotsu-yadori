@@ -429,6 +429,7 @@ class Emulator {
       if (event & EVENT_NEW_FRAME) {
         this.rewind.pushBuffer();
         this.video.uploadTexture();
+        if (!this.isRewinding) this.audio.stepHeartbeat();
       }
       if ((event & EVENT_AUDIO_BUFFER_FULL) && !this.isRewinding) {
         this.audio.pushBuffer();
@@ -695,6 +696,8 @@ class Audio {
     this.bufferPushes = 0;
     this.lastBufferFrames = 0;
     this.module = module;
+    this.e = e;
+    this.heartbeat = window.GameHeartbeat ? new window.GameHeartbeat(module, e) : null;
     this.buffer = makeWasmBuffer(
         this.module, this.module._get_audio_buffer_ptr(e),
         this.module._get_audio_buffer_capacity(e));
@@ -764,6 +767,12 @@ class Audio {
     audioRetryEl.style.display = 'inline-block';
   }
 
+  stepHeartbeat() {
+    const context = this.started && !this.hidden && !this.intentionalSuspend
+      ? Audio.ctx : null;
+    this.heartbeat?.step(context, this.analyser, vm.volume);
+  }
+
   pushBuffer() {
     if (!this.started || !Audio.ctx || Audio.ctx.state !== 'running') { return; }
     const nowSec = Audio.ctx.currentTime;
@@ -797,6 +806,7 @@ class Audio {
   }
 
   pause() {
+    this.heartbeat?.stop();
     this.cancelRecovery();
     if (!this.started || !Audio.ctx) { return; }
     this.intentionalSuspend = true;
@@ -837,6 +847,7 @@ class Audio {
   }
 
   recreateContext() {
+    this.heartbeat?.stop();
     if (typeof AudioContext === 'undefined') return false;
     const oldContext = Audio.ctx;
     let newContext;
@@ -1027,6 +1038,7 @@ class Audio {
   }
 
   destroy() {
+    this.heartbeat?.stop();
     this.cancelRecovery();
     this.destroyed = true;
     if (Audio.ctx) Audio.ctx.removeEventListener('statechange', this.boundStateChange);
@@ -1088,6 +1100,7 @@ if (typeof audioDiagnosticsEl !== 'undefined' && audioDiagnosticsEl) audioDiagno
 function noteAudioPageHidden() {
   if (emulator && emulator.audio && !emulator.audio.hidden) {
     emulator.audio.hidden = true;
+    emulator.audio.heartbeat?.stop();
     emulator.audio.cancelRecovery();
   }
 }

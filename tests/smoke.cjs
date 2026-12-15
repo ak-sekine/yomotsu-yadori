@@ -396,6 +396,70 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('start');
   assert.equal(val('wPaused'),0);
 
+  // Exercise the Web renderer with the real ROM and a recording AudioContext.
+  const vm = require('node:vm');
+  const audioEnv = {window: {}, atob};
+  for (const f of ['heartbeat-samples.js', 'heartbeat.js']) {
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'build/web', f), 'utf8'), audioEnv);
+  }
+  const rend = new audioEnv.window.GameHeartbeat(emu, e);
+  const shots = [];
+  const ctx = {
+    state: 'running',
+    createBuffer: (_, length, rate) => {
+      const samples = new Float32Array(length);
+      return {samples, rate, getChannelData: () => samples};
+    },
+    createBufferSource: () => ({
+      connect() {}, disconnect() {},
+      start() { shots.push(this); },
+      stop() { this.stopped = true; this.onended(); }
+    }),
+    createGain: () => ({gain: {}, connect() {}, disconnect() {}}),
+  };
+  setupGhost(29,32,0,79,245);
+  run(24);
+  const hostTick = (context = ctx) => rend.step(context, null, 0.5);
+  hostTick();
+  assert.equal(val('wHeartHostEnabled'),1);
+  setPulse(27);
+  run(1);
+  hostTick();
+  hostTick();
+  assert.equal(val('wHeartHostCue'),1);
+  assert.equal(shots.length,1,'first cue plays exactly once');
+  assert.equal(audioChannels(),0,'host renderer suppresses the duplicate native beat');
+  assert.ok(shots[0].buffer.samples.some(x=>x>0.3));
+  assert.ok(shots[0].buffer.samples.length/shots[0].buffer.rate < 0.117);
+  run(7);
+  hostTick();
+  assert.equal(val('wHeartHostCue'),2);
+  assert.equal(shots.length,2,'second cue plays once, on the original game clock');
+  assert.notEqual(shots[0].buffer,shots[1].buffer,'beats have separate sample data');
+  setVal('wEnemy',60);
+  run(1);
+  hostTick();
+  assert.equal(val('wHeartHostCue'),0,'ten tiles stops the Web cue');
+  assert.ok(shots[1].stopped,'an active sample stops on leaving range');
+  setupGhost(29,32,0,79,245);
+  run(24);
+  setPulse(27);
+  run(1);
+  hostTick();
+  press('start');
+  hostTick();
+  assert.ok(shots.at(-1).stopped,'an active sample stops on game pause');
+  press('start');
+  setupGhost(29,32,0,79,245);
+  run(24);
+  setPulse(27);
+  run(1);
+  const n = shots.length;
+  rend.step(null,null,0.5);
+  hostTick();
+  assert.equal(shots.length,n,'foreground resume does not replay missed beats');
+  setVal('wHeartHostEnabled',0);
+
   for (const [cell,mask] of [[5,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
     checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
   }

@@ -119,6 +119,13 @@ wImageTileMode:: ds 1
 wDrawRow:: ds 1
 wImage:: ds DEMO_ROW_WIDTH * (DEMO_VIEW_ROWS + DEMO_TEXT_ROWS)
 
+; Optional Web audio handshake. The ROM uses its normal APU without a host.
+SECTION "Web heartbeat mailbox", WRAM0[$c700]
+wHeartHostMagic:: ds 1
+wHeartHostEnabled:: ds 1
+wHeartHostSerial:: ds 1
+wHeartHostCue:: ds 1 ; 0 = stop, 1 and 2 = the two recorded sounds
+
 SECTION "Heartbeat timer vector", ROM0[$0050]
     jp HeartbeatControlInterrupt
 
@@ -1133,6 +1140,12 @@ HiddenInput:
 ; 256 Hz, with a short body and a decay instead of a pitch sweep.
 SoundInit:
     xor a
+    ld [wHeartHostEnabled],a
+    ld [wHeartHostSerial],a
+    ld [wHeartHostCue],a
+    ld a,$48
+    ld [wHeartHostMagic],a
+    xor a
     ldh [rHeartIE],a
     ldh [rHeartTAC],a
     ld a,$80
@@ -1169,12 +1182,31 @@ StopHeartbeat:
     ldh [rAUD3LEVEL],a
     ld a,$77 ; leave the capture cue at its existing volume
     ldh [rAUDVOL],a
+    ld a,[wHeartHostCue]
+    and a
+    ret z
+    push hl
+    xor a
+    call HeartbeatNotifyHost
+    pop hl
     ret
 
 HeartbeatFirst:
+    ld a,[wHeartHostEnabled]
+    and a
+    jr z,.native
+    ld a,1
+    jr HeartbeatNotifyHost
+.native:
     ld hl,HeartbeatCurveFirst
     jr HeartbeatStart
 HeartbeatSecond:
+    ld a,[wHeartHostEnabled]
+    and a
+    jr z,.native
+    ld a,2
+    jr HeartbeatNotifyHost
+.native:
     ld hl,HeartbeatCurveSecond
 HeartbeatStart:
     call StopHeartbeat
@@ -1195,6 +1227,12 @@ HeartbeatStart:
     ldh [rHeartIE],a
     ldh [rHeartTAC],a
     ei
+    ret
+
+HeartbeatNotifyHost:
+    ld [wHeartHostCue],a
+    ld hl,wHeartHostSerial
+    inc [hl]
     ret
 
 HeartbeatControlInterrupt:

@@ -1,0 +1,14 @@
+# Web版の心音
+
+Web版の心音には [HROgg.ogg](https://commons.wikimedia.org/wiki/File:HROgg.ogg)
+（James Heilman, MD、[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）を使用。
+同じ心拍から二つの音を切り出し、帯域・音量・フェードを調整した。音源は同梱し、プレイ中に外部サイトへ接続しない。
+
+再生成: 元の Ogg（SHA-256 `a42825393d35b8f2c4d0e3667302996bfb0f0e199817667a4b78ca5e974352f7`）を取得し、
+FFmpeg・NumPy・SciPy のある環境で
+`python3 tools/prepare_web_heartbeat.py HROgg.ogg web/heartbeat-samples.js` を実行する。
+ビルド時の追加依存はない。
+
+距離判定・間隔・二拍の順序はROMが決める。Webプレイヤーはサンプルを用意できた場合にだけ
+WRAMの通知を受け取り、ROMの心音を差し替える。実機や単体エミュレーターでは従来どおり
+ROM自身が鳴らす。ほかの効果音には影響しない。
