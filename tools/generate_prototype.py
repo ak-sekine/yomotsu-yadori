@@ -346,9 +346,9 @@ def room_scene(cell, *, opening_host=False):
         place(GUEST_PORTRAITS.get(cell,'host'),
               (112,25,26,30) if cell not in CLOSETS else (66,25,34,32))
     if opening_host:
-        host,mask = seated_host(48)
-        # Centre her in the view and put her hem on the foreground tatami.
-        im.paste(host, ((VIEW_WIDTH-host.width)//2, 58-host.height), mask)
+        host,mask = seated_host(34)
+        # Centre her in the view and put her hem on the tatami.
+        im.paste(host, ((VIEW_WIDTH-host.width)//2, 56-host.height), mask)
     return im
 
 

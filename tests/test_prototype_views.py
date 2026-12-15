@@ -49,9 +49,9 @@ class PrototypeViewTests(unittest.TestCase):
         from PIL import Image, ImageChops
         from unittest.mock import patch
         room = MODEL['room_scene']
-        host,mask = MODEL['seated_host'](48)
+        host,mask = MODEL['seated_host'](34)
         self.assertEqual(set(host.tobytes()),{0,1,2,3})
-        self.assertEqual(mask.getbbox()[1::2],(0,48))
+        self.assertEqual(mask.getbbox()[1::2],(0,34))
 
         kinds = []
         def record(kind):
@@ -69,8 +69,9 @@ class PrototypeViewTests(unittest.TestCase):
         scene = room(0,opening_host=True)
         left,top,right,bottom = ImageChops.difference(blank,scene).getbbox()
         self.assertLessEqual(abs(left+right-160),2)
-        self.assertLessEqual(top,12)
-        self.assertEqual(bottom,58)
+        self.assertGreaterEqual(top,22)
+        self.assertLessEqual(top,24)
+        self.assertEqual(bottom,56)
         self.assertEqual(scene.crop((110,16,155,61)).tobytes(),
                          starting.crop((110,16,155,61)).tobytes())
 
