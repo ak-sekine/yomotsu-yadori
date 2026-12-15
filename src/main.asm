@@ -251,6 +251,7 @@ UpdateDemo:
     ld a, [wPaused]
     xor 1
     ld [wPaused], a
+    call StopHeartbeat
     jp Refresh
 .noPause:
     ld a, [wPaused]
@@ -266,7 +267,6 @@ UpdateDemo:
     cp ST_CAUGHT
     jr z, .retry
     call RecoverStamina
-    call CrystalTick
     ld a, [wMenu]
     and a
     jr z, .navigate
@@ -277,13 +277,13 @@ UpdateDemo:
 .tick:
     ld a,[wState]
     cp ST_CLEAR
-    ret z
-    jp GhostTick
+    jp z,StopHeartbeat
+    call GhostTick
+    jp CrystalTick
 .hidden:
     call RecoverStamina
-    call CrystalTick
     call HiddenInput
-    jp GhostTick
+    jr .tick
 .retry:
     ld a, [wJoyPressed]
     and PAD_A
@@ -325,6 +325,7 @@ SpawnSafe:
 ; Called only when changing maps. Nothing follows the player through a
 ; threshold: reset state, then start the patrol in the destination map.
 ResetZone:
+    call StopHeartbeat
     xor a
     ld [wState],a
     ld [wGhostWarn],a
@@ -991,7 +992,6 @@ GhostTick:
     call GhostContact
     jp z,Caught
     call GhostObserve
-    call GhostFootstep
     ld a,[wGhostGoal]
     ld b,a
     ld a,[wEnemy]
@@ -1067,24 +1067,6 @@ NextGhostSearch:
     ld [hl],a
     jp Refresh
 
-GhostFootstep:
-    ld a,[wGhostMode]
-    cp GHOST_PATROL
-    jp nz,StepSound
-    call EnemyAdjacent
-    jp z,StepSound
-    ret
-
-; Z if the enemy could reach the player in its very next step.
-EnemyAdjacent:
-    call PursuitStep
-    cp b
-    ret
-
-PursuitStep:
-    ld a, [wLocation]
-    ld b, a
-    ld a, [wEnemy]
 PathStep: ; A = start, B = destination; preserves BC and DE.
     push af
     ld a,BANK(DemoPursuit)
@@ -1110,7 +1092,8 @@ Caught:
     ld [wMenu], a
     ld a, ST_CAUGHT
     ld [wState], a
-    call StepSound
+    call StopHeartbeat
+    call CaughtSound
     jp Refresh
 
 HiddenInput:
@@ -1134,16 +1117,51 @@ HiddenInput:
     ld [wShowArrival],a
     jp ShowHint
 
-; No continuous BGM; the footstep uses the hardware's finite length counter.
+; Wave channel: heartbeat. Noise channel: the separate capture cue.
 SoundInit:
     ld a, $80
     ldh [rAUDENA], a
     ld a, $77
     ldh [rAUDVOL], a
-    ld a, $88 ; noise to both speakers
+    ld a, $cc ; wave and noise to both speakers
     ldh [rAUDTERM], a
+    call StopHeartbeat
+    ld hl, HeartbeatWave
+    ld de, _AUD3WAVERAM
+    ld bc, 16
+    jp CopyRAM
+
+HeartbeatWave:
+    db $89,$bc,$ef,$ee,$dc,$ba,$88,$76
+    db $54,$32,$11,$12,$34,$56,$77,$88
+
+StopHeartbeat:
+    xor a
+    ldh [rAUD3ENA],a
     ret
-StepSound:
+
+HeartbeatFirst:
+    ld c,$20 ; stronger first beat, at about 80 Hz
+    ld b,$cd
+    jr HeartbeatStrike
+HeartbeatSecond:
+    ld c,$40 ; quieter second beat, at about 67 Hz
+    ld b,$55
+HeartbeatStrike:
+    call StopHeartbeat
+    ld a,$80
+    ldh [rAUD3ENA],a
+    ld a,$f5 ; 11 length ticks, about 43 ms; stops without CPU intervention
+    ldh [rAUD3LEN],a
+    ld a,c
+    ldh [rAUD3LEVEL],a
+    ld a,b
+    ldh [rAUD3LOW],a
+    ld a,$c4 ; frequency high bits, length enabled, trigger
+    ldh [rAUD3HIGH],a
+    ret
+
+CaughtSound:
     ld a, $35
     ldh [rAUD4LEN], a
     ld a, $73
@@ -1342,28 +1360,56 @@ DrawSpottedWarning:
     ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
 
-; Advance the phase without redrawing the scene on every frame.
+; A single phase clock drives the orb and the two-part heartbeat.
+; Sample after movement, including the ghost's own move, before any new beat.
 CrystalTick:
     ld a,[wHasCrystal]
     and a
-    ret z
+    jr z,.silent
     ld a,[wGhostMode]
     and a
-    ret z
-    ld a,[wCrystalHalf]
+    jr z,.silent
+    ld a,[wState]
+    cp ST_CAUGHT
+    jr z,.silent
+    call CrystalHalfCycle
     and a
-    ret z
+    jr z,.silent
     ld b,a
+    ld a,[wCrystalHalf]
+    ld c,a
+    ld a,b
+    ld [wCrystalHalf],a
+    ld a,c
+    and a
+    jr z,.first
     ld hl,wCrystalFrame
     inc [hl]
     ld a,[hl]
     cp b
-    ret c
-    ld [hl],0
+    jr nc,.flip
+    cp 7 ; second beat about 117 ms after the first
+    jp z,HeartbeatSecond
+    ret
+.flip:
     ld hl,wCrystalDim
     ld a,[hl]
     xor 1
     ld [hl],a
+.first:
+    xor a
+    ld [wCrystalFrame],a
+    call HeartbeatFirst
+    jp Refresh
+.silent:
+    ld a,[wCrystalHalf]
+    and a
+    ret z
+    xor a
+    ld [wCrystalHalf],a
+    ld [wCrystalFrame],a
+    ld [wCrystalDim],a
+    call StopHeartbeat
     jp Refresh
 
 CrystalCoordinates:
@@ -1392,7 +1438,6 @@ DrawCrystal:
     cp b
     jr nz,.direction
     ld c,%1111 ; same room: warn in every quadrant rather than inventing a bearing
-    ld e,CRYSTAL_CLOSEST_FRAMES
     jr .phase
 .direction:
     ; Find the world bearing, then rotate it into the player’s view.
@@ -1440,18 +1485,12 @@ DrawCrystal:
     ld hl,DemoCrystalMasks
     call OffsetHL
     ld c,[hl]
-    push bc
-    call CrystalHalfCycle
-    ld e,a
-    pop bc
-    and a
-    jr nz,.phase
-    ld c,0 ; remain visible, but unlit outside the ten-tile radius
-    ld [wCrystalFrame],a
-    ld [wCrystalDim],a
 .phase:
-    ld a,e
-    ld [wCrystalHalf],a
+    ld a,[wCrystalHalf]
+    and a
+    jr nz,.lit
+    ld c,0 ; remain visible, but unlit outside the ten-tile radius
+.lit:
     ld a,[wCrystalDim]
     and a
     ld de,DemoCrystalTiles+4 ; bright, one tile per quadrant

@@ -355,6 +355,41 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(135);
   crystalShows(0,false);
 
+  // Sample the actual APU channels, not just the distance/phase variables.
+  const audioChannels = () => read(0xff26)&12;
+  const loudness = () => (read(0xff1c)>>5)&3;
+  for (const [enemy,half] of [[32,28],[2,64],[21,128]]) {
+    setupGhost(29,enemy,0,79,245);
+    run(24);
+    assert.equal(val('wCrystalHalf'),half);
+    setPulse(half-1);
+    run(1);
+    assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
+    assert.equal(loudness(),1);
+    run(4);
+    assert.equal(audioChannels(),0,'quiet gap inside the double beat');
+    run(3);
+    assert.equal(audioChannels(),4,'quieter second beat');
+    assert.equal(loudness(),2);
+    run(half-8);
+    assert.equal(audioChannels(),0,'no beat before the next distance boundary');
+    run(1);
+    assert.equal(audioChannels(),4,'next beat matches the orb phase change');
+    setVal('wEnemy',60); // exactly ten tiles, while the first beat is active
+    run(1);
+    assert.equal(audioChannels(),0,'leaving range stops even the current beat');
+    run(12);
+    assert.equal(audioChannels(),0,'no delayed second beat beyond range');
+  }
+  setupGhost(29,32,0,79,245); run(24);
+  setPulse(27); run(1); assert.equal(audioChannels(),4);
+  press('start');
+  assert.equal(audioChannels(),0,'pause mutes the heartbeat');
+  run(36);
+  assert.equal(audioChannels(),0,'no heartbeat while paused');
+  press('start');
+  assert.equal(val('wPaused'),0);
+
   for (const [cell,mask] of [[5,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
     checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
   }
@@ -493,6 +528,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setupGhost(32,29,1,4,1,4); run(1);
   assert.equal(val('wGhostMode'),4,'search does not use current position through a corner');
   assert.equal(val('wEnemy'),30);
+  assert.equal(audioChannels()&8,0,'a moving ghost no longer plays noise footsteps');
   assert.equal(val('wGhostGoal'),4,'search retains its assigned doorway');
   setVal('wLocation',28); setVal('wGhostFacing',3); run(1);
   assert.equal(val('wGhostMode'),2,'rediscovery interrupts the search');
@@ -658,5 +694,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),2);
     panelShows('Arrival30'); verifyCrystal();
   }
-  console.log('DMG ROM: nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, and the final stage through the ending passed.');
+  console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, and the final stage through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });
