@@ -9,7 +9,7 @@ from puzzles import ROOM_TARGETS, PUZZLES, CLUES
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import photo, wooddoor, shoji_window, seated_character, spirit_closeup, mountain as photo_mountain
+from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -184,26 +184,15 @@ def wall_art(kind):
         d.rectangle((89,45,93,49),fill=3)
         d.rectangle((97,45,100,50),fill=3)
         d.line((75,42,98,42),fill=1)
+    elif kind == 'closet':
+        # The texture includes the raised sill, upper storage and the
+        # opening in the lower doors. Geometry still comes from the map.
+        im.paste(closet_photo(size),(x0+2,y0+2))
     else:
         plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
-        if kind == 'closet':
-            plate = plate.point([1,2,2,3]+[3]*252)
-        elif kind == 'fusuma':
+        if kind == 'fusuma':
             plate = plate.point([0,0,1,2]+[2]*252)
         im.paste(plate,(x0+2,y0+2))
-    if kind == 'closet':
-        # A built-in wooden cabinet: upper cubby, horizontal rails and
-        # square pulls, distinct from a full-height paper sliding door.
-        d.rectangle((29,8,99,19),fill=2,outline=3)
-        d.line((63,9,63,19),fill=3,width=2)
-        d.line((28,20,100,20),fill=0,width=2)
-        d.line((28,22,100,22),fill=3,width=2)
-        for y in (29,37,45,53):
-            d.line((30,y,98,y),fill=3)
-            d.line((30,y+1,98,y+1),fill=1)
-        d.line((63,24,63,57),fill=3,width=2)
-        d.rectangle((52,34,59,40),fill=0,outline=3)
-        d.rectangle((68,34,75,40),fill=0,outline=3)
     if kind == 'fusuma':
         d.line((x0+1,3,x1-1,3),fill=3)
         d.line((63,y0+2,63,y1-2),fill=3)

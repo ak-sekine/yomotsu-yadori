@@ -107,6 +107,20 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertGreater(len(set(image.tobytes())),1)
             self.assertLessEqual(max(image.tobytes()),3)
 
+    def test_closet_uses_the_photograph_and_keeps_the_shelf_legible(self):
+        from statistics import mean
+        from photo_art import closet_photo
+        plate = closet_photo((73,50))
+        self.assertEqual(set(plate.tobytes()), {0,1,2,3})
+        dark = mean(plate.crop((45,18,69,28)).tobytes())
+        shelf = mean(plate.crop((43,29,69,32)).tobytes())
+        door = mean(plate.crop((5,20,37,33)).tobytes())
+        self.assertGreater(dark, shelf + .4)
+        self.assertGreater(dark, door + .8)
+        fixture = MODEL['wall_art']('closet')
+        self.assertEqual(bytes(fixture[28+x,8+y] for y in range(50) for x in range(73)),
+                         plate.tobytes())
+
     def test_photo_fusuma_follows_the_map_instead_of_replacing_the_view(self):
         pos = CELLS.index((4,0))
         key = MODEL['NORTH_CORRIDOR_FUSUMA']

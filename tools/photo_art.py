@@ -61,6 +61,16 @@ def wooddoor(size):
                         for n in range(256)])
 
 
+@lru_cache(maxsize=None)
+def closet_photo(size):
+    # Preserve the darker open compartment and the edge of its shelf.
+    # Keep most cedar a middle shade so it cannot read as paper fusuma.
+    plate = _atlas('closet-photo.png').resize(size, Image.Resampling.BOX)
+    light = ImageOps.autocontrast(plate, cutoff=1)
+    return light.point([3 if n<52 else 2 if n<116 else 1 if n<237 else 0
+                        for n in range(256)])
+
+
 @lru_cache(maxsize=1)
 def shoji_window(size):
     return four_tones(_atlas('shoji-window-photo.png'),size,trim=.025)
