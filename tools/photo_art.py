@@ -62,5 +62,19 @@ def shoji_window(size):
     return four_tones(_atlas('shoji-window-photo.png'),size,trim=.025)
 
 
+@lru_cache(maxsize=1)
+def seated_host(height):
+    """Use the whole seated figure, including the hem, as a cutout."""
+    with Image.open(ASSETS / 'intro-host-photo.png') as source:
+        width = round(height * source.width / source.height)
+        figure = source.convert('RGBA').resize((width,height),Image.Resampling.LANCZOS).convert('LA')
+    light, alpha = figure.split()
+    mask = alpha.point(lambda a: 255 if a >= 128 else 0)
+    light = ImageOps.autocontrast(light,cutoff=2,mask=mask)
+    tones = light.point([3 if n<52 else 2 if n<100 else 1 if n<172 else 0
+                        for n in range(256)])
+    return tones,mask
+
+
 def mountain(size):
     return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)

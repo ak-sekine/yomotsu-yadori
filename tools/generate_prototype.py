@@ -8,7 +8,7 @@ from functools import lru_cache
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import PEOPLE, photo, wooddoor, shoji_window, mountain as photo_mountain
+from photo_art import PEOPLE, photo, wooddoor, shoji_window, seated_host, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -335,17 +335,20 @@ def room_scene(cell, *, opening_host=False):
     dr.rectangle((24,33,25,39),fill=2)
     dr.rectangle((45,33,46,39),fill=2)
     im.paste(photo('paperlight',(14,15)),(29,16))
-    if cell in PROPS:
-        place(PROPS[cell][1], (57,18 if cell == 1 else 24,51,32))
-    elif cell not in RESIDENTS:
-        place('shoji', (67,12,30,34))
+    if not opening_host:
+        if cell in PROPS:
+            place(PROPS[cell][1], (57,18 if cell == 1 else 24,51,32))
+        elif cell not in RESIDENTS:
+            place('shoji', (67,12,30,34))
     if cell in CLOSETS:
         place('closet', (109,11,31,38))
     if cell == 1 or cell in RESIDENTS:
         place(GUEST_PORTRAITS.get(cell,'host'),
               (112,25,26,30) if cell not in CLOSETS else (66,25,34,32))
     if opening_host:
-        place('host', (23,34,28,23))
+        host,mask = seated_host(48)
+        # Centre her in the view and put her hem on the foreground tatami.
+        im.paste(host, ((VIEW_WIDTH-host.width)//2, 58-host.height), mask)
     return im
 
 

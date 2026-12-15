@@ -45,16 +45,34 @@ class PrototypeViewTests(unittest.TestCase):
                     self.assertTrue(line.strip())
                     self.assertNotRegex(line, r'^\s*A\s*[:：]')
 
-    def test_intro_host_sits_in_the_same_room_view_without_moving_the_camera(self):
+    def test_intro_host_is_centred_from_head_to_tatami_and_hides_the_futon(self):
+        from PIL import Image, ImageChops
+        from unittest.mock import patch
         room = MODEL['room_scene']
-        from PIL import ImageChops
-        bounds = ImageChops.difference(room(0),room(0,opening_host=True)).getbbox()
-        self.assertIsNotNone(bounds)
-        left,top,right,bottom = bounds
-        self.assertGreaterEqual(left,23)
-        self.assertLessEqual(right,51)
-        self.assertGreaterEqual(top,34)
-        self.assertLessEqual(bottom,57)
+        host,mask = MODEL['seated_host'](48)
+        self.assertEqual(set(host.tobytes()),{0,1,2,3})
+        self.assertEqual(mask.getbbox()[1::2],(0,48))
+
+        kinds = []
+        def record(kind):
+            kinds.append(kind)
+            return MODEL['wall_art'](kind)
+
+        with patch.dict(room.__globals__, {'seated_host': lambda height:
+                         (host,Image.new('L',mask.size)), 'wall_art':record}):
+            blank = room(0,opening_host=True)
+            self.assertNotIn('futa',kinds)
+            starting = room(0)
+            self.assertIn('futa',kinds)
+        self.assertNotEqual(starting.tobytes(),blank.tobytes())
+
+        scene = room(0,opening_host=True)
+        left,top,right,bottom = ImageChops.difference(blank,scene).getbbox()
+        self.assertLessEqual(abs(left+right-160),2)
+        self.assertLessEqual(top,12)
+        self.assertEqual(bottom,58)
+        self.assertEqual(scene.crop((110,16,155,61)).tobytes(),
+                         starting.crop((110,16,155,61)).tobytes())
 
     def test_fixed_illustrations_never_paint_the_entrance(self):
         from unittest.mock import patch
