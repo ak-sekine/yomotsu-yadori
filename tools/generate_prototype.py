@@ -281,7 +281,7 @@ ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_gu
 assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
-def room_scene(cell, *, opening_host=False):
+def room_scene(cell, *, opening_host=False, inspected=True):
     """View into the room, with the entrance behind the player."""
     assert not opening_host or cell == HUB_START
     im = Image.new('L', (VIEW_WIDTH,VIEW_HEIGHT), 1)
@@ -335,6 +335,12 @@ def room_scene(cell, *, opening_host=False):
         else:
             im.paste(art,(x,y))
 
+    # Architectural surfaces remain visible; the furnishings and people
+    # are revealed only on examining, except in the scripted opening.
+    if not inspected:
+        if cell not in PROPS and cell not in ROOM_CHARACTERS and cell not in (0,HUB_START):
+            place('shoji', (67,12,30,34))
+        return im
     # A low display shelf, not the doorway, sits against the left wall.
     dr.rectangle((22,31,48,32),fill=3)
     dr.rectangle((24,33,25,39),fill=2)
@@ -588,7 +594,7 @@ def generate(out):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
                 for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
-    scenes = [scene_tiles(room_scene(p) if p in ROOM_SPECS else view(p,d))
+    scenes = [scene_tiles(room_scene(p, inspected=False) if p in ROOM_SPECS else view(p,d))
               if p not in ROOM_SPECS or d == 0 else None
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
@@ -686,6 +692,10 @@ def generate(out):
     # Do not change the shared palette/tile choices for the normal room views.
     capture_view = len(scenes)
     scenes.append(scene_tiles(spirit_closeup((VIEW_WIDTH, VIEW_HEIGHT))))
+    inspect_views = [0]*len(CELLS)
+    for cell in sorted(ROOM_SPECS):
+        inspect_views[cell] = len(scenes)
+        scenes.append(scene_tiles(room_scene(cell)))
     pixels=list(tw)
 
     def encode(indices):
@@ -707,12 +717,15 @@ def generate(out):
            'SECTION "Prototype panels", ROMX, BANK[1]',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}',
            f'DEF DEMO_TRANSPARENT_TILE EQU ${shared[blank]:02x}']
+    room_target_panels = {"MatchLatchCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset"}
     for name,data in captions.items():
-        if not name.startswith('Arrival') and name != 'SpottedWarning':
+        if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels:
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
     cols = VIEW_WIDTH//TILE_SIZE
     parts += ['DemoSpottedRow:', db([shared[k] for k in captions['SpottedWarning'][7*cols:9*cols]])]
     parts += ['SECTION "Arrival captions", ROMX, BANK[2]']
+    for name in sorted(room_target_panels):
+        parts += [f'DemoText{name}:',db([shared[k] for k in captions[name]])]
     # Multiple corridor cells share the same arrival caption.
     arrivals={}
     for name,data in captions.items():
@@ -753,6 +766,7 @@ def generate(out):
                  for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),
               'DemoRoomExits:',db([next((d for d in range(4) if neighbor(CELLS[c],d) != 255),255)
                                    if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
+              'DemoRoomInspectViews:',dw([str(idx) for idx in inspect_views]),
               'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
@@ -768,8 +782,14 @@ def generate(out):
         if c in RESIDENTS:
             assert inspect in ('MENU_EMPTY','MENU_LAUNDRY'), 'resident shares an unsupported menu'
             inspect = 'MENU_GUEST' if inspect == 'MENU_EMPTY' else 'MENU_LAUNDRY_GUEST'
-        hide = 'MENU_HIDE_CLOSET' if c in CLOSETS else 'MENU_EMPTY'
-        parts += ['    db '+inspect+', '+hide]
+        if c in CLOSETS:
+            if inspect == 'MENU_EMPTY':
+                inspect = 'MENU_HIDE_CLOSET'
+            else:
+                assert inspect in ('MENU_MATCHLATCH','MENU_BOTTLE','MENU_LANTERNCHECK',
+                                   'MENU_FINALPREP','MENU_GUEST'), 'unsupported closet combination'
+                inspect += '_CLOSET'
+        parts += ['    db '+inspect]
     parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]
     parts += ['SECTION "Pursuit routes", ROMX',
               'DemoPursuit:',dw([f'DemoPath{i}' for i in range(len(CELLS))])]

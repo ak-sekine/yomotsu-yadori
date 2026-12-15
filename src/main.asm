@@ -41,6 +41,11 @@ DEF MENU_LANTERNCHECK EQU 20
 DEF MENU_FINALPREP EQU 21
 DEF MENU_ITEM_NONE EQU 22
 DEF MENU_ITEM_ALL EQU MENU_ITEM_NONE+7
+DEF MENU_MATCHLATCH_CLOSET EQU MENU_ITEM_ALL+1
+DEF MENU_BOTTLE_CLOSET EQU MENU_ITEM_ALL+2
+DEF MENU_LANTERNCHECK_CLOSET EQU MENU_ITEM_ALL+3
+DEF MENU_FINALPREP_CLOSET EQU MENU_ITEM_ALL+4
+DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
 DEF ITEM_MATCH EQU 1
 DEF ITEM_OIL EQU 2
 DEF ITEM_LANTERN EQU 4
@@ -115,6 +120,7 @@ wUploadSource:: ds 2
 wUploadDest:: ds 2
 wShowArrival:: ds 1
 wMenu:: ds 1
+wRoomInspected:: ds 1
 wCursor:: ds 1
 wCommand:: ds 1
 wDirty:: ds 1
@@ -245,6 +251,7 @@ ResetPrologue:
     ld [wHint+1], a
     ld [wShowArrival], a
     ld [wMenu], a
+    ld [wRoomInspected],a
     ld [wInventory], a
     ld [wReturned],a
     ld [wMechanisms],a
@@ -355,6 +362,7 @@ SpawnSafe:
 ResetZone:
     call ResetHeartbeatRange
     xor a
+    ld [wRoomInspected],a
     ld [wState],a
     ld [wGhostWarn],a
     ld [wGhostMode],a
@@ -447,8 +455,6 @@ RoomExitDirection:
 Navigation:
     ld a, [wJoyPressed]
     ld b, a
-    call RoomExitDirection
-    jr nz,.action
     bit 1, b ; left
     jr z, .notLeft
     ld a, [wFacing]
@@ -464,13 +470,16 @@ Navigation:
     ld [wFacing], a
     jr .changed
 .notRight:
-    bit 2, b ; up
-    jr nz, .forward
-    bit 3, b ; down
-    jr z, .action
-    ld a, [wFacing]
+    bit 3, b ; down turns around, even in a room
+    jr z,.notBack
+    ld a,[wFacing]
     xor 2
     jr .turn
+.notBack:
+    bit 2,b ; up only moves in corridors
+    jr z,.action
+    call RoomExitDirection
+    ret nz
 .forward:
     call PoseIndex
     push hl
@@ -510,6 +519,8 @@ Navigation:
     ld [wStaminaWait],a
     ld a,b
     ld [wLocation], a
+    xor a
+    ld [wRoomInspected],a
     ld a, 1
     ld [wShowArrival], a
 .changed:
@@ -629,28 +640,28 @@ MenuInput:
 
 OpenTargets:
     ld a, [wCursor]
-    cp 3
+    cp 2
     jr nz,.target
     xor a
     ld [wMenu],a
     jp LeaveRoom
 .target:
     ld [wCommand], a
-    cp 2 ; inventory is independent of position
+    cp 1 ; inventory is independent of position
     jr nz,.local
     ld a,[wInventory]
     add MENU_ITEM_NONE
     jr .open
 .local:
+    call RoomExitDirection
+    jr z,.lookup
+    ld a,1
+    ld [wRoomInspected],a
+.lookup:
     ld a,[wLocation]
-    add a
-    ld l,a
-    ld h,0
-    ld bc, LocationTargets
-    add hl, bc
-    ld a, [wCommand]
+    ld hl,LocationTargets
     call OffsetHL
-    ld a, [hl]
+    ld a,[hl]
 .open:
     ld [wMenu], a
     xor a
@@ -813,7 +824,7 @@ MACRO menu_record
     ds 7, 0
 ENDM
 MenuDefinitions:
-    menu_record DemoTextCommands, 3, 0, 0, 0
+    menu_record DemoTextCommands, 2, 0, 0, 0
     menu_record DemoTextNoTargets, 0, 0, 0, 0
     menu_record DemoTextHideCloset, 1, HideInCloset, 0, 0
     menu_record DemoTextHost, 1, InspectHost, 0, 0
@@ -828,7 +839,7 @@ MenuDefinitions:
     menu_record DemoTextBottle, 1, TakeBottle, 0, 0
     menu_record DemoTextGuest, 1, InspectResident, 0, 0
     menu_record DemoTextLaundryGuest, 3, GiveMatch, WrongMatch, InspectResident
-    menu_record DemoTextRoomCommands, 4, 0, 0, 0
+    menu_record DemoTextRoomCommands, 3, 0, 0, 0
     menu_record DemoTextRoomNote, 1, ReadRoom, 0, 0
     menu_record DemoTextMatchLatch, 1, OpenMatchLatch, 0, 0
     menu_record DemoTextOilValve, 1, OpenValve, 0, 0
@@ -842,6 +853,11 @@ MenuDefinitions:
     menu_record DemoTextItemMatchLantern, 0, 0, 0, 0
     menu_record DemoTextItemOilLantern, 0, 0, 0, 0
     menu_record DemoTextItemAll, 0, 0, 0, 0
+    menu_record DemoTextMatchLatchCloset, 2, OpenMatchLatch, HideInCloset, 0
+    menu_record DemoTextBottleCloset, 2, TakeBottle, HideInCloset, 0
+    menu_record DemoTextLanternCheckCloset, 2, PrepareWick, HideInCloset, 0
+    menu_record DemoTextFinalPrepCloset, 2, OpenFinalLatch, HideInCloset, 0
+    menu_record DemoTextGuestCloset, 2, InspectResident, HideInCloset, 0
 
 ; Choose a destination other than the current tile. The LFSR seed comes
 ; from the hardware divider when the player starts/retries.
@@ -1327,6 +1343,18 @@ BuildImage:
     call PoseIndex
     jr .view
 .room:
+    ld a,[wRoomInspected]
+    and a
+    jr z,.unexamined
+    ld a,[wLocation]
+    add a
+    ld hl,DemoRoomInspectViews
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    jr .view
+.unexamined:
     ld a,[wLocation]
     ld l,a
     ld h,0
@@ -1610,14 +1638,7 @@ DrawCrystal:
     add 3
     ld d,a
 .bearing:
-    ; The room view faces away from the entrance. From the closet the
-    ; player looks back toward it, without changing the room's saved pose.
-    ld a,[wState]
-    cp ST_HIDE
-    ld a,[wFacing]
-    jr nz,.viewBearing
-    xor 2
-.viewBearing:
+    call DisplayFacing
     ld c,a
     add a
     add a
@@ -1771,20 +1792,23 @@ CommitSpirit:
     ld a,LCDCF_OBJON
     ret
 
+DisplayFacing:
+    ld a,[wState]
+    cp ST_HIDE
+    jp z,RoomExitDirection ; look toward the door without altering the saved heading
+    ld a,[wFacing]
+    ret
+
 DrawCompass:
     ld a,[wState]
     cp ST_CHASE
     jr z,.draw
+    cp ST_HIDE
+    jr z,.draw
     cp ST_EXPLORE
     ret nz
 .draw:
-    call RoomExitDirection
-    jr z,.corridor
-    xor 2 ; the entrance is behind the fixed room view
-    jr .lookup
-.corridor:
-    ld a,[wFacing]
-.lookup:
+    call DisplayFacing
     add a
     add a
     ld hl,DemoCompass
@@ -1856,6 +1880,11 @@ TextPointer:
     ld a, [wMenu]
     and a
     jr z, .hint
+    cp MENU_MATCHLATCH_CLOSET
+    jr c,.menu
+    ld a,BANK(DemoTextMatchLatchCloset)
+    ld [MBC5_ROM_BANK_LO],a
+.menu:
     call MenuDefinition
     ld a, [hli]
     ld h, [hl]

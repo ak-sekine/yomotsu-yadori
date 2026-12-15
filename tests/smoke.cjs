@@ -268,8 +268,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const intro = val('wState')===4;
     const caught = val('wState')===5;
     const room = roomExit(val('wLocation'))!==255;
+    const hidden = val('wState')===3;
+    const inspected = rom.readUInt16LE(romOffset('DemoRoomInspectViews')+2*val('wLocation'));
     const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
-                  val('wLocation')*4+(room ? 0 : val('wFacing'));
+                  hidden ? neighbors.length :
+                  room && val('wRoomInspected') ? inspected : val('wLocation')*4+(room ? 0 : val('wFacing'));
     // A rapid turn/step can leave one picture in the middle of a VRAM
     // transfer. Bound the wait, then verify the exact pose and art bytes.
     for(let f=0; f<24 && viewIndex()!==pose; f++) run(1);
@@ -277,7 +280,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(i,pose,'the latest pose reaches the screen');
     const address=romOffset('DemoView'+i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
-    const heading=room ? roomExit(val('wLocation'))^2 : val('wFacing');
+    const heading=hidden ? roomExit(val('wLocation')) : val('wFacing');
     const hud=romOffset('DemoCompass')+heading*4;
     if (!intro && !caught) expected.set(rom.subarray(hud,hud+3),width-3);
     if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
@@ -312,7 +315,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     }
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
-        wState:mode===1 ? 0 : 2, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
+        wState:mode===1 ? 0 : 2, wRoomInspected:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
   // Check real OAM across the current map's longest unobstructed corridor.
@@ -557,7 +560,18 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   crystalShows(12,false); // behind the indoor view, across the fusuma
   run(32);
   crystalShows(12,true); // phase changes without player input
-  keys('A','down','down','A'); run(24);
+  const staminaBeforeTurn=val('wStamina');
+  press('left'); setPulse(); run(16);
+  assert.equal(val('wLocation'),0,'turning in a room does not move the player');
+  assert.equal(val('wStamina'),staminaBeforeTurn,'turning in a room costs no stamina');
+  compassShows(1);
+  crystalShows(5,false);
+  press('up');
+  assert.equal(val('wLocation'),0,'up does not leave a room');
+  press('down'); run(16);
+  compassShows(3);
+  verifyCrystal();
+  keys('A','down','A'); run(24);
   panelShows('ItemNone'); shot('crystal-and-inventory');
 
   assert.equal(val('wStamina'),10);
@@ -666,7 +680,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostMode'),2,'rediscovery interrupts the search');
   assert.equal(val('wGhostGoal'),28);
 
-  const hideInCloset = () => keys('A','down','A','A');
+  const hideInCloset = () => keys('A','A','A');
 
   // Hide through a real pursuit, then choose to leave while a remote
   // search is still active. The old automatic release point must not exit.
@@ -699,17 +713,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(8); crystalShows(mask,false);
   };
   checkBrightOrb(12); // the doorway ghost is behind the room view
+  press('left'); run(20);
+  const headingBeforeHide=val('wFacing');
+  assert.notEqual(headingBeforeHide,roomExit(0)^2);
   hideInCloset();
   run(24);
   assert.equal(val('wState'),3,'being adjacent does not block hiding');
   assert.equal(val('wEnemy'),37);
   panelShows('Hidden'); verifyCrystal();
   checkBrightOrb(3); // in the closet, the same ghost is in front
+  keys('left','right','down');
+  compassShows(roomExit(0));
+  assert.equal(val('wFacing'),headingBeforeHide,'turn input is ignored while hidden');
   press('A'); run(24);
   assert.equal(val('wState'),2,'the doorway ghost does not block leaving the closet');
   assert.equal(val('wEnemy'),37);
-  assert.equal(val('wFacing'),roomExit(0)^2,'emerging keeps the original room pose');
-  checkBrightOrb(12);
+  assert.equal(val('wFacing'),headingBeforeHide,'emerging restores the heading from before hiding');
+  verifyCrystal();
 
   // The ghost can enter the room without seeing or catching the covered
   // player. The crystal warns in all four quadrants at the fastest rate.
@@ -756,7 +776,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wReturned',0); setVal('wInventory',0);
   setVal('wMechanisms',0); setVal('wBolt',0); setVal('wBottle',0);
   run(35); panelShows('Arrival81'); verifyView();
-  inspect(); run(22); panelShows('Host1'); shot('hub-host');
+  assert.equal(val('wRoomInspected'),0,'the host is not drawn on arrival');
+  shot('hub-host-before-inspection');
+  inspect(); run(22); panelShows('Host1'); verifyView();
+  assert.equal(val('wRoomInspected'),1,'inspection switches to the furnished view');
+  shot('hub-host');
   const through = (facing,dest,mode=0) => {
     if (!val('wStamina')) run(76);
     face(facing); press('up'); run(25);
@@ -796,7 +820,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   route(73,72,71,14); check(14); panelShows('WickReady');
   route(71,72,73,15); check(15); panelShows('GotLantern');
   assert.equal(val('wInventory'),5);
-  keys('A','down','down','A'); run(25); panelShows('ItemMatchLantern'); keys('B','B');
+  keys('A','down','A'); run(25); panelShows('ItemMatchLantern'); keys('B','B');
   route(73,72,71,17); through(3,85); assert.equal(val('wReturned'),5);
   route(82,83,86); through(0,86); panelShows('FinalLocked');
   route(83,84); through(1,54,1); safe();
@@ -814,7 +838,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   route(88,89,90,91); go([1],91); run(24); panelShows('NeedFinalPrep');
   route(92,93,97); check(97); panelShows('FinalReady');
   route(93,92,91,98); verifyView();
-  check(98);
+  check(98); run(24); // inspection and ending use consecutive picture uploads
   assert.equal(val('wState'),6); panelShows('Clear'); shot('clear');
   // Nearby pursuit and searching keep the ordinary location caption;
   // the crystal still updates without a proximity or bearing caption.

@@ -88,7 +88,7 @@ PROPS = {1:('RoomNote','notice'),3:('LaundryNote','notice'),4:('Laundry','matche
 RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1)}
 ARRIVALS = [
     'きゃくしつ。','きゃくしつ。',
-    'ほんかんの ろうか。','せんたくべや。','どうぐべや。 きゃくが いる。','となりの きゃくしつ。',
+    'ほんかんの ろうか。','せんたくべや。','どうぐべや。','となりの きゃくしつ。',
     'ちゅうぼうの しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
     'なかいの へや。','きゅうかんの こべや。','きゅうかんの ろうか。',
     'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','はなれの きゃくしつ。','おくの ろうか。']
@@ -100,7 +100,7 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     elif i == HUB_START:
         line = 'おもやの きゃくしつ。'
     elif i == HUB_HOST:
-        line = 'ちょうば。 おかみが いる。'
+        line = 'ちょうば。'
     elif i == FINAL_PREP:
         line = 'ひともしの したくべや。'
     elif i == FINAL_RITE:
@@ -108,7 +108,7 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     elif i >= HUB_START:
         line = 'おもやの ろうか。' if REGIONS[i]==0 else 'みおくりとうの ろうか。'
     elif i in RESIDENTS:
-        line = 'きゃくしつ。 きゃくが いる。'
+        line = 'きゃくしつ。'
     elif i in ROOM_SPECS:
         line = 'あきべや。'
     elif x in (6,13):
@@ -130,10 +130,15 @@ TEXT = {
     'IntroThreat':('「いきた からだを うばえば',' いきかえれると しんじる',' あくりょうが おそってくる。',' おもやには はいれないよ」'),
     'IntroReturn':('「おくりびで かえれるよ。',' マッチと あぶらと とうろうを',' おもやに もちかえりな。',' まずは きゃくしつとうだ」'),
     'IntroCrystal':('おかみが たまを みせた。','「みぎしたの ひかる ほうに',' あくりょう。ちかいと はやい」','たまを にぎりしめた。'),
-    'Commands': (' しらべる',' かくれる',' どうぐ'),
-    'RoomCommands': (' しらべる',' かくれる',' どうぐ',' へやを でる'),
+    'Commands': (' しらべる',' どうぐ'),
+    'RoomCommands': (' しらべる',' どうぐ',' へやを でる'),
     'NoTargets': ('たいしょうが ありません',),
     'HideCloset': (' おしいれ',),
+    'MatchLatchCloset': (' はこの かけがね',' おしいれ'),
+    'BottleCloset': (' あきびん',' おしいれ'),
+    'LanternCheckCloset': (' とうろうの しん',' おしいれ'),
+    'FinalPrepCloset': (' ひともしの かけがね',' おしいれ'),
+    'GuestCloset': (' きゃく',' おしいれ'),
     'ItemNone': ('もちもの','すいしょうだま'),
     'ItemMatch': ('すいしょうだま','マッチ'),
     'ItemOilOnly': ('すいしょうだま','あぶら'),
