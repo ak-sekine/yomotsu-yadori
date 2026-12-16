@@ -206,8 +206,7 @@ def wall_art(kind):
     if kind == 'fusuma':
         d.line((x0+1,3,x1-1,3),fill=3)
         d.line((63,y0+2,63,y1-2),fill=3)
-        d.ellipse((55,32,59,36),fill=3)
-        d.ellipse((67,32,71,36),fill=3)
+        # The photo plate already has both recessed pulls beside the jambs.
     if kind == 'jars':
         # The mountain/wave markings are a gameplay clue, not decoration.
         d.rectangle((28,40,49,53),fill=1)
@@ -271,11 +270,17 @@ def photo_fusuma():
     d.line((0,46,127,46),fill=1)
     for x in range(0,128,7):
         d.line((x,48,x,60),fill=3)
-    # Retain the original painted paper, mountains, pulls and seam.
-    # Pin their rectangular frame to the visible one-cell wall plane.
+    # Keep the painted paper, mountains and seam. For overlapping sliding
+    # leaves, move each pull from the meeting seam to the edge by its jamb.
+    leaves = concept.crop((60,25,100,51))
+    for x,outer in ((16,4),(21,33)):
+        patch = leaves.crop((x,12,x+3,15))
+        leaves.paste(0,(x,12,x+3,15))
+        leaves.paste(patch,(outer,12))
+    # Pin the rectangular frame to the visible one-cell wall plane.
     d.rectangle((31,6,97,61),fill=3)
     d.rectangle((33,8,95,59),outline=2)
-    im.paste(concept.crop((60,25,100,51)).resize((59,48),Image.Resampling.NEAREST),(35,10))
+    im.paste(leaves.resize((59,48),Image.Resampling.NEAREST),(35,10))
     # Keep the paper lantern on the post beside the doorway, rather than
     # inventing a second side wall to hang it on.
     d.rectangle((23,14,30,40),fill=3)

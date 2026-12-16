@@ -130,6 +130,16 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(bytes(fixture[28+x,8+y] for y in range(y0,y1)
                                    for x in range(x0,x1)),plate.crop(box).tobytes())
 
+    def test_fusuma_pulls_are_next_to_jambs_not_the_center(self):
+        for art, y, left, right, center, tone in (
+            (MODEL['wall_art']('fusuma'), 35, (19,25), (104,110), (50,62), 2),
+            (MODEL['photo_fusuma'](), 33, (41,47), (83,89), (56,63), 3),
+        ):
+            for start, end in (left, right):
+                self.assertIn(tone, [art[x,y] for x in range(start,end)])
+            self.assertTrue(all(art[x,y] == 0 for x in range(*center)))
+            self.assertTrue(all(art[x,y] == 0 for x in range(66,72)))
+
     def test_photo_fusuma_follows_the_map_instead_of_replacing_the_view(self):
         pos = CELLS.index((4,0))
         key = MODEL['NORTH_CORRIDOR_FUSUMA']
