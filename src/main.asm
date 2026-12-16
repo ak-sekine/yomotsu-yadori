@@ -83,7 +83,7 @@ DEF DEMO_VIEW_ROWS EQU 8
 DEF DEMO_TEXT_ROWS EQU 10
 DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
-DEF CRYSTAL_CLOSEST_FRAMES EQU 28
+DEF CRYSTAL_CLOSEST_FRAMES EQU 16
 DEF HEARTBEAT_RANGE EQU 6
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
@@ -2283,7 +2283,7 @@ DrawSpottedWarning:
     ld bc,DEMO_ROW_WIDTH*2
     jp CopyRAM
 
-; The orb and heartbeat use the same speed bands but separate ranges.
+; The orb and heartbeat share the distance bands but have separate tempos.
 ; Sample after movement, including the ghost's own move, before any new beat.
 CrystalTick:
     ld a,[wHasCrystal]
@@ -2299,6 +2299,7 @@ CrystalTick:
     and a
     jr z,.silent
     push af
+    ld a,d
     call HeartbeatRangeTick
     pop af
     ld b,a
@@ -2451,7 +2452,7 @@ DrawCrystal:
     ret
 
 ; Quantize Euclidean distance into [1,2), [2,3), ... [9,10).
-; B also returns the capped squared distance for the heartbeat range check.
+; Returns A = crystal switch interval, D = heartbeat interval, B = squared distance.
 CrystalHalfCycle:
     ld a,[wLocation]
     call CrystalCoordinates
@@ -2477,6 +2478,8 @@ CrystalHalfCycle:
     and a
     ret z
     ld c,a
+    ld a,[hli]
+    ld d,a
     ld a,b
     cp [hl]
     inc hl
@@ -2501,8 +2504,9 @@ CrystalHalfCycle:
 CrystalSquares:
     db 0,1,4,9,16,25,36,49,64,81
 CrystalPulseBands:
-    db CRYSTAL_CLOSEST_FRAMES,4, 36,9, 44,16, 54,25, 64,36
-    db 76,49, 90,64, 108,81, 128,100, 0
+    ; Crystal half-cycle, original heartbeat period, squared upper bound.
+    db CRYSTAL_CLOSEST_FRAMES,28,4, 24,36,9, 34,44,16, 54,54,25, 64,64,36
+    db 76,76,49, 90,90,64, 108,108,81, 128,128,100, 0
 
 CrystalSpritePositions:
     db CRYSTAL_Y+16,CRYSTAL_X+8,0,0

@@ -474,7 +474,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),0);
     crystalShows(mask,dim);
   };
-  const halfCycles=[28,36,44,54,64,76,90,108,128];
+  const halfCycles=[16,24,34,54,64,76,90,108,128];
   // The last wing does not span ten tiles; inject synthetic long-range
   // placements on the coordinate plane to exercise the outer bands.
   for (const [index,[hero,enemy]] of [
@@ -487,11 +487,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(Math.floor(Math.hypot(rom[g]-rom[h],rom[g+1]-rom[h+1])),index+1);
     assert.equal(val('wCrystalHalf'),halfCycles[index],'one distinct speed for each one-tile band');
     if(index===0) assert.ok(routeDistance()>=2,'diagonal must not count as two walking steps');
-    setPulse(halfCycles[index]-19);
-    run(10);
+    setPulse(halfCycles[index]-8);
+    run(4);
     assert.equal(val('wCrystalDim'),0,'still bright before the boundary');
     verifyCrystal();
-    run(13);
+    run(7);
     assert.equal(val('wCrystalDim'),1,'dark after the boundary');
     verifyCrystal();
   }
@@ -529,7 +529,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   for (const [enemy,half] of [[32,28],[2,64],[45,76]]) {
     setupGhost(29,enemy,0,79,245);
     run(24);
-    assert.equal(val('wCrystalHalf'),half);
+    assert.equal(val('wCrystalHalf'),enemy===32 ? 16 : half,'visual and heartbeat tempos are decoupled up close');
     setVal('wHeartbeatFrame',half);
     run(1);
     assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
@@ -661,12 +661,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wFacing',2);
   run(50);
   setPulse();
-  run(8);
+  run(14);
   crystalShows(12,false); // behind the indoor view, across the fusuma
-  run(32);
+  run(14);
   crystalShows(12,true); // phase changes without player input
   const staminaBeforeTurn=val('wStamina');
-  press('left'); setPulse(); run(16);
+  press('left'); setPulse(); run(12);
   assert.equal(val('wLocation'),0,'turning in a room does not move the player');
   assert.equal(val('wStamina'),staminaBeforeTurn,'turning in a room costs no stamina');
   compassShows(1);
@@ -872,8 +872,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wState'),3);
   panelShows('Hidden'); verifyCrystal();
   setPulse();
-  run(8); crystalShows(15,false);
-  run(32); crystalShows(15,true);
+  run(14); crystalShows(15,false);
+  run(14); crystalShows(15,true);
   assert.equal(val('wEnemy'),0);
   assert.equal(currentView(),hiddenView(0)+1,'the occupied slit view is selected');
   const occupiedCloset = framePixels();
