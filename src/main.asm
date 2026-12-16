@@ -959,6 +959,20 @@ UseMatch:
     ld [wState],a
     jp Refresh
 
+InspectRoundTagDrawer:
+    ld a,[wPuzzleBits]
+    bit 1,a
+    jp nz,HintDrawerTagUsed
+    ld hl,wSupplies
+    bit 2,[hl]
+    jp nz,HintDrawerTagHeld
+    bit 0,a
+    jp z,Puzzle0
+    ; A solved drawer still offers its tag if it is neither held nor used.
+    set 2,[hl]
+    ld c,0
+    jp PuzzleDoneText
+
 ReadRoom:
     ld hl,DemoTextReadRoom
     jp ShowHint
@@ -2528,8 +2542,11 @@ CommitSpirit:
     ld a,[wSpiritActive]
     ld b,a
     ld a,[wSpiritDepth]
+    and a
+    jr z,.copy ; always clear real OAM when there is no ghost, even after retry
     cp b
     jr z,.enable
+.copy:
     ld [wSpiritActive],a
     ; Each pose is six OAM entries (24 bytes): 8×index + 16×index.
     ld l,a
@@ -2754,10 +2771,10 @@ DrawStep:
     ld a,[wDrawRow]
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ret z
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS+1
+    jr z,.finishArt
     call UploadArt
     ld a,[wDrawRow]
-    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS+1
-    jr z,.ready
     ld b,a
     ld de,DEMO_ROW_WIDTH
     ld hl,wImage
@@ -2791,10 +2808,13 @@ DrawStep:
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ret nz
     inc [hl]
-.ready:
+    ret
+.finishArt:
     ld a,[wUploadLeft]
     and a
-    ret nz
+    jp nz,UploadArt
+    ; Swap the tilemap and commit OAM in a fresh VBlank. No tile uploads
+    ; or row copies can take time from the final sprite writes.
     ld a,DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ld [wDrawRow],a
     ld a,[wViewPending]

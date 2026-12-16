@@ -434,6 +434,33 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   checkSpirit(2,26,0,0);   // aligned at a distance but separated by a wall
   checkSpirit(25,26,0,0);  // turning away clears the last OAM pose
 
+  // Stress the capture swap with a live six-entry ghost and a frame
+  // where the last three background rows coincide with four art tiles.
+  checkSpirit(25,26,1,1);
+  setVal('wEnemy',25);
+  run(1);
+  assert.equal(val('wState'),5,'contact entered the capture screen');
+  for (let f=0; f<18 && val('wSpiritDepth')!==0; f++) run(1);
+  assert.equal(val('wSpiritDepth'),0,'capture wants the old sprite removed');
+  for (let g=0; read(0xff44)<80 || read(0xff44)>90; g++) {
+    assert.ok(g<310);
+    emu._emulator_run_until_f64(e, emu._emulator_get_ticks_f64(e)+256);
+  }
+  setVal('wDrawRow',15);
+  setVal('wUploadLeft',4);
+  run(1);
+  assert.equal(val('wDrawRow'),19,'row copies leave the swap for a fresh VBlank');
+  assert.equal(val('wSpiritActive'),1,'no OAM commit on the final upload frame');
+  run(3);
+  assert.equal(val('wSpiritActive'),0);
+  background();
+  assert.deepEqual(spiritOam(),Buffer.alloc(24),'all ghost sprites are actually cleared before the capture screen is committed');
+  press('A'); run(30);
+  assert.equal(val('wLocation'),81,'the capture is followed by a normal retry');
+  panelShows('Arrival81');
+  background();
+  assert.deepEqual(spiritOam(),Buffer.alloc(24),'retry leaves no stale ghost for the next crystal-ball view');
+
   const setPulse = (frames=0) => {
     setVal('wCrystalFrame',frames);
     setVal('wCrystalDim',0);
@@ -795,7 +822,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(20);
   const checkBrightOrb = mask => {
     setPulse();
-    run(8); crystalShows(mask,false);
+    run(14); crystalShows(mask,false);
   };
   checkBrightOrb(12); // the doorway ghost is behind the room view
   press('left'); run(20);
@@ -1054,12 +1081,24 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('A'); run(24); panelShows('PuzzleChoices0',0);
   press('A'); run(24); panelShows('WrongPuzzle');
   choose(1,1,0,[1]);
+  setupGhost(1,1,0,1,245);
+  run(30); panelShows('Caught');
+  press('A'); run(30); panelShows('Arrival81');
+  assert.equal(val('wSupplies')&4,4,'the round tag stays with the player after capture');
+  openTools(); checkToolPanel([9],0); keys('B','B');
+  route(83,82); through(0,38,1); safe();
+  walk(1); check(1,1); panelShows('DrawerTagHeld');
+  setVal('wSupplies',val('wSupplies')&~4);
+  check(1,1); panelShows('PuzzleSolved0');
+  assert.equal(val('wSupplies')&4,4,'inspect the solved drawer to recover a missing tag');
   walk(3); check(3,1); panelShows('SocketDescription');
   assert.equal(val('wPuzzleBits')&2,0,'inspection does not insert the tag');
   use(3,9,2,{back:true}); panelShows('WrongTool');
   assert.equal(val('wSupplies')&4,4,'wrong target does not consume the tag');
   use(3,9,1); panelShows('CoverOpen');
   assert.equal(val('wSupplies')&4,0);
+  walk(1); check(1,1); panelShows('DrawerTagUsed');
+  assert.equal(val('wSupplies')&4,0,'a used tag is not duplicated');
   walk(18); check(18,1); panelShows('KnobClue');
   walk(5); choose(5,2,2,[0,2,1]);
   check(5); panelShows('GotMatchKey');

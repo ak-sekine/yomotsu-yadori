@@ -62,6 +62,8 @@ CLUES = {
     'BellClue': ('「ちいさな おと、おおきな おと、','また ちいさな おと」',),
     'StandClue': ('「とうろうは あさひと','はんたいの だいに おく」',),
     'FillClue': ('「そこの せんでは たりず、','うえの せんでは あふれる」',),
+    'DrawerTagHeld': ('まるの ふだは もっている。','「どうぐ」で つかえる。'),
+    'DrawerTagUsed': ('まるの ふだは','もう つかった。'),
     'NeedTag': ('まるの ふだが ひつようだ。',),
     'NeedCover': ('かぎばこに おおいが ある。','あう ふだを さそう。',),
     'NeedKeyBox': ('かぎばこが しまっている。','つまみが みっつ ある。',),
@@ -105,7 +107,7 @@ TRAY=t('おぼん','Tray','desk')
 
 ROOM_TARGETS = {
     0:(CLOSET,t('ひきだしの メモ','DrawerClue','notice'),CUP,SCREEN),
-    1:(t('はこの ふだ','ReadRoom','notice'),p(0,'desk'),p(12,'desk'),CUP),
+    1:(t('はこの ふだ','ReadRoom','notice'),t('ひきだし','InspectRoundTagDrawer','desk'),p(12,'desk'),CUP),
     3:(t('おかみの メモ','ReadLaundry','notice'),t('ふだの さしこみぐち','InspectTagSocket','shelf'),BASIN,CLOTH),
     4:(t('しまの はこ','GiveMatch','box:striped'),t('むじの はこ','WrongMatch','box:plain'),
        t('きゃく','InspectResident','person:laundry_guest'),SHELF),
