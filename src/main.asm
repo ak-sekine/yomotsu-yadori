@@ -62,8 +62,6 @@ DEF GHOST_SEARCH EQU 4
 DEF GHOST_LISTEN EQU 5
 DEF GHOST_LISTEN_WAIT EQU 6
 DEF NOISE_CHANCE_LIMIT EQU 9 ; 8 of the 255 nonzero LFSR states
-DEF WRONG_TOOL_NOISE_LIMIT EQU 65 ; 64 of 255 states, including all 8 heard outcomes
-DEF ACTION_NOISE_WRONG_TOOL EQU 2
 DEF NOISE_NEAR_STEPS EQU 1 ; steps to the doorway, plus one into the room
 DEF NOISE_MAX_STEPS EQU 4
 DEF NOISE_LISTEN_WAIT_FRAMES EQU 78
@@ -873,7 +871,7 @@ UseOnTarget:
     inc hl
     jr .scan
 .wrong:
-    ld a,ACTION_NOISE_WRONG_TOOL
+    ld a,1
     ld [wActionNoise],a
     jp HintWrongTool
 
@@ -1481,16 +1479,18 @@ GhostRandomNext:
     ld [wGhostRng],a
     ret
 
-; An executed room action can be heard once. Menus and entering cover
-; are silent. Never redirect a chase or an investigation already underway.
+; An executed room action may alert a patrolling ghost once. This is
+; simulated hearing, not an APU effect. Menus and taking cover are quiet.
 GhostHearAction:
     ld a,[wActionNoise]
     and a
     ret z
-    ld c,a
     ld a,[wState]
     cp ST_HIDE
     ret z
+    ld a,[wGhostMode]
+    cp GHOST_PATROL
+    ret nz
     call RoomExitDirection
     ret z
     ; B = the room's only adjacent corridor/doorway tile.
@@ -1506,24 +1506,8 @@ GhostHearAction:
     ld a,b
     cp $ff
     ret z
-    ld a,c
-    ld c,$ff ; always audible for normal actions; roll for hearing below
-    cp ACTION_NOISE_WRONG_TOOL
-    jr nz,.play
-    ; A failed pairing is sometimes silent, but has the same overall
-    ; detection chance as a valid action. Reuse this roll for both gates.
+    ; Valid actions and wrong tool pairings have the same odds.
     call GhostRandomNext
-    cp WRONG_TOOL_NOISE_LIMIT
-    ret nc
-    ld c,a
-.play:
-    call ActionNoiseSound
-    ld a,[wGhostMode]
-    cp GHOST_PATROL
-    ret nz
-    ld a,c
-    cp $ff
-    call z,GhostRandomNext
     cp NOISE_CHANCE_LIMIT
     ret nc
     ld a,[wEnemy]
@@ -1962,19 +1946,6 @@ HeartbeatControlStep:
     ret
 
 INCLUDE "heartbeat.inc"
-
-; Short muffled rustle on CH4, separate from the heartbeat on CH3.
-; This routine preserves BC (the room's doorway is held in B).
-ActionNoiseSound:
-    ld a,$30
-    ldh [rAUD4LEN],a
-    ld a,$42
-    ldh [rAUD4ENV],a
-    ld a,$65
-    ldh [rAUD4POLY],a
-    ld a,$c0
-    ldh [rAUD4GO],a
-    ret
 
 CaughtSound:
     ld a, $35

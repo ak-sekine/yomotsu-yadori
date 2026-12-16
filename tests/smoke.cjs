@@ -351,7 +351,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostMode'),1,'cancelling is quiet');
   press('right');
   assert.equal(val('wGhostRng'),2,'turning is quiet');
-  inspect(0);
+  keys('A','A');
+  emu._set_joyp_A(e,1);
+  run(2);
+  assert.equal(read(0xff26)&8,0,'inspecting does not trigger the noise channel');
+  emu._set_joyp_A(e,0);
+  run(22);
   assert.equal(val('wGhostMode'),3,'heard from the doorstep: last-known room pursuit');
   assert.equal(val('wGhostGoal'),1);
   assert.equal(val('wGhostWarn'),1);
@@ -999,7 +1004,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     actual[marker]=expected[marker];
     assert.deepEqual(actual,expected,'only available tool labels appear');
   };
-  const use = (cell, tool, target, { back = false, expectSound } = {}) => {
+  const use = (cell, tool, target, { back = false } = {}) => {
     assert.equal(val('wLocation'),cell);
     assert.equal(val('wMenu'),0);
     openTools();
@@ -1021,26 +1026,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     panelShows('Inspect'+cell,0);
     assert.equal(val('wUseTool'),tool);
     for(let i=0;i<target;i++) press('down');
-    if (expectSound === undefined) press('A');
-    else {
-      emu._set_joyp_A(e,1);
-      run(2);
-      assert.equal(Boolean(read(0xff26)&8), expectSound, 'wrong tool sound is optional on the DMG APU');
-      emu._set_joyp_A(e,0);
-      run(8);
-    }
+    emu._set_joyp_A(e,1);
+    run(2);
+    assert.equal(read(0xff26)&8,0,'using a tool does not trigger the noise channel');
+    emu._set_joyp_A(e,0);
+    run(8);
     run(24);
     assert.equal(val('wUseTool'),0);
   };
-  // The wrong box never consumes its key. Test the silent, audible but
-  // unheard, and audible plus heard outcomes through real button presses.
+  // All wrong pairings are silent. Only the ghost's behavior changes
+  // on a hearing roll; the key is never consumed.
   setVal('wMechanisms',1);
-  for (const [enemy,seed,result,noise,mode] of [
-    [32,113,128,false,1], [32,64,32,true,1], [32,2,1,true,3], [41,2,1,true,5],
+  for (const [enemy,seed,result,mode] of [
+    [32,113,128,1], [32,64,32,1], [32,2,1,3], [41,2,1,5],
   ]) {
     setupGhost(4,enemy,0,41,245);
     setVal('wGhostRng',seed);
-    use(4,4,1,{back:seed===113,expectSound:noise});
+    use(4,4,1,{back:seed===113});
     assert.equal(val('wGhostRng'),result,'one roll per failed pairing');
     assert.equal(val('wGhostMode'),mode);
     assert.equal(val('wMechanisms'),1,'a wrong combination keeps the key');
@@ -1142,6 +1144,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wReturned'),1);
   // Take the lantern before oil to prove the chapters are independent.
   route(85); through(3,17,1); safe();
+  walk(23); check(23,0); panelShows('GuestOld'); verifyView(); walk(17);
   route(71,72,73); go([0],73); run(24); panelShows('NeedBolt');
   route(74,75,70,13); check(13); panelShows('NeedCord');
   choose(13,1,5,[0,1]); check(13); panelShows('NeedWeight');

@@ -397,7 +397,7 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertFalse(RESIDENTS.keys() & set(SPAWNS))
         for room,(panel,facing) in RESIDENTS.items():
             self.assertNotIn((room,facing),MODEL['DOOR_ART'])
-            self.assertEqual(len(MODEL['TEXT'][panel]),3)
+            self.assertEqual(len(MODEL['TEXT'][panel]),3 if panel == 'GuestStaff' else 4)
 
     def test_room_characters_use_full_body_cutouts_without_hiding_room_props(self):
         from PIL import Image, ImageChops
