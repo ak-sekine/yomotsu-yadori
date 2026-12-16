@@ -333,6 +333,69 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
+  // Button-driven room noise: LFSR seed 2 gives a hearing roll of 1;
+  // seed 113 gives a miss. The warning leaves time to react even nearby.
+  setupGhost(1,2,1,41,245);
+  setVal('wGhostRng',2);
+  keys('A','A','down','up');
+  assert.equal(val('wGhostRng'),2,'opening and moving through menus is quiet');
+  keys('B','B');
+  assert.equal(val('wGhostMode'),1,'cancelling is quiet');
+  press('right');
+  assert.equal(val('wGhostRng'),2,'turning is quiet');
+  inspect(0);
+  assert.equal(val('wGhostMode'),3,'heard from the doorstep: last-known room pursuit');
+  assert.equal(val('wGhostGoal'),1);
+  assert.equal(val('wGhostWarn'),1);
+  assert.equal(val('wEnemy'),2);
+  const noiseWarning=val('wTimer');
+  run(noiseWarning-1);
+  assert.equal(val('wEnemy'),2,'hearing does not cause instant capture');
+  run(2);
+  assert.equal(val('wEnemy'),1);
+  assert.equal(val('wState'),5,'an unhidden player is caught after the warning');
+
+  setupGhost(1,37,3,41,245);
+  setVal('wGhostRng',2);
+  inspect(0);
+  assert.equal(val('wGhostWarn'),1,'two walking tiles through the door still warn');
+  setupGhost(1,38,1,41,245);
+  inspect(0);
+  assert.equal(val('wGhostWarn'),0,'a missed roll does not cause a warning');
+  assert.equal(val('wGhostGoal'),41,'a missed roll preserves the patrol route');
+
+  setupGhost(1,41,1,40,245);
+  setVal('wGhostRng',2);
+  inspect(0);
+  assert.equal(val('wGhostMode'),5,'a heard action five walking tiles away attracts the patrol');
+  assert.equal(val('wGhostGoal'),2,'distant hearing targets the corridor, never the room');
+  assert.equal(val('wGhostWarn'),0);
+  assert.equal(val('wState'),0);
+  for (const expected of [40,39,38,2]) {
+    run(val('wTimer'));
+    assert.equal(val('wEnemy'),expected);
+  }
+  assert.equal(val('wGhostMode'),6,'the ghost listens at the doorway before giving up');
+  run(val('wTimer')-1);
+  assert.equal(val('wEnemy'),2,'the ghost waits outside the room');
+  setVal('wGhostRng',2); // first normal patrol roll would lead straight into room 1
+  run(2);
+  assert.equal(val('wGhostMode'),1,'distant sound alone cannot enter the room');
+  assert.notEqual(val('wGhostGoal'),1,'the first patrol leg leads away from the noisy room');
+  assert.equal(val('wEnemy'),2);
+  assert.equal(val('wState'),0);
+
+  setupGhost(1,36,0,40,245);
+  setVal('wGhostRng',2);
+  inspect(0);
+  assert.equal(val('wGhostMode'),1,'six walking tiles is out of hearing range');
+  assert.equal(val('wGhostGoal'),40);
+  setupGhost(0,37,0,41,245);
+  setVal('wGhostRng',2);
+  inspect(0);
+  assert.equal(val('wState'),3,'the player is actually hidden');
+  assert.equal(val('wGhostRng'),2,'entering the closet is quiet');
+
   // Check real OAM across the current map's longest unobstructed corridor.
   const spiritOam = () => Buffer.from(Array.from({length:24},(_,i)=>read(0xfe10+i)));
   const checkSpirit = (hero,enemy,facing,depth) => {
@@ -892,6 +955,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     press('A'); run(24);
     assert.equal(val('wUseTool'),0);
   };
+  setupGhost(4,32,0,41,245);
+  setVal('wGhostRng',2);
+  setVal('wMechanisms',1);
+  use(4,4,1,{back:true});
+  assert.equal(val('wGhostRng'),2,'incompatible use and backing out are quiet');
+  assert.equal(val('wGhostMode'),1);
+  setupGhost(4,32,0,41,245);
+  setVal('wGhostRng',2);
+  use(4,4,0);
+  assert.equal(val('wGhostMode'),3,'compatible use can reveal the room as well');
+  assert.equal(val('wInventory'),1,'the actual tool action still resolves');
+  setupGhost(81,32,0,41,245);
+  setVal('wGhostMode',0);
+  setVal('wInventory',0);
+  setVal('wMechanisms',0);
+  run(24);
+
   const safe = () => { setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
   route(83,84); through(1,84); panelShows('GateLocked');
   route(83,86); through(0,86); panelShows('FinalLocked');

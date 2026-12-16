@@ -59,6 +59,12 @@ DEF GHOST_PATROL EQU 1
 DEF GHOST_TRACK EQU 2
 DEF GHOST_LAST EQU 3
 DEF GHOST_SEARCH EQU 4
+DEF GHOST_LISTEN EQU 5
+DEF GHOST_LISTEN_WAIT EQU 6
+DEF NOISE_CHANCE_LIMIT EQU 9 ; 8 of the 255 nonzero LFSR states
+DEF NOISE_NEAR_STEPS EQU 1 ; steps to the doorway, plus one into the room
+DEF NOISE_MAX_STEPS EQU 4
+DEF NOISE_LISTEN_WAIT_FRAMES EQU 78
 DEF GHOST_SIGHT EQU 5
 DEF rDIV EQU $FF04
 DEF START_PATROL_FRAMES EQU 150
@@ -126,6 +132,8 @@ wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wSpiritDepth:: ds 1 ; pending OAM pose
 wSpiritActive:: ds 1 ; current OAM pose
 wGhostWarn:: ds 1
+wActionNoise:: ds 1
+wNoiseRoom:: ds 1
 wStamina:: ds 1
 wStaminaWait:: ds 1
 wViewActive:: ds 2
@@ -323,6 +331,8 @@ UpdateDemo:
     jr z, .hidden
     cp ST_CAUGHT
     jr z, .retry
+    xor a
+    ld [wActionNoise],a
     call RecoverStamina
     ld a, [wMenu]
     and a
@@ -335,6 +345,7 @@ UpdateDemo:
     ld a,[wState]
     cp ST_CLEAR
     jp z,ResetHeartbeatRange
+    call GhostHearAction
     call GhostTick
     jp CrystalTick
 .hidden:
@@ -683,6 +694,8 @@ MenuInput:
     ld a, [hli]
     ld h, [hl]
     ld l, a
+    ld a,1
+    ld [wActionNoise],a
     xor a
     ld [wMenu], a
     jp hl
@@ -844,6 +857,8 @@ UseOnTarget:
     ld a,[hli]
     ld h,[hl]
     ld l,a
+    ld a,1
+    ld [wActionNoise],a
     jp hl
 .skip:
     inc hl
@@ -1387,6 +1402,15 @@ PuzzleDoneText:
 ; Choose a destination other than the current tile. The LFSR seed comes
 ; from the hardware divider when the player starts/retries.
 NewPatrolGoal:
+    ld d,$ff
+    ld a,[wGhostMode]
+    cp GHOST_LISTEN_WAIT
+    jr nz,.resume
+    ; The first patrol leg leads away, not straight into the room that
+    ; this distant noise was explicitly too faint to pinpoint.
+    ld a,[wNoiseRoom]
+    ld d,a
+.resume:
     ld a,GHOST_PATROL
     ld [wGhostMode],a
     ld a,[wState]
@@ -1397,6 +1421,8 @@ NewPatrolGoal:
 .choose:
     ld a,DEMO_CELL_COUNT
     call GhostRandomBelow
+    cp d
+    jr z,.choose
     ld b,a
     ld a,[wEnemy]
     cp b
@@ -1418,16 +1444,91 @@ NewPatrolGoal:
 GhostRandomBelow:
     ld b,a
 .loop:
+    call GhostRandomNext
+    and $7f
+    cp b
+    jr nc,.loop
+    ret
+
+GhostRandomNext:
     ld a,[wGhostRng]
     srl a
     jr nc,.save
     xor $b8
 .save:
     ld [wGhostRng],a
-    and $7f
-    cp b
-    jr nc,.loop
     ret
+
+; An executed room action can be heard once. Menus, wrong tool/target
+; pairs and entering cover do not produce a reaction. Never redirect a
+; chase or a sound investigation already in progress.
+GhostHearAction:
+    ld a,[wActionNoise]
+    and a
+    ret z
+    ld a,[wState]
+    cp ST_HIDE
+    ret z
+    call RoomExitDirection
+    ret z
+    ; B = the room's only adjacent corridor/doorway tile.
+    ld e,a
+    ld a,[wLocation]
+    add a
+    add a
+    ld hl,DemoNeighbors
+    call OffsetHL
+    ld a,e
+    call OffsetHL
+    ld b,[hl]
+    ld a,b
+    cp $ff
+    ret z
+    call ActionNoiseSound
+    ld a,[wGhostMode]
+    cp GHOST_PATROL
+    ret nz
+    call GhostRandomNext
+    cp NOISE_CHANCE_LIMIT
+    ret nc
+    ld a,[wEnemy]
+    ld c,0
+.distance:
+    cp b
+    jr z,.heard
+    ld d,a
+    ld a,c
+    cp NOISE_MAX_STEPS
+    ret nc
+    inc c
+    ld a,d
+    call PathStep
+    cp $ff
+    ret z
+    jr .distance
+.heard:
+    ld a,c
+    cp NOISE_NEAR_STEPS+1
+    jr nc,.investigate
+    ; The room was pinpointed, not visually tracked. Keep this position
+    ; while the player has the same warning window as a sighting.
+    ld a,[wLocation]
+    ld [wGhostGoal],a
+    ld a,GHOST_LAST
+    ld [wGhostMode],a
+    ld a,ST_CHASE
+    ld [wState],a
+    jp GhostAlert
+.investigate:
+    ld a,[wLocation]
+    ld [wNoiseRoom],a
+    ld a,b
+    ld [wGhostGoal],a
+    ld a,GHOST_LISTEN
+    ld [wGhostMode],a
+    ld a,PATROL_STEP_FRAMES
+    ld [wTimer],a
+    jp Refresh
 
 ; Z when the hero is found straight ahead within five traversable sight
 ; edges. Sight edges stop at all partitions even though movement can use doors.
@@ -1477,13 +1578,10 @@ GhostObserve:
     ld a,ST_CHASE
     ld [wState],a
     ld a,b
-    cp GHOST_PATROL
-    jr nz,.reacquire
-    ld a,1
-    ld [wGhostWarn],a
-    ld a,SPOTTED_WAIT_FRAMES
-    ld [wTimer],a
-    jp Refresh
+    cp GHOST_TRACK
+    jp c,GhostAlert
+    cp GHOST_LISTEN
+    jp nc,GhostAlert
 .reacquire:
     ; Briefly breaking sight does not restart the warning delay.
     ld a,[wGhostWarn]
@@ -1505,6 +1603,13 @@ GhostObserve:
     ld [wGhostGoal],a
     ld a,GHOST_LAST
     ld [wGhostMode],a
+    jp Refresh
+
+GhostAlert:
+    ld a,1
+    ld [wGhostWarn],a
+    ld a,SPOTTED_WAIT_FRAMES
+    ld [wTimer],a
     jp Refresh
 
 GhostTick:
@@ -1574,6 +1679,14 @@ GhostTick:
     jr z,BuildGhostSearch
     cp GHOST_SEARCH
     jr z,NextGhostSearch
+    cp GHOST_LISTEN_WAIT
+    jp z,NewPatrolGoal
+    cp GHOST_LISTEN
+    jp nz,Refresh
+    ld a,GHOST_LISTEN_WAIT
+    ld [wGhostMode],a
+    ld a,NOISE_LISTEN_WAIT_FRAMES
+    ld [wTimer],a
     jp Refresh
 
 GhostContact:
@@ -1672,8 +1785,10 @@ HiddenInput:
     and PAD_A
     ret z
     ld a,[wGhostMode]
-    cp GHOST_PATROL
-    jr z,.quiet
+    cp GHOST_TRACK
+    jr c,.quiet
+    cp GHOST_LISTEN
+    jr nc,.quiet
     ld a,ST_CHASE
     ld hl,DemoTextRecoveredSearching
     jr .resume
@@ -1812,6 +1927,19 @@ HeartbeatControlStep:
     ret
 
 INCLUDE "heartbeat.inc"
+
+; Short muffled rustle on CH4, separate from the heartbeat on CH3.
+; This routine preserves BC (the room's doorway is held in B).
+ActionNoiseSound:
+    ld a,$30
+    ldh [rAUD4LEN],a
+    ld a,$42
+    ldh [rAUD4ENV],a
+    ld a,$65
+    ldh [rAUD4POLY],a
+    ld a,$c0
+    ldh [rAUD4GO],a
+    ret
 
 CaughtSound:
     ld a, $35
