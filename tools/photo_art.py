@@ -115,12 +115,28 @@ def guest_room_background():
                         for n in range(256)])
 
 
+_RECEPTION_WALL_TONES = [3 if n < 25 else 2 if n < 66 else 1 if n < 126 else 0
+                         for n in range(256)]
+_RECEPTION_FLOOR_TONES = [2 if n < 54 else 1 if n < 79 else 0 for n in range(256)]
+
+
 @lru_cache(maxsize=1)
 def reception_background():
     # The walls and floor are photographic; the door is intentionally
     # absent from the plate, as are the innkeeper and the inspectable props.
     plate = _atlas('reception-photo.png').resize((160,64), Image.Resampling.BOX)
-    # Keep the wood in the two middle shades; all-black boards hide
-    # both the horizontal siding and the seams in the floor.
-    return plate.point([3 if n < 25 else 2 if n < 66 else 1 if n < 126 else 0
-                        for n in range(256)])
+    # The side walls in the photo are shallower than in the room
+    # projection. Align their foot to the same slope as the side doors.
+    scene = Image.new('L', plate.size)
+    for x in range(160):
+        side = max(0, 18-min(x,159-x))/18
+        photo_foot = 48+round(2*side)
+        wall_foot = 48+round(13*side)
+        wall = plate.crop((x,0,x+1,photo_foot)).resize((1,wall_foot), Image.Resampling.BILINEAR)
+        floor = plate.crop((x,photo_foot,x+1,64)).resize((1,64-wall_foot), Image.Resampling.BILINEAR)
+        scene.paste(wall.point(_RECEPTION_WALL_TONES), (x,0))
+        scene.paste(floor.point(_RECEPTION_FLOOR_TONES), (x,wall_foot))
+        # Preserve the slim shadow under the skirting board when the
+        # photo's wood tones would otherwise merge at Game Boy resolution.
+        scene.putpixel((x,wall_foot),3)
+    return scene

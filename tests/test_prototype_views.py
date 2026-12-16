@@ -137,6 +137,11 @@ class PrototypeViewTests(unittest.TestCase):
         plate = MODEL['reception_background']()
         self.assertEqual(set(plate.tobytes()), {0,1,2,3})
         self.assertNotEqual(plate.tobytes(), MODEL['guest_room_background']().tobytes())
+        # Check the wall foot against the room geometry, including
+        # both diagonals. Wood flooring must visibly contrast below it.
+        for x, y in ((0,61),(9,54),(18,48),(80,48),(141,48),(150,54),(159,61)):
+            self.assertEqual(plate.getpixel((x,y)),3)
+            self.assertLess(plate.getpixel((x,y+1)),3)
         door = MODEL['doorway_heading'](HUB_HOST)
         render = MODEL['direction_room']
         self.assertEqual(render(HUB_HOST, door^2).tobytes(), plate.tobytes())
