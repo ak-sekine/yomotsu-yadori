@@ -27,7 +27,7 @@ TOOL_LABELS = ('マッチ', 'とうゆ', 'とうろう', 'はこの かぎ', '�
                'とうろうの しん', 'こしきの ぬの', 'おおきい おもり', 'まるの ふだ')
 CLUES = {
     'WrongTool': ('ここには つかえない。',),
-    'SocketDescription': ('ふだの さしこみぐちだ。','あう ふだを さしてみよう。'),
+    'SocketDescription': ('かぎばこに まるい あなが ある。','まるの ふだが はいりそうだ。'),
     'CoverOpen': ('まるの ふだを さした。','かぎばこの おおいが はずれた。'),
     'GotCloth': ('こしきに つかえそうな','ぬのを ひろった。'),
     'FilterReady': ('こしきに ぬのが しいてある。',),
@@ -108,10 +108,10 @@ TRAY=t('おぼん','Tray','desk')
 ROOM_TARGETS = {
     0:(CLOSET,t('ひきだしの メモ','DrawerClue','notice'),CUP,SCREEN),
     1:(t('はこの ふだ','ReadRoom','notice'),t('ひきだし','InspectRoundTagDrawer','desk'),p(12,'desk'),CUP),
-    3:(t('おかみの メモ','ReadLaundry','notice'),t('ふだの さしこみぐち','InspectTagSocket','shelf'),BASIN,CLOTH),
+    3:(t('おかみの メモ','ReadLaundry','notice'),CUP,BASIN,CLOTH),
     4:(t('しまの はこ','GiveMatch','box:striped'),t('むじの はこ','WrongMatch','box:plain'),
        t('きゃく','InspectResident','person:laundry_guest'),SHELF),
-    5:(t('はこの かぎ','TakeMatchKey','key'),CLOSET,p(2,'shelf'),CUP),
+    5:(t('はこの かぎ','TakeMatchKey','key'),CLOSET,p(2,'shelf'),t('ふだの さしこみぐち','InspectTagSocket','shelf')),
     6:(t('だいどころの メモ','ReadKitchen','notice'),t('くだの ず','PipeClue','notice'),BASIN,TRAY),
     7:(t('あぶらの せん','OpenValve','bolt'),p(3,'bolt'),t('あぶらの こしき','InspectFilter','linen'),BASIN),
     8:(t('やまの かめ','GiveOil','jar:mountain'),t('なみの かめ','WrongOil','jar:wave'),SHELF,LAMP),
