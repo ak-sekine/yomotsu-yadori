@@ -653,12 +653,25 @@ def closet_dark():
     ))
 
 
-def closet_inside(cell):
+def closet_inside(cell, *, occupied=False):
     # See into the room from the face of this particular cupboard, not
     # toward its entrance. Keep the opening narrow and in shadow.
     room = direction_room(cell, CLOSETS[cell]^2)
     im = closet_dark()
-    im.paste(room.crop((70,6,90,60)).point([1,2,3,3]+[3]*252),(70,6))
+    slit = (70,6,90,60)
+    view = room.crop(slit).point([1,2,3,3]+[3]*252)
+    if occupied:
+        # Reuse the capture portrait rather than inventing a different
+        # ghost. The slit clips its face and body to the actual opening.
+        portrait = spirit_closeup((105,42)).crop((35,0,70,42))
+        mask = Image.new('L', portrait.size, 0)
+        ImageDraw.Draw(mask).polygon(
+            [(8,0),(25,0),(33,9),(29,26),(34,32),(34,41),
+             (0,41),(0,33),(6,26),(2,11)], fill=255)
+        left = (VIEW_WIDTH-portrait.width)//2-slit[0]
+        top = 13-slit[1]
+        view.paste(portrait, (left,top), mask)
+    im.paste(view, slit[:2])
     d = ImageDraw.Draw(im)
     d.line((68,5,68,61),fill=2)
     d.line((91,5,91,61),fill=2)
@@ -759,8 +772,7 @@ def generate(out):
     spirit_range = max(ray_length(cell, direction) for cell in range(len(CELLS))
                        if cell not in ROOM_SPECS for direction in range(4))
     assert spirit_range > 0
-    source_size = 56
-    mask = Image.new('L', (source_size,source_size),0)
+    mask = Image.new('L', (56,56),0)
     ImageDraw.Draw(mask).polygon(
         [(22,0),(32,0),(36,5),(37,17),(36,20),(44,25),(47,32),
          (53,55),(4,55),(10,32),(13,25),(20,20),(19,12),(19,4)],fill=255)
@@ -854,12 +866,14 @@ def generate(out):
                     scenes.append(frame)
                 subject_views[cell].append(subject_scene_ids[frame])
     hidden_views = {}
+    hidden_pairs = {}
     for cell in sorted(CLOSETS):
-        frame = tuple(scene_tiles(closet_inside(cell)))
-        if frame not in subject_scene_ids:
-            subject_scene_ids[frame] = len(scenes)
-            scenes.append(frame)
-        hidden_views[cell] = subject_scene_ids[frame]
+        frames = tuple(tuple(scene_tiles(closet_inside(cell, occupied=occupied)))
+                       for occupied in (False,True))
+        if frames not in hidden_pairs:
+            hidden_pairs[frames] = len(scenes)
+            scenes.extend(frames)
+        hidden_views[cell] = hidden_pairs[frames]
     pixels=list(tw)
 
     def encode(indices):

@@ -2052,12 +2052,20 @@ BuildImage:
     jr .view
 .dark:
     ld a,[wLocation]
+    ld b,a
     add a
     ld hl,DemoHiddenViews
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
     ld l,a
+    ld a,[wGhostMode]
+    and a
+    jr z,.view
+    ld a,[wEnemy]
+    cp b
+    jr nz,.view
+    inc hl ; occupied version of this slit view
     jr .view
 .ending:
     ld hl, DEMO_CELL_COUNT*4+1

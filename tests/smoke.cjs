@@ -832,7 +832,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // player. The crystal warns in all four quadrants at the fastest rate.
   setupGhost(0,35,2,0,160,3);
   setVal('wFacing',2); run(20);
-  hideInCloset();
+  hideInCloset(); run(24);
+  const currentView = () => val('wViewActive') + (read(symbol('wViewActive')+1)<<8);
+  const framePixels = () => Buffer.from(emu.HEAPU8.subarray(
+    emu._get_frame_buffer_ptr(e), emu._get_frame_buffer_ptr(e)+160*144*4));
+  assert.equal(currentView(),hiddenView(0),'no figure through the slit while the ghost is in the hall');
+  const emptyCloset = framePixels();
+  shot('closet-slit-empty');
   for(let f=0; f<300 && val('wEnemy')!==0; f++) run(1);
   assert.equal(val('wEnemy'),0);
   run(8);
@@ -842,7 +848,27 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(8); crystalShows(15,false);
   run(32); crystalShows(15,true);
   assert.equal(val('wEnemy'),0);
+  assert.equal(currentView(),hiddenView(0)+1,'the occupied slit view is selected');
+  const occupiedCloset = framePixels();
+  let slitChanges = 0;
+  for (let y=0; y<64; y++) for (let x=0; x<140; x++) {
+    const i=(y*160+x)*4;
+    if (emptyCloset.readUInt32LE(i)===occupiedCloset.readUInt32LE(i)) continue;
+    assert.ok(x>=70 && x<90 && y>=6 && y<60,'the doors fully occlude the ghost');
+    slitChanges++;
+  }
+  assert.ok(slitChanges>60,'the ghost is visible in the rendered slit, not just in WRAM');
   shot('closet-ghost-inside');
+
+  setVal('wGhostMode',1); setVal('wGhostGoal',37); setVal('wTimer',1);
+  run(24);
+  assert.equal(val('wEnemy'),37,'the ghost has stepped out again');
+  assert.equal(val('wState'),3,'leaving the room does not eject the player from hiding');
+  assert.equal(currentView(),hiddenView(0),'the slit becomes empty after the ghost leaves');
+  setVal('wGhostGoal',0); setVal('wTimer',1);
+  run(24);
+  assert.equal(val('wEnemy'),0);
+  assert.equal(currentView(),hiddenView(0)+1,'a patrol entering later also appears');
   press('A'); run(24);
   assert.equal(val('wState'),5,'coming out on the same tile applies normal contact');
   panelShows('Caught');
