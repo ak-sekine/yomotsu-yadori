@@ -932,7 +932,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     actual[marker]=expected[marker];
     assert.deepEqual(actual,expected,'only available tool labels appear');
   };
-  const use = (cell, tool, target, { back = false } = {}) => {
+  const use = (cell, tool, target, { back = false, expectSound } = {}) => {
     assert.equal(val('wLocation'),cell);
     assert.equal(val('wMenu'),0);
     openTools();
@@ -944,7 +944,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(24); checkToolPanel(items,index);
     if(back) {
       press('A'); run(24); panelShows('Inspect'+cell,0);
+      const seed = val('wGhostRng');
       press('B'); run(24);
+      assert.equal(val('wGhostRng'),seed,'backing out does not roll for sound');
       assert.equal(val('wCursor'),index,'cancel restores the selected tool');
       assert.equal(val('wUseTool'),0);
     }
@@ -952,15 +954,36 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     panelShows('Inspect'+cell,0);
     assert.equal(val('wUseTool'),tool);
     for(let i=0;i<target;i++) press('down');
-    press('A'); run(24);
+    if (expectSound === undefined) press('A');
+    else {
+      emu._set_joyp_A(e,1);
+      run(2);
+      assert.equal(Boolean(read(0xff26)&8), expectSound, 'wrong tool sound is optional on the DMG APU');
+      emu._set_joyp_A(e,0);
+      run(8);
+    }
+    run(24);
     assert.equal(val('wUseTool'),0);
   };
-  setupGhost(4,32,0,41,245);
-  setVal('wGhostRng',2);
+  // The wrong box never consumes its key. Test the silent, audible but
+  // unheard, and audible plus heard outcomes through real button presses.
   setVal('wMechanisms',1);
-  use(4,4,1,{back:true});
-  assert.equal(val('wGhostRng'),2,'incompatible use and backing out are quiet');
-  assert.equal(val('wGhostMode'),1);
+  for (const [enemy,seed,result,noise,mode] of [
+    [32,113,128,false,1], [32,64,32,true,1], [32,2,1,true,3], [41,2,1,true,5],
+  ]) {
+    setupGhost(4,enemy,0,41,245);
+    setVal('wGhostRng',seed);
+    use(4,4,1,{back:seed===113,expectSound:noise});
+    assert.equal(val('wGhostRng'),result,'one roll per failed pairing');
+    assert.equal(val('wGhostMode'),mode);
+    assert.equal(val('wMechanisms'),1,'a wrong combination keeps the key');
+    assert.equal(val('wInventory'),0,'a wrong combination never grants the match');
+    if (mode===3) assert.equal(val('wGhostWarn'),1,'nearby hearing warns on wrong use too');
+    if (mode===5) {
+      assert.equal(val('wGhostGoal'),32,'distant hearing only targets the doorway');
+      assert.equal(val('wGhostWarn'),0);
+    }
+  }
   setupGhost(4,32,0,41,245);
   setVal('wGhostRng',2);
   use(4,4,0);
