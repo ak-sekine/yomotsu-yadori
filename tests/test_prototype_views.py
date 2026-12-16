@@ -118,8 +118,17 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertGreater(dark, shelf + .4)
         self.assertGreater(dark, door + .8)
         fixture = MODEL['wall_art']('closet')
-        self.assertEqual(bytes(fixture[28+x,8+y] for y in range(50) for x in range(73)),
-                         plate.tobytes())
+        # The rendered leaf has a continuous outline on all four sides.
+        for x in (30,69):
+            self.assertTrue(all(fixture[x,y] == 3 for y in range(20,54)))
+        for y in (20,53):
+            self.assertTrue(all(fixture[x,y] == 3 for x in range(30,70)))
+        self.assertTrue(all(fixture[67,y] == 1 for y in range(22,52)))
+        # The leaf interior, shelf, opening and upper cabinet stay photographic.
+        for box in ((5,15,37,43),(43,0,73,50),(0,0,73,12)):
+            x0,y0,x1,y1 = box
+            self.assertEqual(bytes(fixture[28+x,8+y] for y in range(y0,y1)
+                                   for x in range(x0,x1)),plate.crop(box).tobytes())
 
     def test_photo_fusuma_follows_the_map_instead_of_replacing_the_view(self):
         pos = CELLS.index((4,0))

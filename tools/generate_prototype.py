@@ -188,6 +188,16 @@ def wall_art(kind):
         # The texture includes the raised sill, upper storage and the
         # opening in the lower doors. Geometry still comes from the map.
         im.paste(closet_photo(size),(x0+2,y0+2))
+        # Outline the lower sliding leaf, not the dark opening or whole
+        # cabinet. Follow the panel edges in the cropped photograph.
+        w,h = size
+        left = x0+2+round((w-1)*.027)
+        right = x0+2+round((w-1)*.571)
+        top = y0+2+round((h-1)*.245)
+        bottom = y0+2+round((h-1)*.909)
+        d.rectangle((left,top,right,bottom),outline=3,width=2)
+        # A lighter inner lip keeps the edge legible against the opening.
+        d.line((right-2,top+2,right-2,bottom-2),fill=1,width=2)
     else:
         plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
         if kind == 'fusuma':
