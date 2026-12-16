@@ -240,6 +240,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wLocation'),cell);
     assert.notEqual(roomExit(cell),255);
     inspect(choice);
+    // A detailed photo plus its close-up may still be streaming tiles.
+    for (let n=0; n<24 && val('wDrawRow')!==viewRows+textRows; n++) run(1);
+    assert.equal(val('wDrawRow'),viewRows+textRows,'the inspection picture reaches the screen');
   };
   const crystalTiles=rom.subarray(romOffset('DemoCrystalTiles'),romOffset('DemoCrystalTiles')+12);
   const crystalGrid = (mask,dim) => [...Array(4).keys()].map(i =>
@@ -319,6 +322,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wHasCrystal'),1,'the innkeeper gives the crystal before exploration');
   assert.equal(val('wFacing'),2,'the starting room is also viewed away from its entrance');
   shot('starting-room-south');
+  for (let turn=0; turn<4; turn++) {
+    press('right'); run(24); verifyView();
+    shot('starting-room-heading-'+val('wFacing'));
+  }
+  assert.equal(val('wFacing'),2);
   assert.equal(val('wGhostMode'),0,'the hub starts safe');
   const sight = rom.subarray(romOffset('DemoSightNeighbors'),romOffset('DemoSightNeighbors')+neighbors.length);
   const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
@@ -666,7 +674,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(14);
   crystalShows(12,true); // phase changes without player input
   const staminaBeforeTurn=val('wStamina');
-  press('left'); setPulse(); run(12);
+  press('left'); run(24); verifyView();
+  setPulse(); run(10);
   assert.equal(val('wLocation'),0,'turning in a room does not move the player');
   assert.equal(val('wStamina'),staminaBeforeTurn,'turning in a room costs no stamina');
   compassShows(1);

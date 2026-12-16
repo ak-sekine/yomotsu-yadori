@@ -45,6 +45,8 @@ ROOM_SPECS.update({
     FINAL_PREP: ((36,2),'wooddoor'), FINAL_RITE: ((37,3),'fusuma'),
     99: ((35,4),'fusuma'), 100: ((37,2),'wooddoor'), 101: ((35,2),'fusuma'),
 })
+# Tatami guest rooms, not the adjoining workrooms or empty storage rooms.
+GUEST_ROOMS = frozenset((0, 1, 5, 14, 16, 20, 23, HUB_START))
 AT = {p:i for i,p in enumerate(CELLS)}
 def wing(x):
     return 1 if x <= 6 else 2 if x <= 13 else 3

@@ -107,6 +107,30 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertGreater(len(set(image.tobytes())),1)
             self.assertLessEqual(max(image.tobytes()),3)
 
+    def test_guest_room_plate_keeps_map_fixtures_directional(self):
+        from PIL import ImageChops
+        from stages import ARRIVALS, CLOSETS, GUEST_ROOMS
+        plate = MODEL['guest_room_background']()
+        self.assertEqual(set(plate.tobytes()), {0,1,2,3})
+        self.assertEqual(GUEST_ROOMS, {i for i in MODEL['ROOM_SPECS']
+                                       if 'きゃくしつ。' in ARRIVALS[i]})
+        for cell in GUEST_ROOMS:
+            with self.subTest(cell=cell):
+                self.assertEqual(MODEL['room_scene'](cell, inspected=False,
+                                     default_window=False).tobytes(), plate.tobytes())
+                headings = [MODEL['doorway_heading'](cell)]
+                if cell in CLOSETS:
+                    headings.append(CLOSETS[cell])
+                for facing in headings:
+                    result = MODEL['direction_room'](cell, facing)
+                    # A front-facing fixture spans the center; none
+                    # of the front/side fixtures can extend into the
+                    # middle of the tatami flooring.
+                    self.assertIsNotNone(ImageChops.difference(result,plate)
+                                         .crop((57,8,103,48)).getbbox())
+                    self.assertEqual(result.crop((24,49,136,64)).tobytes(),
+                                     plate.crop((24,49,136,64)).tobytes())
+
     def test_closet_uses_the_photograph_and_keeps_the_shelf_legible(self):
         from statistics import mean
         from photo_art import closet_photo

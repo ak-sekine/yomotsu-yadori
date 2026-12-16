@@ -6,10 +6,10 @@ import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, mountain as photo_mountain
+from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -311,9 +311,8 @@ ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_gu
 assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
-def room_scene(cell, *, opening_host=False, inspected=True, default_window=True):
-    """View into the room, with the entrance behind the player."""
-    assert not opening_host or cell == HUB_START
+def generic_room_background(cell):
+    """Existing room framing for workrooms and the reception."""
     im = Image.new('L', (VIEW_WIDTH,VIEW_HEIGHT), 1)
     dr = ImageDraw.Draw(im)
     dr.polygon(((0,0),(18,7),(18,48),(0,63)),fill=2,outline=3)
@@ -350,6 +349,18 @@ def room_scene(cell, *, opening_host=False, inspected=True, default_window=True)
     for x, van in ((33,47),(81,81),(127,115)):
         dr.line((x,63,van,49),fill=2)
     dr.line((4,59,155,59),fill=2)
+
+    return im
+
+
+def room_scene(cell, *, opening_host=False, inspected=True, default_window=True):
+    """View into the room, with the entrance behind the player."""
+    assert not opening_host or cell == HUB_START
+    if cell in GUEST_ROOMS:
+        im = guest_room_background().copy()
+    else:
+        im = generic_room_background(cell)
+    dr = ImageDraw.Draw(im)
 
     def place(kind, box):
         pixels = wall_art(kind)

@@ -102,3 +102,14 @@ def spirit_closeup(size):
     light = ImageOps.autocontrast(plate, cutoff=2)
     return light.point([3 if n < 76 else 2 if n < 134 else 1 if n < 197 else 0
                         for n in range(256)])
+
+
+@lru_cache(maxsize=1)
+def guest_room_background():
+    # This plate has no doors or furnishings. The renderer adds each
+    # real fixture only on the wall defined by the room layout.
+    plate = _atlas('guest-room-photo.png').resize((160,64), Image.Resampling.BOX)
+    # Lift the shadows enough to read the overhead beams and cedar
+    # boards, without flattening the brighter plaster and tatami.
+    return plate.point([3 if n < 22 else 2 if n < 53 else 1 if n < 111 else 0
+                        for n in range(256)])
