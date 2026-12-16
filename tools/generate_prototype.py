@@ -5,7 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from puzzles import ROOM_TARGETS, PUZZLES, CLUES
+from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -715,12 +715,13 @@ def generate(out):
     assert set(ROOM_TARGETS) == set(ROOM_SPECS)
     assert all(len(targets) == 4 and len({t[0] for t in targets}) == 4 for targets in ROOM_TARGETS.values())
     choices = {f'Inspect{c}': tuple(' '+t[0] for t in targets) for c,targets in ROOM_TARGETS.items()}
+    tool_rows = {f'ToolRow{i}': (' '+label,) for i,label in enumerate(TOOL_LABELS)}
     game_text = {**CLUES, **choices}
     for i,(_,options,sequence,success) in enumerate(PUZZLES):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
         game_text[f'PuzzleChoices{i}'] = tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
-    for name, lines in {**TEXT, **game_text}.items():
+    for name, lines in {**TEXT, **game_text, **tool_rows}.items():
         if len(lines) > TEXT_LINES:
             raise ValueError(f'{name}: more than {TEXT_LINES} lines')
         mat=[
@@ -882,7 +883,7 @@ def generate(out):
            f'DEF DEMO_TRANSPARENT_TILE EQU ${shared[blank]:02x}']
     room_target_panels = {"MatchKeyCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset","ItemKey"}
     for name,data in captions.items():
-        if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text:
+        if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text and name not in tool_rows:
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
     cols = VIEW_WIDTH//TILE_SIZE
     parts += ['DemoSpottedRow:', db([shared[k] for k in captions['SpottedWarning'][7*cols:9*cols]])]
@@ -896,6 +897,8 @@ def generate(out):
             arrivals.setdefault(tuple(data),[]).append(f'DemoText{name}:')
     for data,labels in arrivals.items():
         parts.extend([*labels,db([shared[k] for k in data])])
+    parts += [f'ASSERT TOOL_COUNT == {len(TOOL_LABELS)}','SECTION "Tool label rows", ROMX','DemoToolRows:',
+              *[db([shared[k] for k in captions[name][cols:3*cols]]) for name in tool_rows]]
     counts=[]
     scene_names = []
     for idx,scene in enumerate(scenes):
@@ -959,7 +962,7 @@ def generate(out):
     # Menus share the regular four-line caption layout. Each label records
     # its own ROM bank; all input callbacks are in fixed ROM.
     parts += ['SECTION "Room and puzzle commands", ROM0', 'ExtraMenuDefinitions:']
-    index = 36
+    index = 37
     for c, targets in sorted(ROOM_TARGETS.items()):
         parts += [f'DEF MENU_INSPECT_{c} EQU {index}',
                   f'    menu_record DemoTextInspect{c}, 4, '+', '.join(

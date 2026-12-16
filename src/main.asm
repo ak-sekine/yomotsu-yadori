@@ -47,6 +47,8 @@ DEF MENU_LANTERNCHECK_CLOSET EQU MENU_ITEM_ALL+3
 DEF MENU_FINALPREP_CLOSET EQU MENU_ITEM_ALL+4
 DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
 DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
+DEF MENU_ITEM_SELECT EQU 36
+DEF TOOL_COUNT EQU 9
 DEF BOX_KEY_BIT EQU 0
 DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
@@ -97,11 +99,17 @@ wPuzzleBits:: ds 3
 wPuzzleId:: ds 1
 wPuzzleStep:: ds 1
 wPuzzleTarget:: ds 1
-wInventory:: ds 1 ; item bits, including those found on the current trip
+wInventory:: ds 1 ; ritual item bits, including those found on the current trip
 wReturned:: ds 1 ; items that have safely reached the hub
-wMechanisms:: ds 1 ; box key, oil valve, wick, final latch, box unlocked
+wMechanisms:: ds 1 ; key, valve, wick carried, final latch, box unlocked, wick installed
 wBolt:: ds 1
 wBottle:: ds 1
+wSupplies:: ds 1 ; cloth, counterweight
+wUseTool:: ds 1 ; selected tool id, or 0 when inspecting
+wToolCursor:: ds 1
+wPuzzleTool:: ds 1 ; restore item targeting if an apparatus sub-menu is cancelled
+wToolCount:: ds 1
+wToolList:: ds TOOL_COUNT
 wGhostMode:: ds 1
 wGhostFacing:: ds 1
 wGhostGoal:: ds 1
@@ -269,6 +277,8 @@ ResetPrologue:
     ld [wPuzzleStep],a
     ld [wBolt], a
     ld [wBottle], a
+    ld [wSupplies],a
+    ld [wUseTool],a
     ld [wGhostMode], a
     ld a, ST_INTRO
     ld [wState], a
@@ -579,6 +589,9 @@ RecoverStamina:
     jp Refresh
 
 OpenCommands:
+    xor a
+    ld [wUseTool],a
+    ld [wPuzzleTool],a
     call RoomExitDirection
     ld a,MENU_COMMAND
     jr z,.store
@@ -588,6 +601,16 @@ OpenCommands:
     jp Refresh
 
 MenuInput:
+    ld a,[wMenu]
+    cp MENU_ITEM_SELECT
+    jp z,ToolInput
+    ld a,[wUseTool]
+    and a
+    jr z,.regular
+    ld a,[wJoyPressed]
+    bit 5,a ; B from target selection returns to the same tool
+    jp nz,ToolBack
+.regular:
     ld a, [wJoyPressed]
     ld b, a
     and PAD_B
@@ -643,6 +666,10 @@ MenuInput:
     jr z, OpenTargets
     cp MENU_PUZZLE_START
     jr nc,.puzzleChoice
+    ld a,[wUseTool]
+    and a
+    jp nz,UseOnTarget
+    ld [wPuzzleTool],a
     ld a,[wCursor]
     inc a
     ld [wRoomSubject],a
@@ -663,36 +690,203 @@ MenuInput:
 OpenTargets:
     ld a,[wCursor]
     ld [wCommand], a
-    cp 1 ; inventory is independent of position
-    jr nz,.local
-    ld a,[wMechanisms]
-    bit BOX_KEY_BIT,a
-    ld a,MENU_ITEM_KEY
-    jr nz,.open
-    ld a,[wInventory]
-    add MENU_ITEM_NONE
-    jr .open
-.local:
+    cp 1
+    jp z,OpenToolList
+OpenLocalTargets:
     ld a,[wLocation]
     ld hl,LocationTargets
     call OffsetHL
     ld a,[hl]
-.open:
-    ld [wMenu], a
+    ld [wMenu],a
     xor a
-    ld [wCursor], a
+    ld [wCursor],a
     jp Refresh
+
+; Entries are reported in this order. OR masks stay stable even after
+; returning to the hub, so the tool selector can rebuild after any use.
+ToolAvailability:
+    dw wInventory
+    db ITEM_MATCH
+    dw wInventory
+    db ITEM_OIL
+    dw wInventory
+    db ITEM_LANTERN
+    dw wMechanisms
+    db 1 << BOX_KEY_BIT
+    dw wBottle
+    db 1
+    dw wMechanisms
+    db 4 ; prepared wick
+    dw wSupplies
+    db 1 ; filter cloth
+    dw wSupplies
+    db 2 ; counterweight
+    dw wSupplies
+    db 4 ; round tag
+ASSERT (@ - ToolAvailability) / 3 == TOOL_COUNT
+
+OpenToolList:
+    ld de,wToolList
+    ld hl,ToolAvailability
+    ld b,1
+.scan:
+    push de
+    ld a,[hli]
+    ld e,a
+    ld a,[hli]
+    ld d,a
+    ld a,[de]
+    and [hl]
+    inc hl
+    pop de
+    jr z,.next
+    ld a,b
+    ld [de],a
+    inc de
+.next:
+    inc b
+    ld a,b
+    cp TOOL_COUNT+1
+    jr nz,.scan
+    ld a,e
+    sub LOW(wToolList) ; subtract offsets modulo 256, list is at most 9 bytes
+    ld [wToolCount],a
+    ld a,MENU_ITEM_NONE
+    jr z,.open
+    ld a,MENU_ITEM_SELECT
+.open:
+    ld [wMenu],a
+    xor a
+    ld [wCursor],a
+    jp Refresh
+
+ToolBack:
+    xor a
+    ld [wUseTool],a
+    ld a,MENU_ITEM_SELECT
+    ld [wMenu],a
+    ld a,[wToolCursor]
+    ld [wCursor],a
+    jp Refresh
+
+ToolInput:
+    ld a,[wJoyPressed]
+    bit 5,a
+    jr z,.select
+    ld a,1
+    ld [wCursor],a
+    jp OpenCommands
+.select:
+    ld b,a
+    ld a,[wToolCount]
+    ld c,a
+    ld a,[wCursor]
+    bit 2,b
+    jr z,.down
+    and a
+    jr nz,.prev
+    ld a,c
+.prev:
+    dec a
+    jr .draw
+.down:
+    bit 3,b
+    jr z,.confirm
+    inc a
+    cp c
+    jr c,.draw
+    xor a
+.draw:
+    ld [wCursor],a
+    jp Refresh
+.confirm:
+    bit 4,b
+    ret z
+    ld [wToolCursor],a
+    ld hl,wToolList
+    call OffsetHL
+    ld a,[hl]
+    ld [wUseTool],a
+    jp OpenLocalTargets
+
+; Resolve the same action pointer as Inspect, but dispatch only compatible
+; tool/action pairs. A wrong target never executes its inspect handler.
+UseOnTarget:
+    ld a,[wCursor]
+    inc a
+    ld [wRoomSubject],a
+    dec a
+    add a
+    call OffsetHL
+    ld a,[hli]
+    ld e,a
+    ld d,[hl]
+    ld a,[wUseTool]
+    ld c,a
+    ld [wPuzzleTool],a
+    xor a
+    ld [wUseTool],a
+    ld [wMenu],a
+    ld [wCommand],a
+    ld hl,ToolTargets
+.scan:
+    ld a,[hli]
+    and a
+    jp z,HintWrongTool
+    cp c
+    jr nz,.skip
+    ld a,[hli]
+    cp e
+    jr nz,.skipHigh
+    ld a,[hli]
+    cp d
+    jr nz,.skipHandler
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    jp hl
+.skip:
+    inc hl
+.skipHigh:
+    inc hl
+.skipHandler:
+    inc hl
+    inc hl
+    jr .scan
+
+ToolTargets:
+    db 1
+    dw InspectRite,UseMatch
+    db 2
+    dw InspectFill,Puzzle11
+    db 3
+    dw InspectStand,Puzzle10
+    db 4
+    dw GiveMatch,UseBoxKey
+    db 5
+    dw GiveOil,UseBottleForOil
+    db 5
+    dw InspectRinse,UseBottleToRinse
+    db 6
+    dw GiveLantern,UseWick
+    db 7
+    dw InspectFilter,UseCloth
+    db 8
+    dw OpenBolt,UseWeight
+    db 9
+    dw InspectTagSocket,UseTag
+    db 0
 
 MenuDefinition:
     ; 16-byte record: panel, count, four action pointers, panel bank.
     ld a,[wMenu]
-    cp 36
+    cp MENU_ITEM_SELECT+1
     jr nc,.extra
     dec a
     ld de,MenuDefinitions
     jr .index
 .extra:
-    sub 36
+    sub MENU_ITEM_SELECT+1
     ld de,ExtraMenuDefinitions
 .index:
     ld l,a
@@ -728,6 +922,8 @@ InspectHost:
     jp ShowHint
 
 InspectRite:
+    jp HintUseMatchHere
+UseMatch:
     ld a,[wPuzzleBits+1]
     and %00001100
     cp %00001100
@@ -779,6 +975,9 @@ OpenValve:
     ld hl,DemoTextValveOpen
     jp ShowHint
 PrepareWick:
+    ld a,[wMechanisms]
+    and $24 ; prepared or already placed
+    jp nz,HintHaveItem
     ld a,[wPuzzleBits]
     bit 6,a
     jp z,HintNeedTrim
@@ -802,7 +1001,15 @@ OpenFinalLatch:
 GiveMatch:
     ld hl,wMechanisms
     bit BOX_OPEN_BIT,[hl]
-    jr nz,.alreadyOpen
+    jr nz,.collect
+    ld hl,DemoTextMatchLocked
+    jp ShowHint
+.collect:
+    ld hl,DemoTextGotMatch
+    ld b,ITEM_MATCH
+    jp Collect
+UseBoxKey:
+    ld hl,wMechanisms
     bit BOX_KEY_BIT,[hl]
     ld hl,DemoTextMatchLocked
     jp z,ShowHint
@@ -810,18 +1017,24 @@ GiveMatch:
     res BOX_KEY_BIT,[hl]
     set BOX_OPEN_BIT,[hl]
     ld hl,DemoTextMatchUnlocked
-    jr .give
-.alreadyOpen:
-    ld hl,DemoTextGotMatch
-.give:
     ld b,ITEM_MATCH
-    jr Collect
+    jp Collect
 TakeBottle:
+    ld a,[wInventory]
+    bit 1,a
+    jp nz,HintHaveItem
+    ld a,[wBottle]
+    and a
+    jp nz,HintHaveItem
     ld a,1
     ld [wBottle],a
+    ld hl,wPuzzleBits+1
+    res 5,[hl]
     ld hl,DemoTextGotBottle
     jp ShowHint
 GiveOil:
+    jp HintUseBottleHere
+UseBottleForOil:
     ld a,[wBottle]
     and a
     ld hl,DemoTextNeedBottle
@@ -835,10 +1048,32 @@ GiveOil:
     jp z,HintNeedRinse
     bit 6,a
     jp z,HintNeedVent
+    ld a,[wInventory]
+    bit 1,a
+    jp nz,HintHaveItem
+    xor a
+    ld [wBottle],a
     ld b,ITEM_OIL
     ld hl,DemoTextGotOil
-    jr Collect
+    jp Collect
+
 GiveLantern:
+    ld a,[wInventory]
+    bit 2,a
+    jp nz,HintHaveItem
+    ld a,[wMechanisms]
+    bit 5,a
+    jr nz,.recover
+    ld a,[wPuzzleBits+2]
+    bit 0,a
+    jp z,HintNeedLid
+    ld hl,DemoTextNeedWick
+    jp ShowHint
+.recover:
+    ld b,ITEM_LANTERN
+    ld hl,DemoTextGotLantern
+    jp Collect
+UseWick:
     ld a,[wMechanisms]
     bit 2,a
     ld hl,DemoTextNeedWick
@@ -846,27 +1081,93 @@ GiveLantern:
     ld a,[wPuzzleBits+2]
     bit 0,a
     jp z,HintNeedLid
+    ld hl,wMechanisms
+    res 2,[hl]
+    set 5,[hl] ; wick installed; lantern can be recovered after capture
     ld b,ITEM_LANTERN
     ld hl,DemoTextGotLantern
 Collect:
     ld a,[wInventory]
     and b
-    jr nz,HintHaveItem
+    jp nz,HintHaveItem
     ld a,[wInventory]
     or b
     ld [wInventory],a
     jp ShowHint
 OpenBolt:
+    ld a,[wBolt]
+    and a
+    jr nz,.open
     ld a,[wPuzzleBits]
     bit 5,a
     jp z,HintNeedCord
-    ld a,[wPuzzleBits+1]
-    bit 7,a
-    jp z,HintNeedWeight
+    jp HintNeedWeight
+.open:
+    ld hl,DemoTextBoltOpen
+    jp ShowHint
+UseWeight:
+    ld a,[wPuzzleBits]
+    bit 5,a
+    jp z,HintNeedCord
+    ld hl,wSupplies
+    res 1,[hl]
     ld a,1
     ld [wBolt],a
     ld hl,DemoTextBoltOpen
     jp ShowHint
+TakeWeight:
+    ld a,[wBolt]
+    and a
+    jp nz,HintHaveItem
+    ld hl,wSupplies
+    bit 1,[hl]
+    jp nz,HintHaveItem
+    set 1,[hl]
+    jp HintGotWeight
+TakeCloth:
+    ld a,[wPuzzleBits]
+    bit 4,a
+    jp nz,HintHaveItem
+    ld hl,wSupplies
+    bit 0,[hl]
+    jp nz,HintHaveItem
+    set 0,[hl]
+    jp HintGotCloth
+InspectFilter:
+    ld a,[wPuzzleBits]
+    bit 4,a
+    jp z,HintNeedFilter
+    jp HintFilterReady
+UseCloth:
+    ld hl,wSupplies
+    res 0,[hl]
+    ld hl,wPuzzleBits
+    set 4,[hl]
+    jp HintFilterReady
+InspectTagSocket:
+    ld a,[wPuzzleBits]
+    bit 1,a
+    jp nz,HintCoverOpen
+    jp HintSocketDescription
+UseTag:
+    ld hl,wSupplies
+    res 2,[hl]
+    ld hl,wPuzzleBits
+    set 1,[hl]
+    jp HintCoverOpen
+InspectRinse:
+    jp HintUseBottleRinse
+UseBottleToRinse:
+    ld hl,wPuzzleBits+1
+    set 5,[hl]
+    jp HintBottleRinsed
+InspectStand:
+    jp HintUseLanternHere
+InspectFill:
+    ld a,[wPuzzleBits+1]
+    bit 2,a
+    jp z,HintNeedStand
+    jp HintUseOilHere
 HintHaveItem:
     ld hl,DemoTextHaveItem
     jp ShowHint
@@ -956,6 +1257,8 @@ MenuDefinitions:
     menu_record DemoTextFinalPrepCloset, 2, OpenFinalLatch, HideInCloset, 0
     menu_record DemoTextGuestCloset, 2, InspectResident, HideInCloset, 0
     menu_record DemoTextItemKey, 0, 0, 0, 0
+    menu_record DemoTextItemSelect, 0, 0, 0, 0
+ASSERT (@ - MenuDefinitions) / 16 == MENU_ITEM_SELECT
 
 PuzzleBack:
     ld a,[wLocation]
@@ -965,6 +1268,8 @@ PuzzleBack:
     ld [wMenu],a
     ld a,[wPuzzleTarget]
     ld [wCursor],a
+    ld a,[wPuzzleTool]
+    ld [wUseTool],a
     xor a
     ld [wRoomSubject],a
     jp Refresh
@@ -1058,6 +1363,12 @@ PuzzleChoice:
     call PuzzleBit
     or [hl]
     ld [hl],a
+    ld a,c
+    and a
+    jr nz,.resetStep
+    ld hl,wSupplies
+    set 2,[hl] ; the middle drawer contains the round tag
+.resetStep:
     xor a
     ld [wPuzzleStep],a
 PuzzleDoneText:
@@ -1671,6 +1982,11 @@ BuildImage:
     ld a, [wMenu]
     and a
     jr z,.hud
+    cp MENU_ITEM_SELECT
+    jr nz,.nonToolList
+    call DrawToolList
+    jr .selection
+.nonToolList:
     cp MENU_ITEM_NONE
     jr c,.selection
     cp MENU_ITEM_ALL+1
@@ -1680,7 +1996,12 @@ BuildImage:
 .selection:
     cp MENU_EMPTY
     jr z,.hud
-    ld a, [wCursor]
+    ld a,[wMenu]
+    cp MENU_ITEM_SELECT
+    ld a,[wCursor]
+    jr nz,.cursorFull
+    and 3
+.cursorFull:
     ld hl, wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+2)+1
     ld de, DEMO_ROW_WIDTH*2
 .cursorRow:
@@ -1697,6 +2018,53 @@ BuildImage:
     call DrawSpottedWarning
     call DrawStamina
     jp DrawCrystal
+
+DrawToolList:
+    ld a,BANK(DemoToolRows)
+    ld [MBC5_ROM_BANK_LO],a
+    ld a,[wCursor]
+    and $fc
+    ld b,a
+    ld a,[wToolCount]
+    sub b
+    cp 5
+    jr c,.count
+    ld a,4
+.count:
+    push af
+    ld a,b
+    ld hl,wToolList
+    call OffsetHL
+    ld de,wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+1)
+.row:
+    ld a,[hli]
+    push hl
+    dec a
+    ; Multiply zero-based id by 40 (two complete 20-tile rows).
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    ld b,h
+    ld c,l
+    add hl,hl
+    add hl,hl
+    add hl,bc
+    add hl,hl
+    ld bc,DemoToolRows
+    add hl,bc
+    ld bc,DEMO_ROW_WIDTH*2
+    call CopyRAM
+    pop hl
+    pop af
+    dec a
+    jr z,.done
+    push af
+    jr .row
+.done:
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ret
 
 ; A labelled ten-step gauge in the upper-left.
 DrawStamina:
@@ -1733,6 +2101,8 @@ DrawSpottedWarning:
     ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
     ld a,[wMenu]
     cp MENU_ROOM_COMMAND
+    jr z,.upper
+    cp MENU_ITEM_SELECT
     jr z,.upper
     cp MENU_ITEM_ALL
     jr nz,.render

@@ -143,6 +143,7 @@ TEXT = {
     'LanternCheckCloset': (' とうろうの しん',' おしいれ'),
     'FinalPrepCloset': (' ひともしの かけがね',' おしいれ'),
     'GuestCloset': (' きゃく',' おしいれ'),
+    'ItemSelect': (),
     'ItemNone': ('もちもの','すいしょうだま'),
     'ItemKey': ('もちもの','すいしょうだま','はこの かぎ'),
     'ItemMatch': ('すいしょうだま','マッチ'),
