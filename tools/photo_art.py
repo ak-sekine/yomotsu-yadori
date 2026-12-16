@@ -113,3 +113,14 @@ def guest_room_background():
     # boards, without flattening the brighter plaster and tatami.
     return plate.point([3 if n < 22 else 2 if n < 53 else 1 if n < 111 else 0
                         for n in range(256)])
+
+
+@lru_cache(maxsize=1)
+def reception_background():
+    # The walls and floor are photographic; the door is intentionally
+    # absent from the plate, as are the innkeeper and the inspectable props.
+    plate = _atlas('reception-photo.png').resize((160,64), Image.Resampling.BOX)
+    # Keep the wood in the two middle shades; all-black boards hide
+    # both the horizontal siding and the seams in the floor.
+    return plate.point([3 if n < 25 else 2 if n < 66 else 1 if n < 126 else 0
+                        for n in range(256)])

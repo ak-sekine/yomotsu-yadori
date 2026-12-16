@@ -949,6 +949,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.notEqual(val('wViewActive')+(read(symbol('wViewActive')+1)<<8),oldView);
   assert.equal(val('wLocation'),81,'turning remains an indoor action');
   face(roomExit(81)); run(24); verifyView(); shot('hub-host-facing-door');
+  for (let turn=0; turn<4; turn++) {
+    press('right'); run(24); verifyView();
+    assert.equal(val('wRoomSubject'),0,'turning does not show the innkeeper');
+  }
+  assert.equal(val('wFacing'),roomExit(81));
   const through = (facing,dest,mode=0) => {
     if (!val('wStamina')) run(76);
     face(facing); press('up'); run(25);

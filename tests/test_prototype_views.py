@@ -131,6 +131,24 @@ class PrototypeViewTests(unittest.TestCase):
                     self.assertEqual(result.crop((24,49,136,64)).tobytes(),
                                      plate.crop((24,49,136,64)).tobytes())
 
+    def test_reception_photo_is_distinct_and_keeps_the_door_directional(self):
+        from PIL import ImageChops
+        from stages import HUB_HOST
+        plate = MODEL['reception_background']()
+        self.assertEqual(set(plate.tobytes()), {0,1,2,3})
+        self.assertNotEqual(plate.tobytes(), MODEL['guest_room_background']().tobytes())
+        door = MODEL['doorway_heading'](HUB_HOST)
+        render = MODEL['direction_room']
+        self.assertEqual(render(HUB_HOST, door^2).tobytes(), plate.tobytes())
+        front = ImageChops.difference(render(HUB_HOST, door), plate)
+        left = ImageChops.difference(render(HUB_HOST, (door+1)%4), plate)
+        right = ImageChops.difference(render(HUB_HOST, (door-1)%4), plate)
+        x0, y0, x1, y1 = front.getbbox()
+        self.assertEqual((x0,x1,y1), (56,104,48))
+        self.assertIn(y0, (7,8))  # the darkest edge can match the beam
+        self.assertLessEqual(left.getbbox()[2], 18)
+        self.assertGreaterEqual(right.getbbox()[0], 142)
+
     def test_closet_uses_the_photograph_and_keeps_the_shelf_legible(self):
         from statistics import mean
         from photo_art import closet_photo

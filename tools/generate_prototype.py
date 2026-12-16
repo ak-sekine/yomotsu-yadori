@@ -9,7 +9,7 @@ from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, mountain as photo_mountain
+from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -312,7 +312,7 @@ assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
 def generic_room_background(cell):
-    """Existing room framing for workrooms and the reception."""
+    """Existing room framing for workrooms and other rooms."""
     im = Image.new('L', (VIEW_WIDTH,VIEW_HEIGHT), 1)
     dr = ImageDraw.Draw(im)
     dr.polygon(((0,0),(18,7),(18,48),(0,63)),fill=2,outline=3)
@@ -356,7 +356,9 @@ def generic_room_background(cell):
 def room_scene(cell, *, opening_host=False, inspected=True, default_window=True):
     """View into the room, with the entrance behind the player."""
     assert not opening_host or cell == HUB_START
-    if cell in GUEST_ROOMS:
+    if cell == HUB_HOST:
+        im = reception_background().copy()
+    elif cell in GUEST_ROOMS:
         im = guest_room_background().copy()
     else:
         im = generic_room_background(cell)
