@@ -6,10 +6,10 @@ import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, mountain as photo_mountain
+from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -311,46 +311,9 @@ ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_gu
 assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
-def generic_room_background(cell):
-    """Existing room framing for workrooms and other rooms."""
-    im = Image.new('L', (VIEW_WIDTH,VIEW_HEIGHT), 1)
-    dr = ImageDraw.Draw(im)
-    dr.polygon(((0,0),(18,7),(18,48),(0,63)),fill=2,outline=3)
-    dr.polygon(((159,0),(141,7),(141,48),(159,63)),fill=2,outline=3)
-    dr.polygon(((18,7),(141,7),(159,0),(0,0)),fill=2,outline=3)
-    for x in (30,63,96,129):
-        dr.line((x,0,round(x*.78+18),7),fill=1)
-    grain = material_samples()['oldplaster' if REGIONS[cell]==3 else 'plaster']
-    dr.rectangle((18,7,141,48),fill=1,outline=3)
-    for y in range(14,39):
-        for x in range(20,140):
-            if (x+y)%4==0 and grain.getpixel((x%8,y%8))==3:
-                im.putpixel((x,y),2)
-    dr.rectangle((20,9,139,12),fill=2)
-    dr.line((20,13,139,13),fill=0)
-    dr.rectangle((20,40,139,47),fill=2)
-    dr.line((20,39,139,39),fill=3)
-    dr.line((20,41,139,41),fill=1)
-    for x in (53,106):
-        dr.line((x,13,x,47),fill=3)
-        dr.line((x+1,14,x+1,38),fill=2)
-    dr.line((0,50,17,39),fill=3)
-    dr.line((142,39,159,50),fill=3)
-    dr.line((0,52,17,41),fill=1)
-    dr.line((142,41,159,52),fill=1)
-    dr.polygon(((0,63),(18,48),(141,48),(159,63)),fill=1,outline=3)
-    # Sample the woven mat without hiding the tatami edges.
-    mat = material_samples()['tatami']
-    for y in range(50,63):
-        inset=max(0,18-(y-48)*2)
-        for x in range(inset+2,159-inset-2):
-            if mat.getpixel((x%8,y%8))==3:
-                im.putpixel((x,y),2)
-    for x, van in ((33,47),(81,81),(127,115)):
-        dr.line((x,63,van,49),fill=2)
-    dr.line((4,59,155,59),fill=2)
-
-    return im
+# Empty guest rooms keep their tatami; utility and ritual rooms use
+# the quieter timber-and-plaster plate instead of the old flat drawing.
+TATAMI_ROOMS = GUEST_ROOMS | {cell for cell in ROOM_SPECS if ARRIVALS[cell] == 'あきべや。'}
 
 
 def room_scene(cell, *, opening_host=False, inspected=True, default_window=True):
@@ -358,10 +321,10 @@ def room_scene(cell, *, opening_host=False, inspected=True, default_window=True)
     assert not opening_host or cell == HUB_START
     if cell == HUB_HOST:
         im = reception_background().copy()
-    elif cell in GUEST_ROOMS:
+    elif cell in TATAMI_ROOMS:
         im = guest_room_background().copy()
     else:
-        im = generic_room_background(cell)
+        im = service_room_background(REGIONS[cell]).copy()
     dr = ImageDraw.Draw(im)
 
     def place(kind, box):
@@ -508,32 +471,16 @@ def subject_scene(cell, subject):
     return im
 
 
-def material_samples():
-    return {kind: photo(kind,(8,8)) for kind in
-            ('floor','ceiling','wainscot','plaster','oldplaster','tatami')}
+# Project photographs onto the actual corridor surfaces, never a whole
+# photograph: its doors, windows and vanishing point are not map data.
+CORRIDOR_MATERIALS = ('floor','ceiling','plaster','wainscot')
 
-
-# These maps are projected as surfaces. Floor/ceiling grain follows the
-# ground-plane coordinates; wall materials are mapped inside ray hits.
-# The approved concept is the source for the main building's surfaces.
-# Only sample material patches, not the scene or its vanishing point.
-MAIN_MATERIALS = {
-    'floor': (57,56,101,63),
-    'ceiling': (65,0,95,15),
-    'plaster': (123,12,155,31),
-    'wainscot': (123,44,157,63),
-}
-
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=5)
 def corridor_texture_samples(region=1):
     if region==1:
-        concept = corridor_concept()
-        return {key: concept.crop(box).resize((16,16),Image.Resampling.NEAREST).load()
-                for key,box in MAIN_MATERIALS.items()}
-    return {key:photo(kind,(16,16)).load() for key,kind in (
-        ('floor','floor'), ('ceiling','ceiling'), ('plaster','oldplaster' if region==3 else 'plaster'),
-        ('wainscot','wainscot'),
-    )}
+        return {key:guest_corridor_material(key).load() for key in CORRIDOR_MATERIALS}
+    return {key:photo('oldplaster' if key=='plaster' and region==3 else key,
+                      (32,32)).load() for key in CORRIDOR_MATERIALS}
 
 
 def timber_floor(material, across, along, depth):
@@ -542,7 +489,7 @@ def timber_floor(material, across, along, depth):
     plank=(across+.18)%0.36
     if min(plank,.36-plank)<min(.011*depth,.064):
         return 3
-    raw=material[int(across*32)%16,int(along*7)%16]
+    raw=material[int(across*23)%32,int(along*12)%32]
     return (1,1,2,2)[raw]
 
 
@@ -558,7 +505,7 @@ def beam_ceiling(material, across, along, depth):
         return 1
     if depth>4:
         return 2
-    return (1,2,2,3)[material[int(across*6)%16,int(along*14)%16]]
+    return (1,1,2,2)[material[int(across*15)%32,int(along*20)%32]]
 
 
 # A window is a shallow inset in the upper half of a solid wall.
@@ -576,12 +523,10 @@ def panel_wall(mats, shoji, u, v, height, waist=WAIST_Y):
     if v in (waist+2,58):
         return 1
     if v>waist+2:
-        if u%18 in (0,1):
-            return 3
-        return (1,2,2,3)[mats['wainscot'][u//4%16,v%16]]
+        return (1,1,2,2)[mats['wainscot'][u//4%32,(v-waist-3)*32//(64-waist-3)]]
     if height<12:
         return 1
-    return (0,0,1,1)[mats['plaster'][u//4%16,v//2%16]]
+    return (0,0,1,1)[mats['plaster'][u//4%32,v%32]]
 
 
 def view(pos, direction):
@@ -928,6 +873,10 @@ def generate(out):
               *[db([shared[k] for k in captions[name][cols:3*cols]]) for name in tool_rows]]
     counts=[]
     scene_names = []
+    # Several different rooms can share a photo, fixtures, and orientation.
+    # Give identical frames aliases instead of storing their tile bytes twice.
+    # Keep the numeric pose indices (and labels) stable for runtime tests.
+    view_data = {}
     for idx,scene in enumerate(scenes):
         if scene is None:
             scene_names.append(scene_names[idx-idx%4])
@@ -941,8 +890,10 @@ def generate(out):
         local=sorted(set(scene)-shared.keys())
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))
+        view_data.setdefault(tuple(scene), (idx, local, []))[2].append(f'DemoView{idx}:')
+    for scene, (idx, local, labels) in view_data.items():
         owners={**shared, **{t:i for i,t in enumerate(local)}}
-        parts += [f'SECTION "View {idx}", ROMX',f'DemoView{idx}:',
+        parts += [f'SECTION "View {idx}", ROMX',*labels,
                   db([owners[k] for k in scene]),db(encode(local))]
     parts += ['SECTION "Prototype map", ROM0',
               'DemoViewBanks:', '    db '+','.join(f'BANK({name})' for name in scene_names),

@@ -223,15 +223,32 @@ class PrototypeViewTests(unittest.TestCase):
                 changes=sum(a!=b for a,b in zip(reference.tobytes(),no_texture.tobytes()))
                 self.assertGreater(changes,35,'photo material must visibly affect its own surface')
 
-    def test_main_corridor_materials_are_from_the_approved_concept(self):
-        from PIL import Image
-        concept=MODEL['corridor_concept']()
+    def test_guest_corridor_projects_the_high_resolution_photo_crops(self):
+        from photo_art import guest_corridor_material
         materials=MODEL['corridor_texture_samples'](1)
         self.assertEqual(set(materials),{'floor','ceiling','plaster','wainscot'})
-        for name,rect in MODEL['MAIN_MATERIALS'].items():
-            expected=concept.crop(rect).resize((16,16),Image.Resampling.NEAREST)
-            self.assertEqual([materials[name][x,y] for y in range(16) for x in range(16)],
+        for name,sample in materials.items():
+            expected=guest_corridor_material(name)
+            self.assertEqual(expected.size,(32,32))
+            self.assertEqual([sample[x,y] for y in range(32) for x in range(32)],
                              list(expected.tobytes()),name)
+
+    def test_all_room_types_have_photographic_base_layers(self):
+        from stages import ARRIVALS, HUB_HOST, REGIONS
+        for cell in MODEL['ROOM_SPECS']:
+            with self.subTest(cell=cell):
+                if cell == HUB_HOST:
+                    plate = MODEL['reception_background']()
+                elif 'きゃくしつ。' in ARRIVALS[cell] or ARRIVALS[cell] == 'あきべや。':
+                    plate = MODEL['guest_room_background']()
+                else:
+                    plate = MODEL['service_room_background'](REGIONS[cell])
+                    self.assertNotEqual(plate.tobytes(),MODEL['guest_room_background']().tobytes())
+                    self.assertEqual(plate.getpixel((80,48)),3)
+                self.assertEqual(set(plate.tobytes()),{0,1,2,3})
+                self.assertEqual(MODEL['room_scene'](cell, inspected=False,
+                                     default_window=False).tobytes(), plate.tobytes())
+
     def test_shoji_occupies_only_part_of_the_upper_wall(self):
         from photo_art import shoji_window
         render=MODEL['panel_wall']

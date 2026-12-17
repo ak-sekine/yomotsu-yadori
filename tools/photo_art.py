@@ -125,6 +125,10 @@ def reception_background():
     # The walls and floor are photographic; the door is intentionally
     # absent from the plate, as are the innkeeper and the inspectable props.
     plate = _atlas('reception-photo.png').resize((160,64), Image.Resampling.BOX)
+    return _room_with_skirt(plate,_RECEPTION_WALL_TONES)
+
+
+def _room_with_skirt(plate, wall_tones):
     # The side walls in the photo are shallower than in the room
     # projection. Align their foot to the same slope as the side doors.
     scene = Image.new('L', plate.size)
@@ -134,9 +138,28 @@ def reception_background():
         wall_foot = 48+round(13*side)
         wall = plate.crop((x,0,x+1,photo_foot)).resize((1,wall_foot), Image.Resampling.BILINEAR)
         floor = plate.crop((x,photo_foot,x+1,64)).resize((1,64-wall_foot), Image.Resampling.BILINEAR)
-        scene.paste(wall.point(_RECEPTION_WALL_TONES), (x,0))
+        scene.paste(wall.point(wall_tones), (x,0))
         scene.paste(floor.point(_RECEPTION_FLOOR_TONES), (x,wall_foot))
         # Preserve the slim shadow under the skirting board when the
         # photo's wood tones would otherwise merge at Game Boy resolution.
         scene.putpixel((x,wall_foot),3)
     return scene
+
+
+@lru_cache(maxsize=4)
+def guest_corridor_material(kind):
+    # Full-resolution crops of the agreed inn corridor reference,
+    # independently exposed before being projected into the game map.
+    i = ('floor','ceiling','plaster','wainscot').index(kind)
+    plate = _atlas('guest-corridor-materials.png').crop((64*i,0,64*(i+1),64))
+    return four_tones(plate, (32,32), trim=.04)
+
+
+@lru_cache(maxsize=3)
+def service_room_background(region):
+    plate = _atlas('service-room-photo.png').resize((160,64), Image.Resampling.BOX)
+    # Old annex is shadowier, but retain the same door and floor geometry.
+    exposure = 10 if region == 3 else -5 if region == 4 else 0
+    wall = [3 if n < 26+exposure else 2 if n < 64+exposure else
+            1 if n < 129+exposure else 0 for n in range(256)]
+    return _room_with_skirt(plate,wall)
