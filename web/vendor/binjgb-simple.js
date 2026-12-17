@@ -806,7 +806,7 @@ class Audio {
   }
 
   pause() {
-    this.heartbeat?.stop();
+    this.heartbeat?.stopAll();
     this.cancelRecovery();
     if (!this.started || !Audio.ctx) { return; }
     this.intentionalSuspend = true;
@@ -847,7 +847,7 @@ class Audio {
   }
 
   recreateContext() {
-    this.heartbeat?.stop();
+    this.heartbeat?.stopAll();
     if (typeof AudioContext === 'undefined') return false;
     const oldContext = Audio.ctx;
     let newContext;
@@ -1038,7 +1038,7 @@ class Audio {
   }
 
   destroy() {
-    this.heartbeat?.stop();
+    this.heartbeat?.stopAll();
     this.cancelRecovery();
     this.destroyed = true;
     if (Audio.ctx) Audio.ctx.removeEventListener('statechange', this.boundStateChange);
@@ -1102,7 +1102,7 @@ if (typeof audioDiagnosticsEl !== 'undefined' && audioDiagnosticsEl) audioDiagno
 function noteAudioPageHidden() {
   if (emulator && emulator.audio && !emulator.audio.hidden) {
     emulator.audio.hidden = true;
-    emulator.audio.heartbeat?.stop();
+    emulator.audio.heartbeat?.stopAll();
     emulator.audio.cancelRecovery();
   }
 }

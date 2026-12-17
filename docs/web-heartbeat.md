@@ -19,3 +19,15 @@ ROM自身が鳴らす。ほかの効果音には影響しない。
 ゲーム画面の Audio diagnostics には、最後に検出した心音の出力方式と録音の再生回数を表示する。
 
 心音は直線距離6マス以内で始まり、6マスを超えると止まる。水晶玉は従来どおり直線距離10マス未満で反応し、心音の開始・停止で点滅の位相は変わらない。
+
+## Capture cue
+
+The game posts a separate event when contact shows the capture screen. The browser
+plays the original long C cue (12 kHz mono PCM, 2.95 s) once instead of the ROM's
+capture effect. Pausing or retrying cuts it off, and previously missed events are
+not replayed when sound resumes. The cue is an original synthesis of a short
+impact and detuned strings, not part of the licensed heartbeat recording.
+
+The standalone DMG ROM uses a corresponding two-pulse dissonance and a short
+noise-channel impact with hardware envelopes. No heartbeat is mixed into either
+capture variant.

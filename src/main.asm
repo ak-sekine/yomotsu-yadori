@@ -159,6 +159,9 @@ wHeartHostMagic:: ds 1
 wHeartHostEnabled:: ds 1
 wHeartHostSerial:: ds 1
 wHeartHostCue:: ds 1 ; 0 = stop, 1 and 2 = the two recorded sounds
+wCaughtHostEnabled:: ds 1
+wCaughtHostSerial:: ds 1
+wCaughtHostActive:: ds 1
 
 SECTION "Heartbeat timer vector", ROM0[$0050]
     jp HeartbeatControlInterrupt
@@ -318,6 +321,7 @@ UpdateDemo:
     ld a, [wPaused]
     xor 1
     ld [wPaused], a
+    call StopCaughtSound
     call ResetHeartbeatRange
     jp Refresh
 .noPause:
@@ -377,6 +381,7 @@ BeginExplore:
     ld a,HUB_START
     jr SpawnSafe
 RetryStage:
+    call StopCaughtSound
     ld a,[wReturned]
     ld [wInventory],a
     ld a,HUB_HOST
@@ -1827,6 +1832,9 @@ SoundInit:
     ld [wHeartHostEnabled],a
     ld [wHeartHostSerial],a
     ld [wHeartHostCue],a
+    ld [wCaughtHostEnabled],a
+    ld [wCaughtHostSerial],a
+    ld [wCaughtHostActive],a
     ld a,$48
     ld [wHeartHostMagic],a
     xor a
@@ -1836,7 +1844,7 @@ SoundInit:
     ldh [rAUDENA],a
     ld a,$77
     ldh [rAUDVOL],a
-    ld a,$cc ; wave and separate capture sound, both speakers
+    ld a,$ff ; heartbeat and capture channels, both speakers
     ldh [rAUDTERM],a
     xor a
     ldh [rAUD3ENA],a
@@ -1948,14 +1956,47 @@ HeartbeatControlStep:
 INCLUDE "heartbeat.inc"
 
 CaughtSound:
-    ld a, $35
-    ldh [rAUD4LEN], a
-    ld a, $73
-    ldh [rAUD4ENV], a
-    ld a, $35
-    ldh [rAUD4POLY], a
-    ld a, $c0
-    ldh [rAUD4GO], a
+    ld a,1
+    ld [wCaughtHostActive],a
+    ld hl,wCaughtHostSerial
+    inc [hl]
+    ld a,[wCaughtHostEnabled]
+    and a
+    ret nz
+    ; DMG arrangement of cue C: short impact under two clashing notes.
+    ld a,$20
+    ldh [rAUD4POLY],a
+    ld a,$62
+    ldh [rAUD4ENV],a
+    ld a,$80
+    ldh [rAUD4GO],a
+    xor a
+    ldh [rAUD1SWEEP],a
+    ld a,$40 ; 25% pulse
+    ldh [rAUD1LEN],a
+    ldh [rAUD2LEN],a
+    ld a,$f7 ; descending envelopes; hardware fades without retriggering
+    ldh [rAUD1ENV],a
+    ld a,$d7
+    ldh [rAUD2ENV],a
+    ld a,LOW(2048 - 131072 / 277)
+    ldh [rAUD1LOW],a
+    ld a,LOW(2048 - 131072 / 296)
+    ldh [rAUD2LOW],a
+    ld a,$86
+    ldh [rAUD1HIGH],a
+    ldh [rAUD2HIGH],a
+    ret
+
+StopCaughtSound:
+    ld a,[wCaughtHostActive]
+    and a
+    ret z
+    xor a
+    ld [wCaughtHostActive],a
+    ldh [rAUD1ENV],a
+    ldh [rAUD2ENV],a
+    ldh [rAUD4ENV],a
     ret
 
 OffsetHL:

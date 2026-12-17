@@ -12,6 +12,11 @@
       this.source = null;
       this.recordedPlays = 0;
       this.lastOutput = null;
+      this.captureContext = null;
+      this.captureBuffer = null;
+      this.captureSerial = null;
+      this.captureSource = null;
+      this.capturePlays = 0;
     }
 
     read(offset) {
@@ -25,18 +30,79 @@
       source.stop();
     }
 
+    stopCapture() {
+      if (!this.captureSource) return;
+      const source = this.captureSource;
+      this.captureSource = null;
+      source.stop();
+    }
+
+    stopAll() {
+      this.stop();
+      this.stopCapture();
+    }
+
+    decode(context, encoded, rate) {
+      const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+      const data = new DataView(bytes.buffer);
+      const out = context.createBuffer(1, bytes.length / 2, rate);
+      const pcm = out.getChannelData(0);
+      for (let i = 0; i < pcm.length; ++i) pcm[i] = data.getInt16(i * 2, true) / 32768;
+      return out;
+    }
+
+    stepCapture(context, output) {
+      const serial = this.read(5);
+      const active = this.read(6);
+      if (!context || context.state !== 'running') {
+        this.captureSerial = serial;
+        this.stopCapture();
+        return;
+      }
+      if (this.captureContext !== context || !this.captureBuffer) {
+        const sample = window.YOMOTSU_CAPTURE_SAMPLE;
+        try {
+          this.captureBuffer = sample ? this.decode(context, sample.pcm, sample.rate) : null;
+        } catch (_) {
+          this.captureBuffer = null;
+        }
+        this.captureContext = context;
+        if (!this.captureBuffer) {
+          this.module._emulator_write_mem(this.emulator, BASE + 4, 0);
+          return; // let the ROM's capture sound play instead
+        }
+      }
+      if (!this.read(4)) {
+        this.module._emulator_write_mem(this.emulator, BASE + 4, 1);
+        this.captureSerial = serial;
+        return;
+      }
+      if (!active) this.stopCapture();
+      if (serial === this.captureSerial) return;
+      this.captureSerial = serial;
+      this.stopCapture();
+      if (!active) return;
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      source.buffer = this.captureBuffer;
+      gain.gain.value = 1; // keep the approved preview's level
+      source.connect(gain);
+      gain.connect(output || context.destination);
+      this.captureSource = source;
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        if (this.captureSource === source) this.captureSource = null;
+      };
+      source.start();
+      ++this.capturePlays;
+    }
+
     prepare(context) {
       const samples = window.YOMOTSU_HEART_SAMPLES;
       if (!samples || samples.pcm.length !== 2) return false;
       try {
-        this.buffers = samples.pcm.map((encoded) => {
-          const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-          const data = new DataView(bytes.buffer);
-          const out = context.createBuffer(1, bytes.length / 2, samples.rate);
-          const pcm = out.getChannelData(0);
-          for (let i = 0; i < pcm.length; ++i) pcm[i] = data.getInt16(i * 2, true) / 32768;
-          return out;
-        });
+        this.buffers = samples.pcm.map(encoded => this.decode(context, encoded, samples.rate));
         this.context = context;
         return true;
       } catch (_) {
@@ -49,6 +115,7 @@
       if (typeof this.module._emulator_read_mem !== 'function' ||
           typeof this.module._emulator_write_mem !== 'function' ||
           this.read(0) !== MAGIC) return;
+      this.stepCapture(context, output);
       const serial = this.read(2);
       const cue = this.read(3);
       if (!this.read(1) && (this.module._emulator_read_mem(this.emulator, 0xff1c) & 0x60)) {

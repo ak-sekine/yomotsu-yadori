@@ -453,6 +453,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wEnemy',25);
   run(1);
   assert.equal(val('wState'),5,'contact entered the capture screen');
+  assert.equal(read(0xff26)&0x0b,0x0b,'native capture starts both detuned notes and the impact, not heartbeat');
+  assert.equal(read(0xff1c)&0x60,0,'heartbeat is muted on capture');
   for (let f=0; f<18 && val('wSpiritDepth')!==0; f++) run(1);
   assert.equal(val('wSpiritDepth'),0,'capture wants the old sprite removed');
   for (let g=0; read(0xff44)<80 || read(0xff44)>90; g++) {
@@ -470,6 +472,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.deepEqual(spiritOam(),Buffer.alloc(24),'all ghost sprites are actually cleared before the capture screen is committed');
   press('A'); run(30);
   assert.equal(val('wLocation'),81,'the capture is followed by a normal retry');
+  assert.equal(read(0xff26)&0x0b,0,'native capture cue is cut off on retry');
   panelShows('Arrival81');
   background();
   assert.deepEqual(spiritOam(),Buffer.alloc(24),'retry leaves no stale ghost for the next crystal-ball view');
@@ -580,7 +583,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // Exercise the Web renderer with the real ROM and a recording AudioContext.
   const vm = require('node:vm');
   const audioEnv = {window: {}, atob};
-  for (const f of ['heartbeat-samples.js', 'heartbeat.js']) {
+  for (const f of ['heartbeat-samples.js', 'capture-sample.js', 'heartbeat.js']) {
     vm.runInNewContext(fs.readFileSync(path.join(root, 'build/web', f), 'utf8'), audioEnv);
   }
   const rend = new audioEnv.window.GameHeartbeat(emu, e);
@@ -641,6 +644,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   rend.step(null,null);
   hostTick();
   assert.equal(shots.length,n,'foreground resume does not replay missed beats');
+  setVal('wCaughtHostEnabled',0);
   setVal('wHeartHostEnabled',0);
 
   for (const [cell,mask] of [[5,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
@@ -1217,5 +1221,32 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),2);
     panelShows('Arrival30'); verifyCrystal();
   }
+  // Do capture audio last so a real retry cannot alter later map fixtures.
+  hostTick();
+  assert.equal(val('wCaughtHostEnabled'),1);
+  setupGhost(30,29,1,30,1,2); run(24);
+  assert.equal(val('wState'),5);
+  assert.equal(read(0xff26)&0x0b,0,'Web capture does not mix in the ROM cue');
+  const beforeCapture = shots.length;
+  hostTick(); hostTick();
+  assert.equal(shots.length,beforeCapture+1,'actual capture triggers exactly one Web shot');
+  const capture = shots.at(-1);
+  assert.equal(capture.outputGain,1);
+  assert.ok(capture.buffer.samples.length / capture.buffer.rate > 2.9);
+  assert.ok(capture.buffer.samples.subarray(24000,26000).some(x=>Math.abs(x) > .015),
+    'the sample has an audible tail after two seconds');
+  run(35); hostTick();
+  assert.equal(shots.at(-1),capture,'waiting on the capture screen never restarts the cue');
+  assert.notEqual(capture.stopped,true,'stopping heartbeat never cuts off cue C');
+  press('A'); hostTick();
+  assert.equal(capture.stopped,true,'restarting stops the old capture cue');
+  setupGhost(30,29,1,30,1,2); run(24);
+  hostTick(); hostTick();
+  assert.equal(rend.capturePlays,2,'another capture triggers one fresh cue');
+  rend.step(null,null); hostTick();
+  assert.equal(rend.capturePlays,2,'foreground resume never replays the capture');
+  press('A'); hostTick();
+  setVal('wCaughtHostEnabled',0);
+
   console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, explicit item/target selection, four targets in every room, and the final ritual through the ending passed.');
 })().catch(err => { console.error(err); process.exitCode=1; });
