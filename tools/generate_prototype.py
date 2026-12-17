@@ -438,6 +438,16 @@ def room_subjects(cell):
 def subject_scene(cell, subject):
     # An inspection close-up shows only the selected subject.
     im = room_scene(cell, inspected=False, default_window=False)
+    if subject == 'drawer':
+        with Image.open(Path(__file__).resolve().parents[1]/'assets/views/drawer-photo.png') as source:
+            small = source.convert('L').resize((56,53),Image.Resampling.BOX)
+            # The reference is dim; lift the cedar and preserve the small
+            # brass latch at the right edge of the middle drawer.
+            plate = small.point([3 if n<20 else 2 if n<34 else 1 if n<62 else 0
+                                 for n in range(256)])
+            ImageDraw.Draw(plate).line((42,21,42,24),fill=0)
+        im.paste(plate,(52,7))
+        return im
     if subject.startswith('person:'):
         figure,mask = seated_character(subject.split(':',1)[1],38)
         im.paste(figure,((VIEW_WIDTH-figure.width)//2,56-figure.height),mask)
@@ -690,7 +700,10 @@ def generate(out):
     game_text = {**CLUES, **choices}
     for i,(_,options,sequence,success) in enumerate(PUZZLES):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
-        game_text[f'PuzzleChoices{i}'] = tuple(' '+o for o in options)
+        # Inspecting the drawer includes a descriptive line above each set
+        # of choices, instead of a separate top-level latch target.
+        heading = {12:('とめぐが とびだしている。',), 0:('とめぐが はずれた。',)}.get(i,())
+        game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
     for name, lines in {**TEXT, **game_text, **tool_rows}.items():
         if len(lines) > TEXT_LINES:

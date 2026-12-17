@@ -970,7 +970,12 @@ InspectRoundTagDrawer:
     bit 2,[hl]
     jp nz,HintDrawerTagHeld
     bit 0,a
-    jp z,Puzzle0
+    jr nz,.recover
+    ld a,[wPuzzleBits+1]
+    bit 4,a ; the drawer's retaining catch is puzzle 12
+    jp z,Puzzle12
+    jp Puzzle0
+.recover:
     ; A solved drawer still offers its tag if it is neither held nor used.
     set 2,[hl]
     ld c,0
@@ -1404,10 +1409,20 @@ PuzzleChoice:
     or [hl]
     ld [hl],a
     ld a,c
+    cp 12
+    jr z,.drawerUnlocked
     and a
     jr nz,.resetStep
     ld hl,wSupplies
     set 2,[hl] ; the middle drawer contains the round tag
+    jr .resetStep
+.drawerUnlocked:
+    ; Stay on the inspected drawer and immediately offer the drawer choices.
+    xor a
+    ld [wPuzzleStep],a
+    ld a,[wPuzzleTarget]
+    ld [wCursor],a
+    jp Puzzle0
 .resetStep:
     xor a
     ld [wPuzzleStep],a
@@ -2042,6 +2057,10 @@ BuildImage:
     and a
     jr nz,.ordinary
     ld a,[wMenu]
+    cp MENU_PUZZLE_START+12
+    jr z,.subject
+    cp MENU_PUZZLE_START
+    jr z,.subject
     and a
     jr nz,.ordinary
     ld a,[wHint]
@@ -2049,6 +2068,7 @@ BuildImage:
     ld a,[wHint+1]
     or b
     jr z,.ordinary
+.subject:
     ld a,[wRoomSubject]
     and a
     jr z,.ordinary
@@ -2180,10 +2200,18 @@ BuildImage:
     cp MENU_EMPTY
     jr z,.hud
     ld a,[wMenu]
+    cp MENU_PUZZLE_START
+    jr z,.drawerCursor
+    cp MENU_PUZZLE_START+12
+    jr z,.drawerCursor
     cp MENU_ITEM_SELECT
     ld a,[wCursor]
     jr nz,.cursorFull
     and 3
+    jr .cursorFull
+.drawerCursor:
+    ld a,[wCursor]
+    inc a ; line 1 is a non-selectable inspection description
 .cursorFull:
     ld hl, wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+2)+1
     ld de, DEMO_ROW_WIDTH*2

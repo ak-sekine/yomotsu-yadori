@@ -286,7 +286,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hidden = val('wState')===3;
     const targets = rom.readUInt16LE(romOffset('DemoRoomSubjectViews')+2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
-    const subject=targets && hint && val('wRoomSubject') && !val('wMenu') && !val('wPaused')
+    const drawerMenu = val('wLocation')===1 && val('wRoomSubject')===2 &&
+      val('wMenu') === 37 + 29 + val('wPuzzleId') && [0,12].includes(val('wPuzzleId'));
+    const subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || drawerMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
     const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
                   hidden ? hiddenView(val('wLocation')) :
@@ -1093,14 +1095,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(5,2); panelShows('NeedCover');
   check(5,3); panelShows('SocketDescription');
   walk(0); check(0,1); panelShows('DrawerClue');
-  walk(1); check(1,1); panelShows('NeedCatch');
-  walk(19); check(19,1); panelShows('CatchClue');
-  walk(1); choose(1,2,12,[0]);
-  check(1,1); panelShows('PuzzleChoices0',0);
-  press('B'); run(24); panelShows('Inspect1',1);
-  press('A'); run(24); panelShows('PuzzleChoices0',0);
+  walk(1); check(1,1); panelShows('PuzzleChoices12',1); verifyView();
+  shot('drawer-latch');
+  press('down'); run(24); panelShows('PuzzleChoices12',2);
   press('A'); run(24); panelShows('WrongPuzzle');
-  choose(1,1,0,[1]);
+  assert.equal(read(symbol('wPuzzleBits')+1)&16,0,'wrong latch action does not release the drawer');
+  walk(19); check(19,1); panelShows('CatchClue');
+  walk(1); check(1,1); panelShows('PuzzleChoices12',1);
+  press('B'); run(24); panelShows('Inspect1',1);
+  press('A'); run(24); panelShows('PuzzleChoices12',1);
+  press('A'); run(24); panelShows('PuzzleChoices0',1); verifyView();
+  shot('drawer-unlocked');
+  press('B'); run(24); panelShows('Inspect1',1);
+  press('A'); run(24); panelShows('PuzzleChoices0',1);
+  press('A'); run(24); panelShows('WrongPuzzle');
+  check(1,1); panelShows('PuzzleChoices0',1);
+  press('down'); run(24); panelShows('PuzzleChoices0',2);
+  press('A'); run(24); panelShows('PuzzleSolved0');
   setupGhost(1,1,0,1,245);
   run(30); panelShows('Caught');
   press('A'); run(30); panelShows('Arrival81');
