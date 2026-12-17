@@ -702,7 +702,7 @@ def generate(out):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
         # Inspecting the drawer includes a descriptive line above each set
         # of choices, instead of a separate top-level latch target.
-        heading = {12:('とめぐが とびだしている。',), 0:('とめぐが はずれた。',)}.get(i,())
+        heading = {12:('とめぐが とびだしている。',), 0:('どの だんを あけようか。',)}.get(i,())
         game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
     for name, lines in {**TEXT, **game_text, **tool_rows}.items():

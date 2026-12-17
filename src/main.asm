@@ -1409,20 +1409,10 @@ PuzzleChoice:
     or [hl]
     ld [hl],a
     ld a,c
-    cp 12
-    jr z,.drawerUnlocked
     and a
     jr nz,.resetStep
     ld hl,wSupplies
     set 2,[hl] ; the middle drawer contains the round tag
-    jr .resetStep
-.drawerUnlocked:
-    ; Stay on the inspected drawer and immediately offer the drawer choices.
-    xor a
-    ld [wPuzzleStep],a
-    ld a,[wPuzzleTarget]
-    ld [wCursor],a
-    jp Puzzle0
 .resetStep:
     xor a
     ld [wPuzzleStep],a
