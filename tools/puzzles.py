@@ -154,3 +154,123 @@ ROOM_TARGETS = {
     102:(t('きゃく','InspectResident','person:hub_hide_guest'),CLOSET,t('ゆのみ','HubStaminaClue','note-cup'),t('しょうじ','HubCrystalClue','note-shoji')),
     103:(t('きゃく','InspectResident','person:hub_noise_guest'),CLOSET,t('つくえ','HubNoiseClue','note-desk'),t('おぼん','HubWarningClue','note-tray')),
 }
+
+
+# Annex rooms preserve the established four-object interaction model.
+# Furniture and notes are familiar to players, and each room is a usable
+# refuge. Records are grouped by wing, so notes never refer to another
+# chapter's unseen mechanism. Main object locations stay unchanged.
+from stages import EXPANSION_ROOMS
+
+CLUES.update({
+    'GuestAnnexRoute': ('つくえの なかに メモが ある。','「かぎばこの ある へやは','みなみの いちばん おくだ」'),
+    'KitchenAnnexRoute': ('たなに メモが おいてある。','「みなみの いちばん おくに','あぶらの そうこが ある」'),
+    'OldAnnexRoute': ('しょうじの さんに メモが ある。','「みなみの いちばん おくに','とうろうの くらが ある」'),
+    'FinalAnnexRoute': ('ゆのみの したに メモが ある。','「みなみの いちばん おくに','おくりびの まが ある」'),
+    'AnnexClosetClue': ('ゆのみの したに メモが ある。','「ろうかを まわって','あくりょうを まこう。','おしいれなら あんぜんだ」'),
+})
+_annex_guides = {
+    1: (
+        t('つくえ','GuestAnnexRoute','note-desk'),
+        t('ゆのみ','DrawerClue','note-cup'),
+        t('しょうじ','CatchClue','note-shoji'),
+        t('つくえ','KnobClue','note-desk'),
+    ),
+    2: (
+        t('たな','KitchenAnnexRoute','note-shelf'),
+        t('たな','RinseClue','note-shelf'),
+        t('しょうじ','PipeClue','note-shoji'),
+        t('つくえ','VentClue','note-desk'),
+    ),
+    3: (
+        t('しょうじ','OldAnnexRoute','note-shoji'),
+        t('ゆのみ','CordClue','note-cup'),
+        t('つくえ','WeightClue','note-desk'),
+        t('おぼん','WickClue','note-tray'),
+    ),
+    4: (
+        t('ゆのみ','FinalAnnexRoute','note-cup'),
+        t('つくえ','ShutterClue','note-desk'),
+        t('しょうじ','ScreenClue','note-shoji'),
+        t('つくえ','BellClue','note-desk'),
+    ),
+}
+_furnishings = (
+    (DESK,CUP,SCREEN), (SHELF,TRAY,LAMP), (CUP,SCROLL,CLOTH),
+    (DESK,SCREEN,TRAY), (SHELF,CUP,BASIN), (SCROLL,CUP,LAMP),
+    (DESK,SHELF,CLOTH), (DESK,TRAY,SCREEN),
+)
+_region_section_index = {}
+for _room,(_region,_section,_label) in EXPANSION_ROOMS.items():
+    _key = (_region,_section)
+    _n = _region_section_index.get(_key,0)
+    _region_section_index[_key] = _n+1
+    if _n % 2 == 0:
+        _clue = _annex_guides[_region][_n//2]
+        # The first and second annexes each include direction guidance,
+        # plus notes on the mechanisms encountered earlier in that wing.
+        if _section == 2 and _n == 0:
+            _clue = t('ゆのみ','AnnexClosetClue','note-cup')
+        _fill = [it for it in (*_furnishings[_n],DESK,SHELF,CUP,SCREEN)
+                 if it[0] != _clue[0]]
+        unique = {it[0]:it for it in reversed(_fill)}
+        _targets = tuple(list(reversed(tuple(unique.values())))[:2])
+        ROOM_TARGETS[_room] = (CLOSET,_clue,*_targets)
+    else:
+        ROOM_TARGETS[_room] = (CLOSET,*_furnishings[_n])
+
+# Each wing has exactly one trade. Other resident conversations
+# offer route or apparatus hints without granting tools or changing state.
+from stages import ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, EXCHANGE_GUEST_ROOMS
+EXCHANGES = (
+    (126,127,'おにぎり','ひきだしの かぎ','wExchangeRewards',0),
+    (216,10,'てぬぐい','あぶらを こす ぬの','wSupplies',0),
+    (282,13,'まくら','くらの かぎ','wSupplies',3),
+    (310,311,'おにぎり','しょうじの かぎ','wExchangeRewards',1),
+)
+NEW_REWARDS = ('ひきだしの かぎ','しょうじの かぎ')
+TOOL_LABELS += tuple(e[2] for e in EXCHANGES) + NEW_REWARDS
+
+ordinary_guest_hints = {
+    1: ('「まるの ふだは',' ひきだしの なかだ。',' とめぐを おくへ おしな」'),
+    2: ('「かぎばこは このさきだ。',' まるの ふだで おおいを',' はずせるらしい」'),
+    3: ('「びんを さがすなら',' みなみの ものおきだ。',' つかう まえに すすぎな」'),
+    5: ('「あぶらの そうこは',' いちばん おくだ。',' きれいな びんで くみな」'),
+    6: ('「とだなの ひもは',' しろ、くろの じゅんだ。',' おおきい おもりも いる」'),
+    7: ('「しんを きる つくえは',' きたの きゃくしつだ。',' ひとゆびの ながさに しな」'),
+    10: ('「かざよけは かぜが',' はいってくる ほうだ。',' あさひを おもいだしな」'),
+    11: ('「かねは ちいさい おと、',' おおきい おと、',' また ちいさい おとだ」'),
+}
+for n,room in enumerate(ANNEX_GUEST_ROOMS):
+    art=f'person:{ANNEX_GUEST_ART[n%3]}'
+    if room in EXCHANGE_GUEST_ROOMS:
+        action=f'ExchangeGuest{EXCHANGE_GUEST_ROOMS.index(room)}'
+    else:
+        action='InspectResident'
+        CLUES[f'AnnexGuestTalk{n}']=ordinary_guest_hints[n]
+    ROOM_TARGETS[room]=(t('きゃく',action,art),CLOSET,DESK,CUP)
+
+requests = (('はらが へった。','おにぎりが たべたい。'),
+            ('ひとふろ あびたい。','てぬぐいが ほしい。'),
+            ('ねむくて たまらない。','まくらが ほしい。'))
+for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
+    assert room == EXCHANGE_GUEST_ROOMS[i]
+    CLUES[f'ExchangeAsk{i}'] = (*requests[i%3], f'{reward}と', 'こうかん しよう。')
+    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。',f'{reward}を うけとった。')
+    CLUES[f'ExchangeDone{i}'] = ('たすかったよ。','もう だいじょうぶだ。')
+    CLUES[f'ExchangeFound{i}'] = (f'{item}が あった。',f'{item}を とった。')
+    CLUES[f'ExchangeEmpty{i}'] = ('もう なにも ない。',)
+    if i == 2: # weighted cupboard yields the pillow
+        continue
+    if i == 1: # kitchen linen basket contains the bath towel
+        ROOM_TARGETS[source] = tuple(t(label,'ExchangePickup1',art) if label=='かご' else (label,action,art)
+                                     for label,action,art in ROOM_TARGETS[source])
+    else:
+        ROOM_TARGETS[source] = (CLOSET,t('おぼん',f'ExchangePickup{i}','tray'),DESK,CUP)
+
+CLUES.update({
+    'NeedDrawerKey': ('ひきだしに かぎが','かかっている。'),
+    'NeedShutterKey': ('しょうじに かぎが','かかっている。'),
+    'ExchangeUnlocked0': ('ひきだしの かぎを あけた。',),
+    'ExchangeUnlocked1': ('しょうじの かぎを あけた。',),
+})

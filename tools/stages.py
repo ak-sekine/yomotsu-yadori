@@ -49,13 +49,105 @@ ROOM_SPECS.update({
     HUB_GUEST_WEST: ((29,4),'fusuma'), HUB_GUEST_EAST: ((32,4),'fusuma'),
 })
 # Tatami guest rooms, not the adjoining workrooms or empty storage rooms.
-GUEST_ROOMS = frozenset((0, 1, 5, 14, 16, 20, 23, HUB_START, HUB_GUEST_WEST, HUB_GUEST_EAST))
-AT = {p:i for i,p in enumerate(CELLS)}
+# Preserve the entire original 104-cell layout. Southern annexes are appended,
+# never renumbered, so established puzzle positions and entrance paths survive.
+GUEST_ROOMS = set((0, 1, 5, 14, 16, 20, 23, HUB_START, HUB_GUEST_WEST, HUB_GUEST_EAST))
 def wing(x):
     return 1 if x <= 6 else 2 if x <= 13 else 3
 REGIONS = [wing(ROOM_SPECS[i][0][0] if i in ROOM_SPECS else x)
            if i < HUB_START else 0 if i < 87 or i in (HUB_GUEST_WEST,HUB_GUEST_EAST) else 4
            for i,(x,_) in enumerate(CELLS)]
+BASE_CELL_COUNT = len(CELLS)
+EXPANSION_ROOMS = {}
+EXPANSION_CORRIDORS = {}
+EXPANSION_CLOSETS = {}
+_EXPANSION_POSITIONS = set(CELLS)
+
+
+def _append_cell(pos, region):
+    assert pos not in _EXPANSION_POSITIONS, pos
+    cell = len(CELLS)
+    _EXPANSION_POSITIONS.add(pos)
+    CELLS.append(pos)
+    REGIONS.append(region)
+    return cell
+
+
+def _corridor(pos, region, section):
+    cell = _append_cell(pos,region)
+    EXPANSION_CORRIDORS[cell] = section
+    return cell
+
+
+def _annex(region, x0, y0, width, height, entries, section, kind, room_label):
+    # Two independent connector legs let the player go round a patrol rather
+    # than retrace a dead-end branch. Connectors start immediately after an
+    # existing south-side corridor, and meet different points of the new ring.
+    for x, start in entries:
+        for y in range(start + 1,y0):
+            _corridor((x,y),region,section)
+    y1 = y0+height-1
+    x1 = x0+width-1
+    for y in range(y0,y1+1):
+        for x in range(x0,x1+1):
+            if x in (x0,x1) or y in (y0,y1):
+                _corridor((x,y),region,section)
+    # Doorways face the adjacent corridor. Other shared edges stay solid.
+    # Every room lies on the ring, not on the connectors.
+    candidates = [
+        ((x0+1,y0+1),(x0+1,y0)),
+        ((x0+2,y0+1),(x0+2,y0)),
+        ((x1-1,y0+2),(x1,y0+2)),
+        ((x0+1,y0+2),(x0,y0+2)),
+        ((x0+2,y1-1),(x0+2,y1)),
+        ((x1-1,y1-1),(x1-1,y1)),
+    ]
+    # A further room on the outer top or bottom edge, as long as the
+    # connector mouths are kept open. Bottom rooms at +2/+3 do not block
+    # the following annex connectors at +1/+4.
+    for x in (x0+2,x0+3):
+        p = (x,y1+1)
+        candidates.append((p,(x,y1)))
+    for pos,entry in candidates:
+        cell = _append_cell(pos,region)
+        ROOM_SPECS[cell] = (entry,kind)
+        EXPANSION_ROOMS[cell] = (region,section,room_label)
+        dx,dy = pos[0]-entry[0],pos[1]-entry[1]
+        # Closet is on the wall opposite the doorway; facing is stable.
+        EXPANSION_CLOSETS[cell] = ((0,-1),(1,0),(0,1),(-1,0)).index((dx,dy))
+        if 'きゃくしつ。' in room_label:
+            GUEST_ROOMS.add(cell)
+
+
+# Guest, kitchen, and old wings each gain two complete loop corridors.
+# Do not obscure existing doors, shoji, ornaments or chapter thresholds.
+for region,x0,entries,kind,room_label in (
+        (1,0,((3,4),(5,4)),'fusuma','はなれの きゃくしつ。'),
+        (2,7,((9,4),(12,4)),'wooddoor','ちゅうぼうの ものおき。'),
+        (3,14,((14,4),(17,4)),'fusuma','きゅうかんの きゃくしつ。')):
+    _annex(region,x0,7,6,5,entries,1,kind,room_label)
+    _annex(region,x0,14,6,5,((x0+1,11),(x0+4,11)),2,kind,room_label)
+
+# Final wing has the existing compact ritual corridor plus one wider loop.
+_annex(4,34,7,6,7,((34,4),(36,4)),1,'fusuma','みおくりとうの こべや。')
+
+# Put required objects in the new wings, not just optional clue and
+# refuge rooms. Swap coordinates/doorway specs so quest and script IDs
+# (including the directly-referenced FINAL_RITE) remain unchanged.
+RELOCATED_ROOMS = {5:160, 9:191, 8:223, 24:252, 15:281, FINAL_RITE:315}
+def _opposite_door(room):
+    pos,entry = CELLS[room], ROOM_SPECS[room][0]
+    outward = (pos[0]-entry[0],pos[1]-entry[1])
+    return ((0,-1),(1,0),(0,1),(-1,0)).index(outward)
+
+for quest_room,swap_room in RELOCATED_ROOMS.items():
+    assert REGIONS[quest_room] == REGIONS[swap_room]
+    CELLS[quest_room],CELLS[swap_room] = CELLS[swap_room],CELLS[quest_room]
+    ROOM_SPECS[quest_room],ROOM_SPECS[swap_room] = ROOM_SPECS[swap_room],ROOM_SPECS[quest_room]
+    EXPANSION_CLOSETS[swap_room] = _opposite_door(swap_room)
+
+GUEST_ROOMS = frozenset(GUEST_ROOMS)
+AT = {p:i for i,p in enumerate(CELLS)}
 DOORS = {frozenset((CELLS[i], entry)):kind for i,(entry,kind) in ROOM_SPECS.items()}
 # (hub cell, direction), (stage cell, return direction), prerequisite mask.
 GATES = (
@@ -69,7 +161,10 @@ for home,stage,need in GATES:
     PORTALS[home] = (*stage,need)
     PORTALS[stage] = (*home,0)
 SPAWNS = (255,5,10,16,95)
-CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2,HUB_GUEST_WEST:2,HUB_GUEST_EAST:2, **{i:0 for i in range(18,25)}}
+CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2,HUB_GUEST_WEST:2,HUB_GUEST_EAST:2, **{i:0 for i in range(18,25)}, **EXPANSION_CLOSETS}
+for room in RELOCATED_ROOMS:
+    if room in CLOSETS:
+        CLOSETS[room] = _opposite_door(room)
 # Decorations are attached to a particular map cell and wall direction.
 # Each window belongs to the same solid wall from every camera angle.
 SHOJI_EDGES = {
@@ -96,7 +191,7 @@ RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1),
              HUB_GUEST_WEST: ('GuestHubHide',2), HUB_GUEST_EAST: ('GuestHubNoise',2)}
 ARRIVALS = [
     'きゃくしつ。','きゃくしつ。',
-    'ほんかんの ろうか。','せんたくべや。','どうぐべや。','となりの きゃくしつ。',
+    'ほんかんの ろうか。','せんたくべや。','どうぐべや。','おくの きゃくしつ。',
     'ちゅうぼうの しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
     'なかいの へや。','きゅうかんの こべや。','きゅうかんの ろうか。',
     'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','はなれの きゃくしつ。','おくの ろうか。']
@@ -105,6 +200,11 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     if i in {82,84,85,86,38,54,17,87}:
         line = {82:'きゃくしつとうの とびら。',84:'ちゅうぼうとうの とびら。',
                 85:'きゅうかんへの とびら。',86:'みおくりとうの とびら。'}.get(i,'おもやに もどる とびら。')
+    elif i in EXPANSION_ROOMS:
+        line = EXPANSION_ROOMS[i][2]
+    elif i in EXPANSION_CORRIDORS:
+        line = {1:"きゃくしつとうの ろうか。",2:"ちゅうぼうの おくの ろうか。",
+                3:"きゅうかんの おくの ろうか。",4:"みおくりとうの おくの ろうか。"}[REGIONS[i]]
     elif i == HUB_START:
         line = 'おもやの きゃくしつ。'
     elif i in (HUB_GUEST_WEST,HUB_GUEST_EAST):
@@ -183,7 +283,7 @@ TEXT = {
     'RiteMissing': ('おくりびの どうぐが','まだ そろっていない。',),
     'RoomNote': (' はこの ふだ',),
     'ReadRoom': ('たなに メモが おいてある。','「しまの はこに マッチ。',' むじの はこは から」',),
-    'ReadLaundry': ('つくえの なかに メモが ある。','「どうぐべやの はこの かぎは',' きたがわの きゃくしつに」',),
+    'ReadLaundry': ('つくえの なかに メモが ある。','「どうぐべやの はこの かぎは',' いちばん おくの きゃくしつに」',),
     'MatchKey': (' はこの かぎ',),
     'GotMatchKey': ('はこの かぎを ひろった。',),
     'MatchKeyUsed': ('はこの かぎは もう つかった。',),
@@ -191,7 +291,7 @@ TEXT = {
     'MatchLocked': ('しまの はこには','かぎが かかっている。',),
     'WrongMatch': ('むじの はこは からだ。',),
     'GotMatch': ('マッチを とった。','おもやへ もちかえろう。',),
-    'ReadKitchen': ('つくえの なかに メモが ある。','「あぶらは やまの しるし。',' なみの かめには みず。',' あきびんは ものおきに」',),
+    'ReadKitchen': ('つくえの なかに メモが ある。','「あぶらは やまの しるし。',' なみの かめには みず。',' びんは なかほどの ものおきに」',),
     'GotBottle': ('とだなの なかに','あきびんが あった。','びんを とった。',),
     'NeedBottle': ('あぶらを いれる','あきびんが ひつようだ。',),
     'OilValve': (' あぶらの せん',),
@@ -199,7 +299,7 @@ TEXT = {
     'NeedValve': ('かめの あぶらの せんが','しまっている。',),
     'WrongOil': ('かめの なかみは みずだ。',),
     'GotOil': ('あぶらを びんに いれた。','おもやへ もちかえろう。',),
-    'ReadOld': ('かけじくの うらに メモが ある。','「くらの かぎは どうぐべやの',' とだなに ある。',' しんは きゃくしつに ある」',),
+    'ReadOld': ('かけじくの うらに メモが ある。','「くらの かぎを もつ きゃくは',' まくらが ほしいそうだ。',' しんは きゃくしつに ある」',),
     'BoltOpen': ('かけがねを はずした。','とうろうの くらが ひらいた。',),
     'LanternCheck': (' とうろうの しん',),
     'WickReady': ('つくえから きりそろえた','とうろうの しんを とった。',),
@@ -228,3 +328,16 @@ for i, line in enumerate(ARRIVALS):
     TEXT[f'Arrival{i}'] = (line,)
 
 TEXT['SpottedWarning'] = ('','','','あくりょうに みつかった！')
+
+# Three stationary residents per exploration wing. One has a trade,
+# and the other two explain nearby mechanisms or local routes.
+ANNEX_GUEST_ROOMS = (126,156,162,186,216,222,246,276,282,310,312,316)
+EXCHANGE_GUEST_ROOMS = (126,216,282,310)
+ANNEX_GUEST_ART = ('laundry_guest','staff_guest','old_guest')
+for i,room in enumerate(ANNEX_GUEST_ROOMS):
+    dialogue = (f'ExchangeAsk{EXCHANGE_GUEST_ROOMS.index(room)}'
+                if room in EXCHANGE_GUEST_ROOMS else f'AnnexGuestTalk{i}')
+    RESIDENTS[room] = (dialogue,_opposite_door(room))
+    ARRIVALS[room] = 'きゃくの いる へや。'
+    TEXT[f'Arrival{room}'] = (ARRIVALS[room],)
+GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)

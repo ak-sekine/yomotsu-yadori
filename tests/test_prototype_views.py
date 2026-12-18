@@ -113,7 +113,7 @@ class PrototypeViewTests(unittest.TestCase):
         plate = MODEL['guest_room_background']()
         self.assertEqual(set(plate.tobytes()), {0,1,2,3})
         self.assertEqual(GUEST_ROOMS, {i for i in MODEL['ROOM_SPECS']
-                                       if 'きゃくしつ。' in ARRIVALS[i]})
+                                       if 'きゃくしつ。' in ARRIVALS[i] or 'きゃくの いる へや。' in ARRIVALS[i]})
         for cell in GUEST_ROOMS:
             with self.subTest(cell=cell):
                 self.assertEqual(MODEL['room_scene'](cell, inspected=False,
@@ -192,7 +192,7 @@ class PrototypeViewTests(unittest.TestCase):
         key = MODEL['NORTH_CORRIDOR_FUSUMA']
         self.assertEqual(key,(pos,0))
         self.assertIs(MODEL['ART'][key],MODEL['DOOR_ART'][key])
-        self.assertEqual([MODEL['neighbor'](CELLS[pos],d) for d in range(4)], [5,30,255,28])
+        self.assertEqual([MODEL['neighbor'](CELLS[pos],d) for d in range(4)], [MODEL['AT'][(4,-1)],30,MODEL['NO_CELL'],28])
         edges = tuple(WALLS(pos,0))
         hits = [TRACE(edges,col)[:3] for col in range(160)]
         self.assertEqual(hits[79],(pos,0,1))
@@ -239,7 +239,7 @@ class PrototypeViewTests(unittest.TestCase):
             with self.subTest(cell=cell):
                 if cell == HUB_HOST:
                     plate = MODEL['reception_background']()
-                elif 'きゃくしつ。' in ARRIVALS[cell] or ARRIVALS[cell] == 'あきべや。':
+                elif 'きゃくしつ。' in ARRIVALS[cell] or 'きゃくの いる へや。' in ARRIVALS[cell] or ARRIVALS[cell] == 'あきべや。':
                     plate = MODEL['guest_room_background']()
                 else:
                     plate = MODEL['service_room_background'](REGIONS[cell])
@@ -266,7 +266,7 @@ class PrototypeViewTests(unittest.TestCase):
         pos=CELLS.index((0,1))
         self.assertIn((pos,3),MODEL['SHOJI_WALLS'])
         self.assertNotIn((pos,3),MODEL['DOOR_ART'])
-        self.assertEqual(MODEL['neighbor'](CELLS[pos],3),255)
+        self.assertEqual(MODEL['neighbor'](CELLS[pos],3),MODEL['NO_CELL'])
 
     def test_same_shoji_wall_is_visible_from_both_sides_and_straight_on(self):
         from unittest.mock import patch
@@ -293,7 +293,7 @@ class PrototypeViewTests(unittest.TestCase):
         # just because the player sees it from the side.
         plain_wall = (CELLS.index((3,4)),2)
         self.assertNotIn(plain_wall,windows)
-        self.assertEqual(MODEL['sight_neighbor']((3,4),2),255)
+        self.assertNotEqual(MODEL['sight_neighbor']((3,4),2),MODEL['NO_CELL'], 'new annex passage is open rather than a false wall')
 
     def test_view_bank_tile_reuse_cannot_move_the_dark_outline(self):
         # Tiles 0 and 1 share the outline; tile 2 has it in another pixel.
@@ -343,13 +343,13 @@ class PrototypeViewTests(unittest.TestCase):
                     return path
                 for heading in range(4):
                     nxt = MODEL['neighbor'](CELLS[path[-1]],heading)
-                    if nxt != 255 and region[nxt] == wing and nxt not in visited:
+                    if nxt != MODEL['NO_CELL'] and region[nxt] == wing and nxt not in visited:
                         visited.add(nxt)
                         todo.append(path+[nxt])
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 104)
+        self.assertEqual(len(CELLS), 318)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -367,9 +367,9 @@ class PrototypeViewTests(unittest.TestCase):
         for (cell,d),(other,b,mask) in PORTALS.items():
             self.assertNotEqual(region[cell],region[other])
             self.assertEqual(PORTALS[other,b][:2],(cell,d))
-            self.assertEqual(MODEL['neighbor'](CELLS[cell],d),255)
-            self.assertEqual(MODEL['sight_neighbor'](CELLS[cell],d),255)
-            self.assertEqual(MODEL['next_step'](cell,other),255)
+            self.assertEqual(MODEL['neighbor'](CELLS[cell],d),MODEL['NO_CELL'])
+            self.assertEqual(MODEL['sight_neighbor'](CELLS[cell],d),MODEL['NO_CELL'])
+            self.assertEqual(MODEL['next_step'](cell,other),MODEL['NO_CELL'])
         self.assertEqual({c for c in PROPS if region[c]==0},{81})
         self.assertEqual(MODEL['SPAWNS'][0],255)
         for room,entry in ((102,85),(103,84)):
@@ -382,7 +382,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_only_rooms_have_commands_and_each_has_a_real_partition(self):
         from stages import AT, CLOSETS, DOORS, PROPS, ROOM_SPECS
         neighbor, sight = MODEL['neighbor'], MODEL['sight_neighbor']
-        self.assertEqual(len(ROOM_SPECS), 31)
+        self.assertEqual(len(ROOM_SPECS), 87)
         self.assertTrue(set(CLOSETS) | set(PROPS) <= ROOM_SPECS.keys())
         self.assertEqual(len(DOORS), len(ROOM_SPECS))
         for cell,(entry,_) in ROOM_SPECS.items():
@@ -390,10 +390,10 @@ class PrototypeViewTests(unittest.TestCase):
             direction=DIRS.index((entry[0]-pos[0],entry[1]-pos[1]))
             opposite=(direction+2)%4
             self.assertNotIn(AT[entry], ROOM_SPECS)
-            self.assertEqual([neighbor(pos,d) for d in range(4) if neighbor(pos,d)!=255], [AT[entry]])
+            self.assertEqual([neighbor(pos,d) for d in range(4) if neighbor(pos,d)!=MODEL['NO_CELL']], [AT[entry]])
             self.assertEqual(neighbor(entry,opposite), cell)
             for c,d in ((cell,direction),(AT[entry],opposite)):
-                self.assertEqual(sight(CELLS[c],d),255, 'partition blocks line of sight')
+                self.assertEqual(sight(CELLS[c],d),MODEL['NO_CELL'], 'partition blocks line of sight')
                 self.assertIn((c,d),MODEL['DOOR_ART'])
                 self.assertEqual(TRACE(tuple(WALLS(c,d)),79)[:2], (c,d))
                 self.assertIn(3, RENDER(c,d).crop((45,15,115,47)).tobytes(), 'door has visible art')
@@ -415,13 +415,13 @@ class PrototypeViewTests(unittest.TestCase):
 
     def test_talkable_guests_stay_inside_rooms(self):
         from stages import RESIDENTS, ROOM_SPECS, SPAWNS
-        self.assertEqual(len(RESIDENTS),5)
+        self.assertEqual(len(RESIDENTS),17)
         self.assertTrue(RESIDENTS.keys() <= ROOM_SPECS.keys())
         self.assertFalse(RESIDENTS.keys() & set(SPAWNS))
         for room,(panel,facing) in RESIDENTS.items():
             self.assertNotIn((room,facing),MODEL['DOOR_ART'])
             from puzzles import CLUES
-            self.assertEqual(len((MODEL['TEXT'] | CLUES)[panel]),3 if panel == 'GuestStaff' else 4)
+            self.assertEqual(len((MODEL['TEXT'] | CLUES)[panel]),3 if panel == 'GuestStaff' or panel.startswith('AnnexGuestTalk') else 4)
 
     def test_room_characters_use_full_body_cutouts_without_hiding_room_props(self):
         from PIL import Image, ImageChops
@@ -451,7 +451,7 @@ class PrototypeViewTests(unittest.TestCase):
         from puzzles import ROOM_TARGETS, CLUES
         # Every room retains four distinct object choices. Information is
         # revealed by inspecting a furnishing, not by a spoiler menu label.
-        self.assertEqual(len(ROOM_TARGETS),31)
+        self.assertEqual(len(ROOM_TARGETS),87)
         for cell,targets in ROOM_TARGETS.items():
             with self.subTest(cell=cell):
                 labels=[entry[0] for entry in targets]
@@ -465,7 +465,7 @@ class PrototypeViewTests(unittest.TestCase):
                (5,3,'ゆのみ','Cup','teacup'),
                (0,3,'しょうじ','Screen','shoji'),
                (9,0,'とだな','TakeBottle','bottle-cabinet'),
-               (10,3,'かご','TakeCloth','linen-basket'),
+               (10,3,'かご','ExchangePickup1','linen-basket'),
                (14,0,'つくえ','PrepareWick','wick-desk'),
                (24,1,'どうぐばこ','TakeWeight','weight-box'))
         for room,index,label,handler,art in cases:
@@ -474,10 +474,79 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertIn('メモ', CLUES[clue][0])
             self.assertLessEqual(len(CLUES[clue]),4)
 
+    def test_expanded_maps_have_local_ids_and_connected_annexes(self):
+        from collections import Counter, deque
+        from stages import REGIONS, RELOCATED_ROOMS, EXPANSION_CORRIDORS, ROOM_SPECS
+        counts=Counter(REGIONS)
+        baseline={1:27,2:27,3:26,4:15}
+        for r,old in baseline.items():
+            self.assertGreaterEqual(counts[r],old*3)
+            self.assertLessEqual(counts[r],old*4)
+            local=MODEL['LOCAL_TO_GLOBAL'][r]
+            self.assertEqual({c for c in local if c!=MODEL['NO_CELL']}, {i for i,x in enumerate(REGIONS) if x==r})
+            self.assertEqual(len(local),128)
+            self.assertTrue(all(MODEL['GLOBAL_TO_LOCAL'][c]==i for i,c in enumerate(local) if c!=MODEL['NO_CELL']))
+        self.assertEqual(counts[0],9)
+        self.assertEqual(len(RELOCATED_ROOMS),6)
+        for old,new in RELOCATED_ROOMS.items():
+            self.assertIn(old,ROOM_SPECS);self.assertIn(new,ROOM_SPECS)
+        # Global index 255 is a real cell, not a wall sentinel.
+        self.assertEqual(MODEL['NO_CELL'],65535)
+        self.assertIn(255,MODEL['GLOBAL_TO_LOCAL'])
+        self.assertTrue(any(MODEL['neighbor'](CELLS[255],d)!=MODEL['NO_CELL'] for d in range(4)))
+        for region in range(1,5):
+            members={i for i,r in enumerate(REGIONS) if r==region}
+            corridors=members-ROOM_SPECS.keys()
+            def reachable(blocked):
+                start=next(iter(corridors-blocked));seen={start};todo=deque([start])
+                while todo:
+                    c=todo.popleft()
+                    for d in range(4):
+                        n=MODEL['neighbor'](CELLS[c],d)
+                        if n in corridors and n not in blocked and n not in seen:
+                            seen.add(n);todo.append(n)
+                return seen
+            self.assertEqual(reachable(set()),corridors)
+            for c in corridors & EXPANSION_CORRIDORS.keys():
+                self.assertEqual(reachable({c}),corridors-{c})
+
+    def test_exactly_one_exchange_per_exploration_wing(self):
+        from stages import EXCHANGE_GUEST_ROOMS, ANNEX_GUEST_ROOMS, REGIONS
+        from puzzles import ROOM_TARGETS, EXCHANGES, TOOL_LABELS
+        from collections import Counter
+        self.assertEqual(Counter(REGIONS[c] for c in EXCHANGE_GUEST_ROOMS), {1:1,2:1,3:1,4:1})
+        self.assertEqual(len(EXCHANGES),4)
+        self.assertEqual(len(TOOL_LABELS),16)
+        self.assertEqual(len(ANNEX_GUEST_ROOMS)-len(EXCHANGE_GUEST_ROOMS),8)
+        for c in ANNEX_GUEST_ROOMS:
+            action=ROOM_TARGETS[c][0][1]
+            self.assertEqual(action.startswith('ExchangeGuest'), c in EXCHANGE_GUEST_ROOMS)
+        for guest,source,*_ in EXCHANGES:
+            self.assertNotEqual(guest,source)
+            self.assertEqual(REGIONS[guest],REGIONS[source])
+
+    def test_private_view_compression_round_trips_with_overlap(self):
+        cases=(bytes(2048),bytes(range(256))*8,bytes((i*17+i//7)%256 for i in range(2048)),
+               bytes([1,2,3])*683)
+        for raw in cases:
+            compressed=MODEL['compress_tiles'](raw)
+            decoded=bytearray();p=0
+            while compressed[p]:
+                code=compressed[p];p+=1
+                if code<128:
+                    decoded+=compressed[p:p+code];p+=code
+                else:
+                    distance=compressed[p];p+=1
+                    self.assertGreater(distance,0)
+                    self.assertLessEqual(distance,len(decoded))
+                    for _ in range((code&127)+3): decoded.append(decoded[-distance])
+            self.assertEqual(bytes(decoded),raw)
+        self.assertLess(len(MODEL['compress_tiles'](cases[0])),64)
+
     def test_interactables_and_hiding_spaces_are_drawn_on_solid_walls(self):
         facing = MODEL['PROP_FACES'] | MODEL['HIDE_FACES']
         for cell,direction in facing.items():
-            self.assertEqual(MODEL['neighbor'](CELLS[cell],direction),255)
+            self.assertEqual(MODEL['neighbor'](CELLS[cell],direction),MODEL['NO_CELL'])
             self.assertIn((cell,direction), MODEL['ART'])
         self.assertEqual(set(MODEL['REGIONS']), {0,1,2,3,4})
 

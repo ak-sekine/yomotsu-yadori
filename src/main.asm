@@ -48,7 +48,7 @@ DEF MENU_FINALPREP_CLOSET EQU MENU_ITEM_ALL+4
 DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
 DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
 DEF MENU_ITEM_SELECT EQU 36
-DEF TOOL_COUNT EQU 10
+DEF TOOL_COUNT EQU 16
 DEF BOX_KEY_BIT EQU 0
 DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
@@ -85,7 +85,7 @@ DEF CRYSTAL_CLOSEST_FRAMES EQU 16
 DEF HEARTBEAT_RANGE EQU 6
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
-DEF DEMO_CELL_COUNT EQU 104
+DEF DEMO_CELL_COUNT EQU 128
 DEF HUB_START EQU 80
 DEF HUB_HOST EQU 81
 DEF FINAL_RITE EQU 98
@@ -93,11 +93,10 @@ DEF DEMO_DMG_LCD EQU LCDCF_ON | LCDCF_BGON
 
 SECTION "Prototype WRAM", WRAM0
 wLocation:: ds 1
+wMapRegion:: ds 1 ; current chapter, IDs are chapter-local
 wFacing:: ds 1
 wState:: ds 1
 wIntroPage:: ds 1
-wEnemy:: ds 1
-wTimer:: ds 1
 wPaused:: ds 1
 wHint:: ds 2
 wHintBank:: ds 1
@@ -111,17 +110,41 @@ wMechanisms:: ds 1 ; key, valve, wick carried, final latch, box unlocked, wick i
 wBolt:: ds 1
 wBottle:: ds 1
 wSupplies:: ds 1 ; cloth, counterweight, round tag, cabinet key
+wExchangeHeld:: ds 2 ; amenities in hand
+wExchangeDone:: ds 2 ; successful one-time trades, preserved on retry
+wExchangeRewards:: ds 1 ; physical apparatus tools in hand
+wExchangeUnlocked:: ds 1 ; tools fitted / locks opened
 wUseTool:: ds 1 ; selected tool id, or 0 when inspecting
 wToolCursor:: ds 1
 wPuzzleTool:: ds 1 ; restore item targeting if an apparatus sub-menu is cancelled
 wToolCount:: ds 1
 wToolList:: ds TOOL_COUNT
+wGhostCount:: ds 1
+wGhostActive::
+wEnemy:: ds 1
+wTimer:: ds 1
 wGhostMode:: ds 1
 wGhostFacing:: ds 1
 wGhostGoal:: ds 1
 wGhostRng:: ds 1
 wGhostSearchCount:: ds 1
 wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
+wGhostWarn:: ds 1
+wNoiseRoom:: ds 1
+wGhostActiveEnd::
+DEF GHOST_RECORD_SIZE EQU wGhostActiveEnd-wGhostActive
+wGhostSecond::
+wEnemy2:: ds 1
+wTimer2:: ds 1
+wGhostMode2:: ds 1
+wGhostFacing2:: ds 1
+wGhostGoal2:: ds 1
+wGhostRng2:: ds 1
+wGhostSearchCount2:: ds 1
+wGhostSearch2:: ds DEMO_CELL_COUNT
+wGhostWarn2:: ds 1
+wNoiseRoom2:: ds 1
+ASSERT @-wGhostSecond == GHOST_RECORD_SIZE
 wHasCrystal:: ds 1
 wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
 wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
@@ -131,9 +154,7 @@ wHeartbeatControl:: ds 2
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wSpiritDepth:: ds 1 ; pending OAM pose
 wSpiritActive:: ds 1 ; current OAM pose
-wGhostWarn:: ds 1
 wActionNoise:: ds 1
-wNoiseRoom:: ds 1
 wStamina:: ds 1
 wStaminaWait:: ds 1
 wViewActive:: ds 2
@@ -141,6 +162,12 @@ wViewPending:: ds 2
 wUploadBank:: ds 1
 wUploadLeft:: ds 1 ; number of private art tiles
 wUploadSource:: ds 2
+wDecodeSource:: ds 2
+wDecodeDest:: ds 2
+wDecodeBudget:: ds 1
+wDecodeDone:: ds 1
+wDecodedTiles:: ds 1
+wUploadedTiles:: ds 1
 wUploadDest:: ds 2
 wShowArrival:: ds 1
 wMenu:: ds 1
@@ -162,6 +189,11 @@ wHeartHostCue:: ds 1 ; 0 = stop, 1 and 2 = the two recorded sounds
 wCaughtHostEnabled:: ds 1
 wCaughtHostSerial:: ds 1
 wCaughtHostActive:: ds 1
+
+; Decode outside VBlank into a 2 KiB staging buffer. The map uses
+; WRAMX; this buffer and the Web audio mailbox remain independent.
+SECTION "Decoded private view tiles", WRAM0[$c800]
+wDecodedArt:: ds 2048
 
 SECTION "Heartbeat timer vector", ROM0[$0050]
     jp HeartbeatControlInterrupt
@@ -225,6 +257,7 @@ Main:
     ld [wViewActive+1], a
     call BuildImage
 .bootArt:
+    call DecodeArtChunk
     call UploadArt
     ld a, [wUploadLeft]
     and a
@@ -252,6 +285,7 @@ Main:
     ei
     call Input_Update
     call UpdateDemo
+    call DecodeArtChunk
     ; Do not replace a back buffer currently being streamed to VRAM.
     ld a, [wDrawRow]
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
@@ -264,6 +298,9 @@ Main:
 ResetPrologue:
     ld a,HUB_START
     ld [wLocation],a
+    xor a
+    ld [wMapRegion],a
+    call LoadActiveMap
     xor a
     ld [wFacing], a
     ld [wIntroPage], a
@@ -289,8 +326,16 @@ ResetPrologue:
     ld [wBolt], a
     ld [wBottle], a
     ld [wSupplies],a
+    ld [wExchangeHeld],a
+    ld [wExchangeHeld+1],a
+    ld [wExchangeDone],a
+    ld [wExchangeDone+1],a
+    ld [wExchangeRewards],a
+    ld [wExchangeUnlocked],a
     ld [wUseTool],a
     ld [wGhostMode], a
+    ld [wGhostCount],a
+    ld [wGhostMode2],a
     inc a ; keep the sound roll seeded before the first stage spawn
     ld [wGhostRng],a
     ld a, ST_INTRO
@@ -351,10 +396,11 @@ UpdateDemo:
     ld a,[wState]
     cp ST_CLEAR
     jp z,ResetHeartbeatRange
-    call GhostHearAction
-    call GhostTick
+    call GhostTickAll
     jp CrystalTick
 .hidden:
+    xor a
+    ld [wActionNoise],a
     call RecoverStamina
     call HiddenInput
     jr .tick
@@ -382,11 +428,25 @@ BeginExplore:
     jr SpawnSafe
 RetryStage:
     call StopCaughtSound
+    ; The unreturned oil is lost, but its reusable empty vessel is not.
+    ; This permits a fresh fill without losing a one-time exchange reward.
+    ld a,[wInventory]
+    bit 1,a
+    jr z,.restore
+    ld a,[wReturned]
+    bit 1,a
+    jr nz,.restore
+    ld a,1
+    ld [wBottle],a
+.restore:
     ld a,[wReturned]
     ld [wInventory],a
     ld a,HUB_HOST
 SpawnSafe:
     ld [wLocation],a
+    xor a
+    ld [wMapRegion],a
+    call LoadActiveMap
     xor a
     ld [wMenu],a
     ld [wHint],a
@@ -406,6 +466,9 @@ ResetZone:
     ld [wState],a
     ld [wGhostWarn],a
     ld [wGhostMode],a
+    ld [wGhostMode2],a
+    ld [wGhostCount],a
+    ld [wGhostWarn2],a
     ld [wStaminaWait],a
     ld [wCrystalFrame],a
     ld [wCrystalHalf],a
@@ -414,12 +477,14 @@ ResetZone:
     ld [wStamina],a
     ld a,1
     ld [wShowArrival],a
-    ld a,[wLocation]
-    ld hl,DemoRegions
-    call OffsetHL
-    ld a,[hl]
+    ld a,[wMapRegion]
     and a
     ret z ; no ghost in the hub
+    push af ; region
+    ld a,1
+    ld [wGhostCount],a
+    pop af
+    push af
     ld hl,DemoSpawns
     call OffsetHL
     ld a,[hl]
@@ -434,12 +499,65 @@ ResetZone:
     ld [wGhostFacing],a
     ld a,START_PATROL_FRAMES
     ld [wTimer],a
-    jp NewPatrolGoal
+    call NewPatrolGoal
+    pop af
+    cp 3
+    ret c
+    ; Old wing and final wing start with a second independent patrol.
+    ld hl,DemoSecondSpawns
+    call OffsetHL
+    ld a,[hl]
+    ld [wEnemy2],a
+    ld a,2
+    ld [wGhostCount],a
+    call SwapGhosts
+    ldh a,[rDIV]
+    xor $89
+    jr nz,.seed2
+    inc a
+.seed2:
+    ld [wGhostRng],a
+    and 3
+    ld [wGhostFacing],a
+    ld a,START_PATROL_FRAMES
+    ld [wTimer],a
+    xor a
+    ld [wGhostSearchCount],a
+    call NewPatrolGoal
+    jp SwapGhosts
+
+; A=region, HL=ROM0 bank table, DE=ROM0 address table.
+; Select banked regional table and return its base in HL.
+SelectMapTable:
+    push af
+    call OffsetHL
+    ld a,[hl]
+    ld [MBC5_ROM_BANK_LO],a
+    pop af
+    add a
+    ld h,d
+    ld l,e
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    ret
+
+LoadActiveMap:
+    ld a,[wMapRegion]
+    ld hl,MapBankTable
+    ld de,MapAddressTable
+    call SelectMapTable
+    ld de,MapOverlay
+    ld bc,MapOverlayEnd-MapOverlay
+    call CopyRAM
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ret
 
 UseGate:
-    ld b,a
     add a
-    add b
+    add a
     ld hl,DemoGateRecords
     call OffsetHL
     ld a,[hli]
@@ -467,6 +585,10 @@ UseGate:
     ld [wLocation],a
     ld a,c
     ld [wFacing],a
+    inc hl ; prerequisite byte is followed by destination region
+    ld a,[hl]
+    ld [wMapRegion],a
+    call LoadActiveMap
     xor a
     ld [wHint],a
     ld [wHint+1],a
@@ -489,7 +611,7 @@ UseGate:
 ; Returns the heading of the room's only doorway, or $ff in a corridor.
 RoomExitDirection:
     ld a,[wLocation]
-    ld hl,DemoRoomExits
+    ld hl,MapRoomExits
     call OffsetHL
     ld a,[hl]
     cp $ff
@@ -532,18 +654,22 @@ Navigation:
 .forward:
     call PoseIndex
     push hl
-    ld de,DemoGateIndex
+    ld de,MapGateIndex
     add hl,de
     ld a,[hl]
     pop hl
     cp $ff
     jp nz,UseGate
-    ld de,DemoNeighbors
+    ld de,MapNeighbors
     add hl,de
     ld a,[hl]
     cp $ff
     ret z
     ld b,a
+    ld a,[wMapRegion]
+    cp 4
+    jr nz,.enter
+    ld a,b
     cp FINAL_RITE
     jr nz,.enter
     ld a,[wMechanisms]
@@ -710,7 +836,7 @@ OpenTargets:
     jp z,OpenToolList
 OpenLocalTargets:
     ld a,[wLocation]
-    ld hl,LocationTargets
+    ld hl,MapLocationTargets
     call OffsetHL
     ld a,[hl]
     ld [wMenu],a
@@ -741,6 +867,18 @@ ToolAvailability:
     db 4 ; round tag
     dw wSupplies
     db 8 ; lantern cabinet key
+    dw wExchangeHeld
+    db 1
+    dw wExchangeHeld
+    db 2
+    dw wExchangeHeld
+    db 4
+    dw wExchangeHeld
+    db 8
+    dw wExchangeRewards
+    db 1
+    dw wExchangeRewards
+    db 2
 ASSERT (@ - ToolAvailability) / 3 == TOOL_COUNT
 
 OpenToolList:
@@ -767,7 +905,7 @@ OpenToolList:
     cp TOOL_COUNT+1
     jr nz,.scan
     ld a,e
-    sub LOW(wToolList) ; subtract offsets modulo 256, list is at most 10 bytes
+    sub LOW(wToolList) ; subtract offsets modulo 256, list is at most TOOL_COUNT bytes
     ld [wToolCount],a
     ld a,MENU_ITEM_NONE
     jr z,.open
@@ -901,6 +1039,18 @@ ToolTargets:
     dw InspectKeyBox,UseTag
     db 10
     dw InspectLanternCabinet,UseStoreKey
+    db 11
+    dw ExchangeGuest0,ExchangeGive0
+    db 12
+    dw ExchangeGuest1,ExchangeGive1
+    db 13
+    dw ExchangeGuest2,ExchangeGive2
+    db 14
+    dw ExchangeGuest3,ExchangeGive3
+    db 15
+    dw InspectRoundTagDrawer,ExchangeUnlock0
+    db 16
+    dw Puzzle7,ExchangeUnlock1
     db 0
 
 MenuDefinition:
@@ -925,12 +1075,12 @@ MenuDefinition:
 
 InspectResident:
     ld a,[wLocation]
-    ld hl,ResidentPanelBanks
+    ld hl,MapResidentBanks
     call OffsetHL
     ld b,[hl]
     ld a,[wLocation]
     add a
-    ld hl,ResidentPanels
+    ld hl,MapResidentPanels
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
@@ -972,6 +1122,9 @@ UseMatch:
     jp Refresh
 
 InspectRoundTagDrawer:
+    ld a,[wExchangeUnlocked]
+    bit 0,a
+    jp z,HintNeedDrawerKey
     ld a,[wPuzzleBits]
     bit 1,a
     jp nz,HintDrawerTagUsed
@@ -981,11 +1134,10 @@ InspectRoundTagDrawer:
     bit 0,a
     jr nz,.recover
     ld a,[wPuzzleBits+1]
-    bit 4,a ; the drawer's retaining catch is puzzle 12
+    bit 4,a ; retaining catch
     jp z,Puzzle12
     jp Puzzle0
 .recover:
-    ; A solved drawer still offers its tag if it is neither held nor used.
     set 2,[hl]
     ld c,0
     jp PuzzleDoneText
@@ -1025,6 +1177,7 @@ TakeMatchKey:
 .used:
     ld hl,DemoTextMatchKeyUsed
     jp ShowHint
+
 OpenValve:
     ld a,[wPuzzleBits]
     bit 3,a
@@ -1188,11 +1341,8 @@ OpenBolt:
     ld a,[wBolt]
     and a
     jp nz,HintStoreKeyUsed
-    ld hl,wSupplies
-    bit 3,[hl]
-    jp nz,HintHaveItem
-    set 3,[hl]
-    jp HintGotStoreKey
+    jp ExchangePickup2
+
 UseWeight:
     ld a,[wPuzzleBits]
     bit 5,a
@@ -1292,7 +1442,7 @@ HideInCloset:
     ; Taking cover turns the player to look out of this closet. The
     ; heading survives emerging and drives both the compass and the orb.
     ld a,[wLocation]
-    ld hl,DemoClosetFacing
+    ld hl,MapClosetFacing
     call OffsetHL
     ld a,[hl]
     cp $ff
@@ -1367,7 +1517,7 @@ ASSERT (@ - MenuDefinitions) / 16 == MENU_ITEM_SELECT
 
 PuzzleBack:
     ld a,[wLocation]
-    ld hl,LocationTargets
+    ld hl,MapLocationTargets
     call OffsetHL
     ld a,[hl]
     ld [wMenu],a
@@ -1509,23 +1659,17 @@ NewPatrolGoal:
     xor a ; ST_EXPLORE
     ld [wState],a
 .choose:
-    ld a,DEMO_CELL_COUNT
+    ld a,[MapPatrolCount]
     call GhostRandomBelow
+    ld hl,MapPatrolList
+    call OffsetHL
+    ld a,[hl]
     cp d
     jr z,.choose
     ld b,a
     ld a,[wEnemy]
     cp b
     jr z,.choose
-    ld hl,DemoRegions
-    call OffsetHL
-    ld c,[hl]
-    ld hl,DemoRegions
-    ld a,[wEnemy]
-    call OffsetHL
-    ld a,[hl]
-    cp c
-    jr nz,.choose
     ld a,b
     ld [wGhostGoal],a
     jp Refresh
@@ -1566,10 +1710,12 @@ GhostHearAction:
     ; B = the room's only adjacent corridor/doorway tile.
     ld e,a
     ld a,[wLocation]
-    add a
-    add a
-    ld hl,DemoNeighbors
-    call OffsetHL
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    ld bc,MapNeighbors
+    add hl,bc
     ld a,e
     call OffsetHL
     ld b,[hl]
@@ -1632,7 +1778,7 @@ GhostSeesHero:
     ld h,0
     add hl,hl
     add hl,hl
-    ld bc,DemoSightNeighbors
+    ld bc,MapSightNeighbors
     add hl,bc
     ld a,e
     call OffsetHL
@@ -1701,6 +1847,78 @@ GhostAlert:
     ld [wTimer],a
     jp Refresh
 
+; Tick the two patrols using the same state machine, but never share
+; warning timers, targets, RNG, or the lost-sight search list.
+SwapGhosts:
+    ld hl,wGhostActive
+    ld de,wGhostSecond
+    ld b,GHOST_RECORD_SIZE
+.loop:
+    ld a,[de]
+    ld c,[hl]
+    ld [hli],a
+    ld a,c
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.loop
+    ret
+
+; Return Z if neither ghost is tracking, pursuing the last sighting,
+; or searching. The shared hero state is reconciled after both ticks.
+AnyGhostChasing:
+    ld a,[wGhostMode]
+    cp GHOST_TRACK
+    jr c,.second
+    cp GHOST_LISTEN
+    jr c,.yes
+.second:
+    ld a,[wGhostCount]
+    cp 2
+    jr nz,.no
+    ld a,[wGhostMode2]
+    cp GHOST_TRACK
+    jr c,.no
+    cp GHOST_LISTEN
+    jr c,.yes
+.no:
+    xor a
+    ret
+.yes:
+    ld a,1
+    and a
+    ret
+
+GhostTickAll:
+    call GhostHearAction
+    call GhostTick
+    ld a,[wState]
+    cp ST_CAUGHT
+    ret z
+    ld a,[wGhostCount]
+    cp 2
+    ret nz
+    call SwapGhosts
+    call GhostHearAction
+    call GhostTick
+    call SwapGhosts
+    ld a,[wState]
+    cp ST_HIDE
+    ret z
+    cp ST_CAUGHT
+    ret z
+    call AnyGhostChasing
+    ld b,ST_EXPLORE
+    jr z,.state
+    ld b,ST_CHASE
+.state:
+    ld a,[wState]
+    cp b
+    ret z
+    ld a,b
+    ld [wState],a
+    jp Refresh
+
 GhostTick:
     ld a,[wGhostMode]
     and a
@@ -1738,7 +1956,7 @@ GhostTick:
     ld h,0
     add hl,hl
     add hl,hl
-    ld de,DemoNeighbors
+    ld de,MapNeighbors
     add hl,de
     ld e,0
 .heading:
@@ -1798,11 +2016,12 @@ BuildGhostSearch:
     ld [wTimer],a
     ld a,GHOST_SEARCH
     ld [wGhostMode],a
-    ld a,BANK(DemoSearchLists)
-    ld [MBC5_ROM_BANK_LO],a
+    ld a,[wMapRegion]
+    ld hl,SearchBankTable
+    ld de,SearchAddressTable
+    call SelectMapTable
     ld a,[wEnemy]
     add a
-    ld hl,DemoSearchLists
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
@@ -1840,11 +2059,14 @@ NextGhostSearch:
 
 PathStep: ; A = start, B = destination; preserves BC and DE.
     push af
-    ld a,BANK(DemoPursuit)
-    ld [MBC5_ROM_BANK_LO],a
+    push de
+    ld a,[wMapRegion]
+    ld hl,PursuitBankTable
+    ld de,PursuitAddressTable
+    call SelectMapTable
+    pop de
     pop af
     add a
-    ld hl, DemoPursuit
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
@@ -1873,11 +2095,8 @@ HiddenInput:
     ld a,[wJoyPressed]
     and PAD_A
     ret z
-    ld a,[wGhostMode]
-    cp GHOST_TRACK
-    jr c,.quiet
-    cp GHOST_LISTEN
-    jr nc,.quiet
+    call AnyGhostChasing
+    jr z,.quiet
     ld a,ST_CHASE
     ld hl,DemoTextRecoveredSearching
     jr .resume
@@ -2089,14 +2308,14 @@ BuildImage:
     ld [wSpiritDepth],a
     ld a, [wState]
     cp ST_HIDE
-    jr z, .dark
+    jp z, .dark
     cp ST_CLEAR
     jp z,.ending
     cp ST_CAUGHT
     jp z,.caught
     cp ST_INTRO
     jr nz,.pose
-    ld hl, DEMO_CELL_COUNT*4+2 ; the innkeeper in the safe hub
+    ld hl, DEMO_BASE_VIEW_COUNT+2 ; the innkeeper in the safe hub
     ld a,[wIntroPage]
     and a
     jp nz,.view
@@ -2122,6 +2341,9 @@ BuildImage:
     jr z,.ordinary
     dec a
     ld c,a
+    ld a,[wMapRegion]
+    cp 4
+    jr nz,.normalSubject
     ld a,[wLocation]
     cp FINAL_RITE
     jr nz,.normalSubject
@@ -2139,7 +2361,7 @@ BuildImage:
 .normalSubject:
     ld a,[wLocation]
     add a
-    ld hl,DemoRoomSubjectViews
+    ld hl,MapRoomSubjectViews
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
@@ -2157,31 +2379,41 @@ BuildImage:
     or l
     jr nz,.view
 .ordinary:
-    call PoseIndex
+    ; Convert the chapter-local cell to its global image index.
+    ld a,[wLocation]
+    add a
+    ld hl,MapGlobalId
+    call OffsetHL
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    add hl,hl
+    add hl,hl
+    ld a,[wFacing]
+    call OffsetHL
     jr .view
 .dark:
     ld a,[wLocation]
     ld b,a
     add a
-    ld hl,DemoHiddenViews
+    ld hl,MapHiddenViews
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
     ld l,a
-    ld a,[wGhostMode]
-    and a
-    jr z,.view
-    ld a,[wEnemy]
-    cp b
+    ld a,b
+    call GhostAtCell
     jr nz,.view
     inc hl ; occupied version of this slit view
     jr .view
 .ending:
-    ld hl, DEMO_CELL_COUNT*4+1
+    ld hl, DEMO_BASE_VIEW_COUNT+1
     jr .view
 .caught:
     ld hl,DEMO_CAPTURE_VIEW
 .view:
+    ld a,BANK(DemoViewBanks)
+    ld [MBC5_ROM_BANK_LO],a
     ld a,l
     ld [wViewPending],a
     ld a,h
@@ -2217,7 +2449,6 @@ BuildImage:
     add hl,de
     ld a,[hl]
     ld [wUploadBank],a
-    ld [MBC5_ROM_BANK_LO],a
     pop hl
     add hl,hl
     ld de,DemoViews
@@ -2225,13 +2456,30 @@ BuildImage:
     ld a,[hli]
     ld h,[hl]
     ld l,a
+    ld a,[wUploadBank]
+    ld [MBC5_ROM_BANK_LO],a
     ld de,wImage
     ld bc,DEMO_VIEW_SIZE
     call CopyRAM
+    ld a,[wUploadLeft]
+    and a
+    jr z,.noDecode
     ld a,l
+    ld [wDecodeSource],a
+    ld a,h
+    ld [wDecodeSource+1],a
+    ld hl,wDecodedArt
+    ld a,l
+    ld [wDecodeDest],a
     ld [wUploadSource],a
     ld a,h
+    ld [wDecodeDest+1],a
     ld [wUploadSource+1],a
+    xor a
+    ld [wDecodedTiles],a
+    ld [wUploadedTiles],a
+    ld [wDecodeDone],a
+.noDecode:
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
     call TextPointer
@@ -2382,7 +2630,14 @@ DrawSpottedWarning:
     ret nz
     ld a,[wGhostWarn]
     and a
+    jr nz,.renderWarning
+    ld a,[wGhostCount]
+    cp 2
+    ret nz
+    ld a,[wGhostWarn2]
+    and a
     ret z
+.renderWarning:
     ld hl,DemoSpottedRow
     ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
     ld a,[wMenu]
@@ -2478,7 +2733,7 @@ HeartbeatRangeTick:
 
 CrystalCoordinates:
     add a
-    ld hl,DemoCrystalXY
+    ld hl,MapCrystalXY
     jp OffsetHL
 
 DrawCrystal:
@@ -2496,9 +2751,11 @@ DrawCrystal:
     cp ST_HIDE
     ret nz
 .active:
+    call ClosestEnemy
+    ld c,a
     ld a,[wLocation]
     ld b,a
-    ld a,[wEnemy]
+    ld a,c
     cp b
     jr nz,.direction
     ld c,%1111 ; same room: warn in every quadrant rather than inventing a bearing
@@ -2568,24 +2825,55 @@ DrawCrystal:
 
 ; Quantize Euclidean distance into [1,2), [2,3), ... [9,10).
 ; Returns A = crystal switch interval, D = heartbeat interval, B = squared distance.
-CrystalHalfCycle:
+ClosestEnemy:
+    ld a,[wGhostCount]
+    cp 2
+    jr nz,.first
+    ld a,[wGhostMode2]
+    and a
+    jr z,.first
+    ld a,[wEnemy]
+    call SquaredEnemyDistance
+    push af
+    ld a,[wEnemy2]
+    call SquaredEnemyDistance
+    ld b,a
+    pop af
+    cp b
+    jr nc,.checkTie
+.first:
+    ld a,[wEnemy]
+    ret
+.checkTie:
+    jr z,.first
+    ld a,[wEnemy2]
+    ret
+
+; A = enemy cell, returns saturated squared distance in A.
+SquaredEnemyDistance:
+    push af
     ld a,[wLocation]
     call CrystalCoordinates
     ld d,[hl]
     inc hl
     ld e,[hl]
-    ld a,[wEnemy]
+    pop af
     call CrystalCoordinates
     ld a,[hli]
     sub d
     push hl
-    call .axisSquared
+    call AxisSquared
     ld b,a
     pop hl
     ld a,[hl]
     sub e
-    call .axisSquared
+    call AxisSquared
     add b
+    ret
+
+CrystalHalfCycle:
+    call ClosestEnemy
+    call SquaredEnemyDistance
     ld b,a
     ld hl,CrystalPulseBands
 .next:
@@ -2601,7 +2889,7 @@ CrystalHalfCycle:
     jr nc,.next
     ld a,c
     ret
-.axisSquared:
+AxisSquared:
     jr nc,.absolute
     cpl
     inc a
@@ -2710,6 +2998,32 @@ DrawCompass:
     ld bc,3
     jp CopyRAM
 
+; A = cell. Z if either active ghost occupies it.
+GhostAtCell:
+    push bc
+    ld b,a
+    ld a,[wGhostMode]
+    and a
+    jr z,.second
+    ld a,[wEnemy]
+    cp b
+    jr z,.out
+.second:
+    ld a,[wGhostCount]
+    cp 2
+    jr nz,.no
+    ld a,[wGhostMode2]
+    and a
+    jr z,.no
+    ld a,[wEnemy2]
+    cp b
+    jr .out
+.no:
+    or 1
+.out:
+    pop bc
+    ret
+
 DrawSpirit:
     ld a,[wGhostMode]
     and a
@@ -2731,7 +3045,7 @@ DrawSpirit:
     ld h,0
     add hl,hl
     add hl,hl
-    ld bc,DemoSightNeighbors
+    ld bc,MapSightNeighbors
     add hl,bc
     ld a,e
     call OffsetHL
@@ -2739,8 +3053,7 @@ DrawSpirit:
     cp $ff
     ret z ; walls, closed doors/fusuma and map exits block vision
     ld b,a
-    ld a,[wEnemy]
-    cp b
+    call GhostAtCell
     jr z,.found
     inc d
     ld a,d
@@ -2803,7 +3116,7 @@ TextPointer:
     ld [MBC5_ROM_BANK_LO],a
     ld a, [wLocation]
     add a
-    ld hl, ArrivalPanels
+    ld hl, MapArrivalPanels
     call OffsetHL
     ld a, [hli]
     ld h, [hl]
@@ -2835,6 +3148,95 @@ CopyRAM:
     jr nz, CopyRAM
     ret
 
+; Decode a bounded chunk in the visible period, overlapping the
+; VBlank upload. The decoder never touches VRAM or modifies shared tiles.
+DecodeArtChunk:
+    ld a,[wUploadLeft]
+    and a
+    ret z
+    ld a,[wDecodeDone]
+    and a
+    ret nz
+    ld a,200
+    ld [wDecodeBudget],a
+    ld a,[wUploadBank]
+    ld [MBC5_ROM_BANK_LO],a
+    ld a,[wDecodeSource]
+    ld l,a
+    ld a,[wDecodeSource+1]
+    ld h,a
+    ld a,[wDecodeDest]
+    ld e,a
+    ld a,[wDecodeDest+1]
+    ld d,a
+.next:
+    ld a,[hli]
+    and a
+    jr z,.done
+    bit 7,a
+    jr nz,.match
+    ld b,a
+    ld c,a
+.literalLoop:
+    ld a,[hli]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.literalLoop
+    jr .charged
+.match:
+    and $7f
+    add 3
+    ld b,a
+    ld c,a
+    ld a,[hli] ; distance
+    push hl
+    ld l,a
+    ld a,e
+    sub l
+    ld l,a
+    ld a,d
+    sbc 0
+    ld h,a
+.matchLoop:
+    ld a,[hli]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.matchLoop
+    pop hl
+.charged:
+    ld a,[wDecodeBudget]
+    sub c
+    ld [wDecodeBudget],a
+    jr c,.save
+    jr nz,.next
+    jr .save
+.done:
+    ld a,1
+    ld [wDecodeDone],a
+.save:
+    ld a,l
+    ld [wDecodeSource],a
+    ld a,h
+    ld [wDecodeSource+1],a
+    ld a,e
+    ld [wDecodeDest],a
+    ld a,d
+    ld [wDecodeDest+1],a
+    ; wDecodedArt starts at C800; complete tiles = (destination-base)/16.
+    sub HIGH(wDecodedArt)
+    swap a
+    ld b,a
+    ld a,e
+    swap a
+    and $0f
+    or b
+    ld [wDecodedTiles],a
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ret
+
 ; Stream private tiles into the inactive addressing window and the
 ; composition into the inactive map. Shared text tiles never change.
 UploadArt:
@@ -2854,12 +3256,22 @@ UploadArt:
     ld a,b
 .count:
     ld b,a
+    ld a,[wUploadedTiles]
+    ld c,a
+    ld a,[wDecodedTiles]
+    sub c
+    ret z
+    cp b
+    jr nc,.available
+    ld b,a
+.available:
+    ld a,c
+    add b
+    ld [wUploadedTiles],a
     ld hl,wUploadLeft
     ld a,[hl]
     sub b
     ld [hl],a
-    ld a,[wUploadBank]
-    ld [MBC5_ROM_BANK_LO],a
     ld a,[wUploadSource]
     ld l,a
     ld a,[wUploadSource+1]

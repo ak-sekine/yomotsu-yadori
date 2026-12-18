@@ -5,8 +5,8 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS
+from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS
+from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageDraw
 from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
@@ -24,8 +24,50 @@ ASCII_7PX = {
 }
 GLYPHS.update(ASCII_7PX)
 DIRS = [(0,-1),(1,0),(0,1),(-1,0)]
+NO_CELL = 65535
+LOCAL_CELL_COUNT = 128
+BASE_CELL_COUNT = 104
 MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)}
 
+
+def compress_tiles(raw):
+    """Byte LZ: literal count 1–127, or match length 3–130/8-bit distance.
+    The zero byte terminates the stream. References may overlap."""
+    raw=bytes(raw)
+    prefixes={}
+    output=bytearray()
+    literals=bytearray()
+    def flush():
+        if literals:
+            output.append(len(literals))
+            output.extend(literals)
+            literals.clear()
+    i=0
+    while i<len(raw):
+        key=raw[i:i+3]
+        best=distance=0
+        if len(key)==3:
+            for previous in reversed(prefixes.get(key,())):
+                if i-previous>255: break
+                n=3
+                while n<130 and i+n<len(raw) and raw[previous+n]==raw[i+n]: n+=1
+                if n>best:
+                    best,distance=n,i-previous
+                    if n==130: break
+        if best>=3:
+            flush()
+            output.extend((128+best-3,distance))
+            step=best
+        else:
+            literals.append(raw[i])
+            step=1
+            if len(literals)==127: flush()
+        for j in range(i,i+step):
+            if j+3<=len(raw): prefixes.setdefault(raw[j:j+3],[]).append(j)
+        i+=step
+    flush()
+    output.append(0)
+    return output
 
 def offset(p, direction):
     dx, dy = DIRS[direction % 4]
@@ -33,15 +75,15 @@ def offset(p, direction):
 
 def neighbor(p, d):
     dest = offset(p, d)
-    nxt = AT.get(dest,255)
-    if nxt == 255 or REGIONS[AT[p]] != REGIONS[nxt]:
-        return 255
+    nxt = AT.get(dest,NO_CELL)
+    if nxt == NO_CELL or REGIONS[AT[p]] != REGIONS[nxt]:
+        return NO_CELL
     if AT[p] in ROOM_SPECS or nxt in ROOM_SPECS:
-        return nxt if frozenset((p,dest)) in DOORS else 255
+        return nxt if frozenset((p,dest)) in DOORS else NO_CELL
     return nxt
 
 def sight_neighbor(p, d):
-    return 255 if frozenset((p,offset(p,d))) in DOORS else neighbor(p,d)
+    return NO_CELL if frozenset((p,offset(p,d))) in DOORS else neighbor(p,d)
 
 def next_step(enemy, player):
     todo = deque([(enemy, enemy)])
@@ -52,13 +94,13 @@ def next_step(enemy, player):
             return first
         for d in range(4):
             nxt = neighbor(CELLS[p], d)
-            if nxt in seen or nxt == 255:
+            if nxt in seen or nxt == NO_CELL:
                 continue
             seen.add(nxt)
             todo.append((nxt, nxt if p == enemy else first))
     if REGIONS[enemy] == REGIONS[player]:
         raise ValueError(f'disconnected cells in region: {enemy}, {player}')
-    return 255
+    return NO_CELL
 
 def search_candidates(anchor):
     """Check rooms behind visible doors and corridor bends/junctions.
@@ -73,12 +115,12 @@ def search_candidates(anchor):
         p = anchor
         for _ in range(5):
             p = sight_neighbor(CELLS[p], d)
-            if p == 255:
+            if p == NO_CELL:
                 break
             seen.add(p)
     checks = set()
     for p in seen:
-        links = [d for d in range(4) if sight_neighbor(CELLS[p],d) != 255]
+        links = [d for d in range(4) if sight_neighbor(CELLS[p],d) != NO_CELL]
         for d in range(4):
             nxt = neighbor(CELLS[p],d)
             if nxt in ROOM_SPECS:
@@ -88,6 +130,26 @@ def search_candidates(anchor):
             checks.add(p)
     return sorted(checks)
 
+
+REGION_CELLS = [[c for c,r in enumerate(REGIONS) if r==region] for region in range(5)]
+LOCAL_TO_GLOBAL=[]
+GLOBAL_TO_LOCAL={}
+for cells in REGION_CELLS:
+    local=[NO_CELL]*LOCAL_CELL_COUNT
+    for c in cells:
+        if c<BASE_CELL_COUNT:
+            local[c]=c
+            GLOBAL_TO_LOCAL[c]=c
+    free=iter(i for i,c in enumerate(local) if c==NO_CELL)
+    for c in cells:
+        if c>=BASE_CELL_COUNT:
+            index=next(free)
+            local[index]=c
+            GLOBAL_TO_LOCAL[c]=index
+    LOCAL_TO_GLOBAL.append(local)
+assert all(len(c)<LOCAL_CELL_COUNT for c in REGION_CELLS)
+def local_id(global_id):
+    return 255 if global_id==NO_CELL else GLOBAL_TO_LOCAL[global_id]
 
 # Coordinates in the renderer use twice the grid units, so every
 # cell centre is even and every edge is odd.
@@ -114,7 +176,7 @@ def wall_edges(pos, direction):
         for heading,(dx,dy) in enumerate(DIRS):
             if (origin[0]-x)*dx+(origin[1]-y)*dy > 0:
                 continue  # see the partition from the side facing the camera
-            if sight_neighbor((x,y),heading) != 255:
+            if sight_neighbor((x,y),heading) != NO_CELL:
                 continue  # an open map edge cannot occlude the view
             cx,cy = 2*x+dx,2*y+dy
             a,b = sorted((camera(cx-dy,cy+dx),camera(cx+dy,cy-dx)))
@@ -218,7 +280,7 @@ def wall_art(kind):
 
 def wall_for(cell, start):
     return next((d % 4 for d in range(start, start+4)
-                 if neighbor(CELLS[cell], d) == 255), None)
+                 if neighbor(CELLS[cell], d) == NO_CELL), None)
 
 PROP_FACES = {cell: wall_for(cell, 0) for cell in PROPS}
 HIDE_FACES = {cell: wall_for(cell, start) for cell, start in CLOSETS.items()}
@@ -230,12 +292,12 @@ ART = {(c,PROP_FACES[c]):wall_art(kind) for c,(_,kind) in PROPS.items()}
 ART.update({(c,d):wall_art('closet') for c,d in HIDE_FACES.items()})
 for coord,(facing,kind) in LANDMARKS.items():
     cell = AT[coord]
-    assert sight_neighbor(coord,facing) == 255 and (cell,facing) not in ART
-    if neighbor(coord,facing) == 255:
+    assert sight_neighbor(coord,facing) == NO_CELL and (cell,facing) not in ART
+    if neighbor(coord,facing) == NO_CELL:
         ART[cell,facing] = wall_art(kind)
 SHOJI_WALLS = {(AT[coord], facing) for coord, facing in SHOJI_EDGES}
 assert SHOJI_WALLS.isdisjoint(ART)
-assert all(cell not in ROOM_SPECS and neighbor(CELLS[cell],facing)==255
+assert all(cell not in ROOM_SPECS and neighbor(CELLS[cell],facing)==NO_CELL
            for cell,facing in SHOJI_WALLS)
 
 # The concept scene is material reference, not a camera image. Project
@@ -303,12 +365,13 @@ for room,(entry,kind) in ROOM_SPECS.items():
 # Portals are drawn on a solid boundary, but aren't ordinary neighbors:
 # only deliberate player movement can transfer between maps.
 for cell,heading in PORTALS:
-    assert neighbor(CELLS[cell],heading) == 255
+    assert neighbor(CELLS[cell],heading) == NO_CELL
     assert (cell,heading) not in ART and (cell,heading) not in SHOJI_WALLS
     DOOR_ART[cell,heading] = wall_art('wooddoor')
 ART.update(DOOR_ART)
 ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_guest',
                    102:'hub_hide_guest',103:'hub_noise_guest'}
+ROOM_CHARACTERS.update({room:ANNEX_GUEST_ART[i%3] for i,room in enumerate(ANNEX_GUEST_ROOMS)})
 assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
@@ -701,7 +764,7 @@ def view(pos, direction):
     rx,ry = DIRS[(direction+1)%4]
     # Orient the beams by the corridor, not by a texture pictured in the
     # concept. At a junction use the axis of the branch being viewed.
-    links = [d for d in range(4) if sight_neighbor(CELLS[pos],d)!=255]
+    links = [d for d in range(4) if sight_neighbor(CELLS[pos],d)!=NO_CELL]
     axis = links[0]%2 if links and all(d%2==links[0]%2 for d in links) else direction%2
     for y in range(VIEW_HEIGHT):
         rise = abs(y+0.5-HORIZON)
@@ -891,7 +954,7 @@ def generate(out):
     # Determine the horizon from the actual unobstructed sight edges.
     def ray_length(cell, facing):
         steps = 0
-        while (cell := sight_neighbor(CELLS[cell], facing)) != 255:
+        while (cell := sight_neighbor(CELLS[cell], facing)) != NO_CELL:
             steps += 1
         return steps
     spirit_range = max(ray_length(cell, direction) for cell in range(len(CELLS))
@@ -1011,7 +1074,8 @@ def generate(out):
     def dw(values):
         return '\n'.join('    dw '+','.join(values[k:k+10]) for k in range(0,len(values),10))
     parts=['; Generated. Do not edit.',
-           f'ASSERT DEMO_CELL_COUNT == {len(CELLS)}',
+           f'ASSERT DEMO_CELL_COUNT == {LOCAL_CELL_COUNT}',
+           f'DEF DEMO_BASE_VIEW_COUNT EQU {len(CELLS)*4}',
            f'ASSERT DEMO_ROW_WIDTH == {VIEW_WIDTH//TILE_SIZE}',
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
@@ -1063,51 +1127,113 @@ def generate(out):
     for scene, (idx, local, labels) in view_data.items():
         owners={**shared, **{t:i for i,t in enumerate(local)}}
         parts += [f'SECTION "View {idx}", ROMX',*labels,
-                  db([owners[k] for k in scene]),db(encode(local))]
-    parts += ['SECTION "Prototype map", ROM0',
+                  db([owners[k] for k in scene]),db(compress_tiles(encode(local)))]
+    # The view metadata is banked: expanded maps have far more than
+    # 1,000 views. The loader reads all three fields before switching to
+    # the view's art bank.
+    parts += ['SECTION "View metadata", ROMX',
               'DemoViewBanks:', '    db '+','.join(f'BANK({name})' for name in scene_names),
-              'DemoViews:',dw(scene_names),
-              'DemoViewCounts:',db(counts),'DemoSpiritSprites:',db([n for view in spirit_views
+              'DemoViews:',dw(scene_names),'DemoViewCounts:',db(counts),
+              'SECTION "Prototype map common", ROM0',
+              'DemoSpiritSprites:',db([n for view in spirit_views
                   for n in [*(n for y,x,t,attr in view for n in (y,x,shared[t],attr)),
                             *([0]*(4*(6-len(view))))]]),
               'DemoCompass:',db([shared[t] for t in compass]),
               'DemoCrystalTiles:',db([shared[t] for t in crystal_tiles]),
               'DemoCrystalMasks:',db(crystal_masks),
-              'DemoCrystalXY:',db([v+1 for point in CELLS for v in point]),
               'ASSERT STAMINA_MAX == 10 && STAMINA_HUD_WIDTH == 11',
               'DemoStaminaRows:', db([shared[t] for amount in range(11)
                  for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),
-              'DemoRoomExits:',db([next((d for d in range(4) if neighbor(CELLS[c],d) != 255),255)
-                                   if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
-              'DemoClosetFacing:',db([CLOSETS.get(c,255)^2 if c in CLOSETS else 255 for c in range(len(CELLS))]),
-              'DemoHiddenViews:',dw([str(hidden_views.get(c,len(CELLS)*4)) for c in range(len(CELLS))]),
               'DemoRitePlacedView:',dw([str(rite_placed_view)]),
-              'DemoRoomSubjectViews:',dw([f'RoomSubject{c}' if c in subject_views else '0' for c in range(len(CELLS))]),
               *[line for c,indices in subject_views.items() for line in
                  (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(4-len(indices))]))],
-              'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),
-              'ResidentPanelBanks:', '    db '+','.join(f'BANK(DemoText{RESIDENTS[c][0]})' if c in RESIDENTS else '0' for c in range(len(CELLS))),
-              'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
-              'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
-              'DemoRegions:',db(REGIONS),'DemoSpawns:',db(SPAWNS),
+              'DemoSpawns:',db([255 if c==255 else local_id(c) for c in SPAWNS]),
+              'DemoSecondSpawns:',db([255,255,255,local_id(75),local_id(92)]),
               f'ASSERT HUB_START == {HUB_START} && HUB_HOST == {HUB_HOST}',
-              'DemoGateIndex:',db([{p:i for i,p in enumerate(PORTALS)}.get((c,d),255)
-                                  for c in range(len(CELLS)) for d in range(4)]),
               'DemoGateRecords:',db([value for dst,face,mask in PORTALS.values()
-                                     for value in (dst,face^2,mask)]),
-              'LocationTargets:']
-    for c in range(len(CELLS)):
-        parts += [f'    db MENU_INSPECT_{c}' if c in ROOM_TARGETS else '    db MENU_EMPTY']
-    parts += ['ArrivalPanels:',dw([f'DemoTextArrival{i}' for i in range(len(CELLS))])]
-    parts += ['SECTION "Pursuit routes", ROMX',
-              'DemoPursuit:',dw([f'DemoPath{i}' for i in range(len(CELLS))])]
-    for e in range(len(CELLS)):
-        parts.extend((f'DemoPath{e}:',db([next_step(e,p) for p in range(len(CELLS))])))
-    parts += ['SECTION "Ghost search", ROMX',
-              'DemoSearchLists:',dw([f'DemoSearch{i}' for i in range(len(CELLS))])]
-    for i in range(len(CELLS)):
-        checks = search_candidates(i)
-        parts += [f'DemoSearch{i}:', db([len(checks),*checks])]
+                                     for value in (local_id(dst),face^2,mask,REGIONS[dst])]),
+              'MapBankTable:','    db '+','.join(f'BANK(MapData{r})' for r in range(5)),
+              'MapAddressTable:',dw([f'MapData{r}' for r in range(5)]),
+              'PursuitBankTable:','    db '+','.join(f'BANK(DemoPursuit{r})' for r in range(5)),
+              'PursuitAddressTable:',dw([f'DemoPursuit{r}' for r in range(5)]),
+              'SearchBankTable:','    db '+','.join(f'BANK(DemoSearchLists{r})' for r in range(5)),
+              'SearchAddressTable:',dw([f'DemoSearchLists{r}' for r in range(5)]),
+              'DemoGlobalCellCount:',dw([str(len(CELLS))]),
+              'DemoGlobalRegions:',db(REGIONS),
+              'DemoGlobalToLocal:',db([local_id(c) for c in range(len(CELLS))]),
+              'DemoGlobalXY:',db([v+1 for point in CELLS for v in point]),
+              'DemoRoomCount:',db([len(ROOM_TARGETS)])]
+    # Compact per-map overlay: one contiguous block of WRAM, loaded only
+    # during a chapter transition. The legacy IDs are preserved within
+    # their original chapter, while new local IDs can repeat across maps.
+    gate_ids={p:i for i,p in enumerate(PORTALS)}
+    arrays=[('MapNeighbors',512),('MapSightNeighbors',512),('MapGateIndex',512),
+            ('MapRoomExits',128),('MapClosetFacing',128),('MapLocationTargets',128),
+            ('MapResidentBanks',128),('MapResidentPanels',256),
+            ('MapArrivalPanels',256),('MapCrystalXY',256),('MapHiddenViews',256),
+            ('MapRoomSubjectViews',256),('MapGlobalId',256),('MapPatrolCount',1),('MapPatrolList',128)]
+    parts+=['SECTION "Active chapter map", WRAMX[$d000], BANK[1]', 'MapOverlay:']
+    for name,n in arrays: parts += [f'{name}: ds {n}']
+    parts += ['MapOverlayEnd:', 'ASSERT MapOverlayEnd-MapOverlay <= $1000']
+    def actual(c): return c!=NO_CELL
+    def nbr(c,d): return local_id(neighbor(CELLS[c],d)) if actual(c) else 255
+    def sight(c,d): return local_id(sight_neighbor(CELLS[c],d)) if actual(c) else 255
+    def room_exit(c): return next((d for d in range(4) if neighbor(CELLS[c],d)!=NO_CELL),255) if c in ROOM_SPECS else 255
+    def target(c): return f'MENU_INSPECT_{c}' if c in ROOM_TARGETS else 'MENU_EMPTY'
+    def dbexpr(values):
+        return '\n'.join('    db '+','.join(values[k:k+20]) for k in range(0,len(values),20))
+    for r,cells in enumerate(LOCAL_TO_GLOBAL):
+        candidates=[i for i,c in enumerate(cells) if actual(c)]
+        parts += [f'SECTION "Chapter map {r}", ROMX',f'MapData{r}:',
+                  db([nbr(c,d) for c in cells for d in range(4)]),
+                  db([sight(c,d) for c in cells for d in range(4)]),
+                  db([gate_ids.get((c,d),255) for c in cells for d in range(4)]),
+                  db([room_exit(c) for c in cells]),
+                  db([CLOSETS[c]^2 if c in CLOSETS else 255 for c in cells]),
+                  dbexpr([target(c) for c in cells]),
+                  dbexpr([f'BANK(DemoText{RESIDENTS[c][0]})' if c in RESIDENTS else '0' for c in cells]),
+                  dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in cells]),
+                  dw([f'DemoTextArrival{c}' if actual(c) else 'DemoTextIdle' for c in cells]),
+                  db([v+1 for c in cells for v in (CELLS[c] if actual(c) else (0,0))]),
+                  dw([str(hidden_views.get(c,len(CELLS)*4)) for c in cells]),
+                  dw([f'RoomSubject{c}' if c in subject_views else '0' for c in cells]),
+                  dw([str(c) for c in cells]),
+                  db([len(candidates),*candidates,*([255]*(LOCAL_CELL_COUNT-len(candidates)))]),
+                  f'ASSERT @ - MapData{r} == MapOverlayEnd-MapOverlay']
+        parts += [f'SECTION "Pursuit routes {r}", ROMX',f'DemoPursuit{r}:',
+                  dw([f'DemoPath{c}' if actual(c) else f'DemoNoPath{r}' for c in cells]),
+                  f'DemoNoPath{r}:',db([255]*LOCAL_CELL_COUNT)]
+        for e in REGION_CELLS[r]:
+            # BFS once per origin, not once per origin/destination.
+            todo=deque([(e,e)]); first={e:e}
+            while todo:
+                cur,step=todo.popleft()
+                for d in range(4):
+                    n=neighbor(CELLS[cur],d)
+                    if n==NO_CELL or n in first: continue
+                    first[n]=n if cur==e else step
+                    todo.append((n,first[n]))
+            assert len(first)==len(REGION_CELLS[r]),(r,e)
+            parts += [f'DemoPath{e}:',db([local_id(first[c]) if c in first else 255 for c in cells])]
+        parts += [f'SECTION "Ghost search {r}", ROMX',f'DemoSearchLists{r}:',
+                  dw([f'DemoSearch{c}' if actual(c) else f'DemoNoSearch{r}' for c in cells]),
+                  f'DemoNoSearch{r}:',db([0])]
+        for c in REGION_CELLS[r]:
+            checks=search_candidates(c)
+            parts += [f'DemoSearch{c}:', db([len(checks),*[local_id(i) for i in checks]])]
+    # Read-only baseline metadata for regression fixtures (the original
+    # 104 cells), distinct from the authoritative runtime overlay data.
+    base=list(range(BASE_CELL_COUNT))
+    parts+=['SECTION "Regression map metadata", ROMX',
+            'DemoNeighbors:',db([n if (n:=neighbor(CELLS[c],d))<BASE_CELL_COUNT else 255 for c in base for d in range(4)]),
+            'DemoSightNeighbors:',db([n if (n:=sight_neighbor(CELLS[c],d))<BASE_CELL_COUNT else 255 for c in base for d in range(4)]),
+            'DemoCrystalXY:',db([v+1 for c in base for v in CELLS[c]]),
+            'DemoRegions:',db(REGIONS[:BASE_CELL_COUNT]),
+            'DemoRoomExits:',db([room_exit(c) for c in base]),
+            'DemoClosetFacing:',db([CLOSETS[c]^2 if c in CLOSETS else 255 for c in base]),
+            'DemoHiddenViews:',dw([str(hidden_views.get(c,len(CELLS)*4)) for c in base]),
+            'DemoRoomSubjectViews:',dw([f'RoomSubject{c}' if c in subject_views else '0' for c in base]),
+            'LocationTargets:',dbexpr([target(c) for c in base])]
     # Menus share the regular four-line caption layout. Each label records
     # its own ROM bank; all input callbacks are in fixed ROM.
     parts += ['SECTION "Room and puzzle commands", ROM0', 'ExtraMenuDefinitions:']
@@ -1123,12 +1249,28 @@ def generate(out):
         parts += [f'    menu_record DemoTextPuzzleChoices{i}, {len(options)}, '+', '.join(actions+['0']*(4-len(actions)))]
     for key in CLUES:
         parts += [f'Hint{key}:',f'    ld hl,DemoText{key}',f'    ld b,BANK(DemoText{key})','    jp ShowBankedHint']
+    for i,(_,_,_,_,reward_addr,reward_bit) in enumerate(EXCHANGES):
+        byte,bit=divmod(i,8)
+        parts += [f'ExchangePickup{i}:',f'    ld hl,wExchangeDone+{byte}',f'    bit {bit},[hl]',f'    jp nz,HintExchangeEmpty{i}',
+                  f'    ld hl,wExchangeHeld+{byte}',f'    bit {bit},[hl]',f'    jp nz,HintExchangeEmpty{i}',
+                  f'    set {bit},[hl]',f'    jp HintExchangeFound{i}',
+                  f'ExchangeGuest{i}:',f'    ld hl,wExchangeDone+{byte}',f'    bit {bit},[hl]',f'    jp nz,HintExchangeDone{i}',f'    jp HintExchangeAsk{i}',
+                  f'ExchangeGive{i}:',f'    ld hl,wExchangeDone+{byte}',f'    bit {bit},[hl]',f'    jp nz,HintExchangeDone{i}',
+                  f'    ld hl,wExchangeHeld+{byte}',f'    bit {bit},[hl]','    jp z,HintWrongTool',f'    res {bit},[hl]',
+                  f'    ld hl,wExchangeDone+{byte}',f'    set {bit},[hl]',f'    ld hl,{reward_addr}',f'    set {reward_bit},[hl]',f'    jp HintExchangeThanks{i}']
+    for i in range(len(NEW_REWARDS)):
+        parts += [f'ExchangeUnlock{i}:','    ld hl,wExchangeRewards',f'    bit {i},[hl]','    jp z,HintWrongTool',f'    res {i},[hl]',
+                  '    ld hl,wExchangeUnlocked',f'    set {i},[hl]',f'    jp HintExchangeUnlocked{i}']
     for i in range(len(PUZZLES)):
         parts += [f'Puzzle{i}:']
         prereq = {0:(12,'NeedCatch'),1:(0,'NeedTag'),2:(1,'NeedCover'),8:(7,'NeedAir'),11:(10,'NeedStand')}
         if i in prereq:
             other, hint = prereq[i]
             parts += [f'    ld a,[wPuzzleBits+{other//8}]', f'    bit {other%8},a',f'    jp z,Hint{hint}']
+        gate={7:1}.get(i)
+        if gate is not None:
+            hint=('NeedDrawerKey','NeedShutterKey')[gate]
+            parts += ['    ld a,[wExchangeUnlocked]',f'    bit {gate},a',f'    jp z,Hint{hint}']
         if i == 13:
             parts += ['    ld a,[wBottle]', '    and a', '    jp z,HintMissingBottle']
         parts += [f'    ld a,{i}','    jp OpenPuzzle']

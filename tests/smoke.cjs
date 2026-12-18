@@ -10,10 +10,10 @@ const entry = name => {const m=symbols.match(new RegExp(`^([0-9a-f]+):([0-9a-f]+
 const symbol = name => entry(name)[1];
 const romOffset = name => {const [bank,addr]=entry(name); return bank ? bank*0x4000+addr-0x4000 : addr;};
 assert.deepEqual(rom, fs.readFileSync(path.join(root, 'build/yomotsu-yadori.gb')));
-assert.equal(rom.length, 1048576);
+assert.equal(rom.length, 2097152);
 assert.equal(rom[0x143], 0); // DMG-only flag
 assert.equal(rom[0x147], 0x1b); // MBC5 + RAM + battery (no rumble)
-assert.equal(rom[0x148], 0x05); // 1 MiB ROM
+assert.equal(rom[0x148], 0x06); // 2 MiB ROM
 assert.equal(rom[0x149], 0x02); // 8 KiB SRAM
 let checksum = 0;
 for (let i = 0x134; i <= 0x14c; ++i) checksum = (checksum - rom[i] - 1) & 0xff;
@@ -144,16 +144,38 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
       actual[index] = expected[index];
     }
-    if (val('wState')===2 && val('wGhostWarn') && !['RoomCommands','ItemAll'].includes(name)) {
+    if (val('wState')===2 && (val('wGhostWarn') || (val('wGhostCount')===2 && val('wGhostWarn2'))) && !['RoomCommands','ItemAll'].includes(name)) {
       expected.set(spottedRow(),7*width);
     }
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
     assert.deepEqual(actual, expected, name);
   };
   const keys = (...sequence) => sequence.forEach(press);
-  const roomExit = cell => rom[romOffset('DemoRoomExits')+cell];
-  const closetFacing = cell => rom[romOffset('DemoClosetFacing')+cell];
-  const hiddenView = cell => rom.readUInt16LE(romOffset('DemoHiddenViews')+cell*2);
+  const mapByte = (name,offset) => read(symbol(name)+offset);
+  const mapWord = (name,offset) => mapByte(name,offset) | (mapByte(name,offset+1)<<8);
+  const roomExit = cell => mapByte('MapRoomExits',cell);
+  const closetFacing = cell => mapByte('MapClosetFacing',cell);
+  const hiddenView = cell => mapWord('MapHiddenViews',cell*2);
+  const globalId = cell => mapWord('MapGlobalId',cell*2);
+  const localId = cell => rom[romOffset('DemoGlobalToLocal')+cell];
+  const mapRegion = cell => rom[romOffset('DemoGlobalRegions')+cell];
+  const globalCount=rom.readUInt16LE(romOffset('DemoGlobalCellCount'));
+  const roomCount=rom[romOffset('DemoRoomCount')];
+  const activeNeighbors = () => Uint8Array.from({length:512},(_,i)=>mapByte('MapNeighbors',i));
+  const loadMapFixture = (region,enemyGlobal=null) => {
+    const base=romOffset('MapData'+region), dst=symbol('MapOverlay');
+    const n=symbol('MapOverlayEnd')-dst;
+    for(let i=0;i<n;i++) emu._emulator_write_mem(e,dst+i,rom[base+i]);
+    setVal('wMapRegion',region);
+    if(enemyGlobal!==null && mapRegion(enemyGlobal)!==region) {
+      // The old boundary-distance checks intentionally inject a ghost
+      // on another region's coordinate plane. Keep this synthetic
+      // position out of the active map's sight graph.
+      const id=localId(enemyGlobal),xy=romOffset('DemoGlobalXY')+enemyGlobal*2;
+      for(let k=0;k<2;k++) emu._emulator_write_mem(e,symbol('MapCrystalXY')+id*2+k,rom[xy+k]);
+      for(let k=0;k<4;k++) emu._emulator_write_mem(e,symbol('MapSightNeighbors')+id*4+k,255);
+    }
+  };
   const staminaRow = amount => {
     const start=romOffset('DemoStaminaRows')+amount*11;
     return rom.subarray(start,start+11);
@@ -191,16 +213,20 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     run(14);
   };
   const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
-  const menuRooms = Array.from({length:neighbors.length/4},(_,cell)=>cell).filter(cell=>roomExit(cell)!==255);
-  assert.equal(menuRooms.length,31);
-  const firstInspectMenu=rom[romOffset("LocationTargets")+menuRooms[0]];
-  for (const room of menuRooms) {
-    const menu=rom[romOffset('LocationTargets')+room];
-    assert.ok(menu>=firstInspectMenu);
-    const record=romOffset('ExtraMenuDefinitions')+(menu-firstInspectMenu)*16;
-    assert.equal(rom[record+2],4,'four targets exist for room '+room);
-    assert.ok([0,1,2,3].every(slot=>rom.readUInt16LE(record+3+2*slot)!==0));
+  const menuRooms=[];
+  for(let region=0;region<5;region++){
+    const base=romOffset('MapData'+region);
+    const exits=base+symbol('MapRoomExits')-symbol('MapOverlay');
+    const menus=base+symbol('MapLocationTargets')-symbol('MapOverlay');
+    for(let cell=0;cell<128;cell++) if(rom[exits+cell]!==255) {
+      menuRooms.push([region,cell]);
+      const record=romOffset('ExtraMenuDefinitions')+(rom[menus+cell]-37)*16;
+      assert.equal(rom[record+2],4,'four targets for room '+region+':'+cell);
+      assert.ok([0,1,2,3].every(slot=>rom.readUInt16LE(record+3+2*slot)!==0));
+    }
   }
+  assert.equal(menuRooms.length,roomCount);
+  assert.equal(roomCount,87);
   const routeDistance = () => {
     // Independent shortest path over door/corridor adjacencies.
     const source=val('wEnemy'), target=val('wLocation');
@@ -208,7 +234,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const visited=new Set([source]);
     for (const [cell,distance] of queue) {
       if (cell===target) return distance;
-      for (const next of neighbors.subarray(cell*4,cell*4+4)) {
+      for (const next of activeNeighbors().subarray(cell*4,cell*4+4)) {
         if (next===255 || visited.has(next)) continue;
         visited.add(next);
         queue.push([next,distance+1]);
@@ -228,7 +254,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     for (const point of points) {
       assert.notEqual(val('wState'),5,'route must remain alive');
       const from=val('wLocation');
-      const direction=neighbors.subarray(from*4,from*4+4).indexOf(point);
+      const direction=activeNeighbors().subarray(from*4,from*4+4).indexOf(point);
       assert.notEqual(direction,-1,'fixture must be a contiguous route: '+from+' → '+point);
       go([direction],point);
       if(roomExit(point)!==255) {
@@ -266,12 +292,16 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.equal(read(0xff40)&2,0,'the orb is not shown outside exploration');
       return;
     }
-    const xy=romOffset('DemoCrystalXY');
-    const h=xy+2*val('wLocation'),g=xy+2*val('wEnemy');
-    const x=rom[g]-rom[h], y=rom[g+1]-rom[h+1];
+    const xy=symbol('MapCrystalXY');
+    const h=xy+2*val('wLocation');
+    const sq=cell=>Math.pow(read(xy+2*cell)-read(h),2)+Math.pow(read(xy+2*cell+1)-read(h+1),2);
+    let enemy=val('wEnemy');
+    if(val('wGhostCount')===2 && val('wGhostMode2') && sq(val('wEnemy2'))<sq(enemy)) enemy=val('wEnemy2');
+    const g=xy+2*enemy;
+    const x=read(g)-read(h), y=read(g+1)-read(h+1);
     const facing=val('wFacing');
     const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
-    const inRange=val('wEnemy')===val('wLocation') || Math.hypot(x,y)<10;
+    const inRange=enemy===val('wLocation') || Math.hypot(x,y)<10;
     const mask=inRange ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
       bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0) : 0;
     const rendered=crystalSprites();
@@ -284,15 +314,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const caught = val('wState')===5;
     const room = roomExit(val('wLocation'))!==255;
     const hidden = val('wState')===3;
-    const targets = rom.readUInt16LE(romOffset('DemoRoomSubjectViews')+2*val('wLocation'));
+    const targets = mapWord('MapRoomSubjectViews',2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
-    const apparatusMenu = val('wMenu') === 37 + menuRooms.length + val('wPuzzleId');
+    const apparatusMenu = val('wMenu') === 37 + roomCount + val('wPuzzleId');
     let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
-    if(subject && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
-    const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
+    if(subject && val('wMapRegion')===4 && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
+    const pose=caught ? globalCount*4+4 : intro ? globalCount*4 + (val('wIntroPage')>0 ? 2 : 3) :
                   hidden ? hiddenView(val('wLocation')) :
-                  subject || val('wLocation')*4+val('wFacing');
+                  subject || globalId(val('wLocation'))*4+val('wFacing');
     // A rapid turn/step can leave one picture in the middle of a VRAM
     // transfer. Bound the wait, then verify the exact pose and art bytes.
     for(let f=0; f<24 && viewIndex()!==pose; f++) run(1);
@@ -312,7 +342,18 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
-    for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),rom[address+viewTiles+n]);
+    const expectedArt=[];
+    for(let p=address+viewTiles;rom[p];) {
+      const code=rom[p++];
+      if(code<128) { for(let j=0;j<code;j++) expectedArt.push(rom[p++]); }
+      else {
+        const distance=rom[p++];
+        assert.ok(distance>0 && distance<=expectedArt.length);
+        for(let j=0;j<(code&127)+3;j++) expectedArt.push(expectedArt.at(-distance));
+      }
+    }
+    assert.equal(expectedArt.length,slots*16);
+    for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),expectedArt[n]);
     verifyCrystal();
   };
   assert.equal(val('wHasCrystal'),0);
@@ -343,8 +384,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.ok(guard<310);
       emu._emulator_run_until_f64(e, emu._emulator_get_ticks_f64(e)+256);
     }
+    loadMapFixture(mapRegion(hero),enemy);
+    hero=localId(hero); enemy=localId(enemy); goal=localId(goal);
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
-        wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
+        wGhostCount:1,wGhostMode2:0,wGhostWarn2:0,wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
         wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
@@ -505,7 +548,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   ].entries()) {
     setupGhost(hero,enemy,0,79,245);
     run(24);
-    const xy=romOffset('DemoCrystalXY');
+    const xy=romOffset('DemoGlobalXY');
     const h=xy+2*hero, g=xy+2*enemy;
     assert.equal(Math.floor(Math.hypot(rom[g]-rom[h],rom[g+1]-rom[h+1])),index+1);
     assert.equal(val('wCrystalHalf'),halfCycles[index],'one distinct speed for each one-tile band');
@@ -672,10 +715,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wCaughtHostEnabled',0);
   setVal('wHeartHostEnabled',0);
 
-  for (const [cell,mask] of [[5,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
+  for (const [cell,mask] of [[160,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
     checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
   }
-  checkPulse(5,1,2,false,2,25); // north-east from a nearby corridor tile
+  checkPulse(160,1,2,false,2,25); // north-east from a nearby corridor tile
   // Without moving either character, turn south: the north-west ghost now
   // lies behind Mio on her right. Repaint and compare in a known phase.
   checkPulse(3,1,1,false,1);
@@ -692,7 +735,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // turns the player south and uses the ordinary perspective renderer.
   checkPulse(3,1,1,false,1);
   press('up'); run(24);
-  assert.equal(val('wLocation'),5);
+  assert.equal(val('wLocation'),localId(160));
   verifyView();
   leaveRoom(); run(24);
   assert.equal(val('wLocation'),29);
@@ -789,9 +832,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wEnemy'),32);
   assert.equal(val('wGhostMode'),4);
   const searchAt = cell => {
-    const base=romOffset('DemoSearchLists');
+    const base=romOffset('DemoSearchLists1');
     const ptr=rom.readUInt16LE(base+cell*2);
-    const bank=entry('DemoSearchLists')[0];
+    const bank=entry('DemoSearchLists1')[0];
     const offset=bank*0x4000+ptr-0x4000;
     return [...rom.subarray(offset+1,offset+1+rom[offset])];
   };
@@ -955,6 +998,33 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wState'),0,'the player decides when to come out during patrol');
   panelShows('Recovered');
 
+  // A second ghost can detect the hero, signal danger, and pursue with
+  // its own timer while the first ghost remains in patrol.
+  setupGhost(72,16,0,75,220);
+  for(const [name,value] of Object.entries({wGhostCount:2,wEnemy2:75,wGhostMode2:1,wGhostFacing2:3,wGhostGoal2:70,wTimer2:220,wGhostRng2:73,wFacing:1})) setVal(name,value);
+  run(24);
+  assert.equal(val('wGhostMode'),1);
+  assert.equal(val('wGhostMode2'),2);
+  assert.equal(val('wGhostWarn2'),1);
+  assert.equal(val('wState'),2);
+  assert.equal(val('wEnemy2'),75,'the second sighting has its own reaction grace');
+  assert.equal(val('wSpiritDepth'),3,'visible second ghost on corridor');
+  assert.equal(val('wCrystalHalf'),34,'the second ghost is the nearer target');
+  assert.ok(val('wHeartbeatFrame')>0,'second ghost triggers heartbeat');
+  setVal('wTimer2',1); run(2);
+  assert.equal(val('wEnemy2'),74,'the second pursuer advances after grace');
+  // Exercise the second ghost with independent state, approach and capture.
+  setupGhost(14,16,0,75,220);
+  for(const [name,value] of Object.entries({wGhostCount:2,wEnemy2:14,wGhostMode2:1,wGhostFacing2:0,wGhostGoal2:75,wTimer2:220,wGhostRng2:73})) setVal(name,value);
+  setVal('wState',3); run(24);
+  assert.equal(val('wState'),3,'closet protects against second ghost');
+  assert.equal(val('wCrystalHalf'),16,'same-room secondary ghost drives nearest orb');
+  assert.equal(val('wEnemy'),16,'primary record remains unchanged');
+  assert.equal(val('wEnemy2'),14,'secondary record remains independent');
+  const occupied=hiddenView(14)+1;
+  assert.equal(val('wViewActive')+(read(symbol('wViewActive')+1)<<8),occupied,'secondary ghost visible through closet gap');
+  press('A'); run(24); assert.equal(val('wState'),5,'emerging with second ghost present causes capture');
+  press('A'); run(24); assert.equal(val('wGhostCount'),0,'retry removes both ghosts');
   setupGhost(30,29,1,30,1,2); run(24);
   panelShows('Caught');
   verifyView(); verifyCrystal(); shot('caught-corridor-closeup');
@@ -994,15 +1064,19 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wLocation'),dest);
     // Spawn facing is seeded by the divider; the final wing may spot the
     // player immediately. Either active state is valid at an unsafe gate.
-    if (mode===1) assert.ok([1,2].includes(val('wGhostMode')),'the destination starts its own ghost');
-    else assert.equal(val('wGhostMode'),mode);
+    if (mode===1) {
+      assert.ok([1,2].includes(val('wGhostMode')),'the destination starts its own ghost');
+      assert.equal(val('wGhostCount'),[17,87].includes(dest)?2:1);
+      if(val('wGhostCount')===2) { assert.ok([1,2].includes(val('wGhostMode2'))); assert.notEqual(val('wEnemy'),val('wEnemy2')); }
+    }
+    else { assert.equal(val('wGhostMode'),mode); assert.equal(val('wGhostCount'),0); }
     verifyView();
   };
   const walk = to => {
     const start=val('wLocation'), seen=new Set([start]), queue=[[start,[]]];
     for (const [cell,path] of queue) {
       if (cell===to) { route(...path); return; }
-      for (const next of neighbors.subarray(cell*4,cell*4+4)) {
+      for (const next of activeNeighbors().subarray(cell*4,cell*4+4)) {
         if (next===255 || seen.has(next)) continue;
         seen.add(next); queue.push([next,[...path,next]]);
       }
@@ -1089,12 +1163,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostMode'),3,'compatible use can reveal the room as well');
   assert.equal(val('wInventory'),1,'the actual tool action still resolves');
   setupGhost(81,32,0,41,245);
-  setVal('wGhostMode',0);
+  setVal('wGhostMode',0); setVal('wGhostCount',0);
   setVal('wInventory',0);
   setVal('wMechanisms',0);
   run(24);
 
-  const safe = () => { setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
+  const safe = () => { setVal('wGhostCount',0); setVal('wGhostMode2',0); setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
   // New hub rooms teach the rules before any unsafe wing unlocks.
   route(83,82,85,102); check(102); panelShows('GuestHubHide'); verifyView();
   check(102,2); panelShows('HubStaminaClue');
@@ -1110,185 +1184,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   route(83,82,85); through(3,85); panelShows('OilGateLocked');
   route(82,83,86); through(0,86); panelShows('FinalLocked');
   route(83,82); through(0,38,1); shot('chapter-one-entry');
+  assert.equal(val('wMapRegion'),1);
   assert.equal(val('wFacing'),0);
-  safe();
-  setVal('wInventory',7); setVal('wMechanisms',5);
-  setVal('wBottle',1); setVal('wSupplies',15);
-  openTools();
-  const fullList=[1,2,3,4,5,6,7,8,9,10];
-  checkToolPanel(fullList,0);
-  for(let i=0;i<4;i++) press('down');
-  run(24); checkToolPanel(fullList,4);
-  press('up'); run(24); checkToolPanel(fullList,3);
-  keys('B','B');
-  setVal('wInventory',0); setVal('wMechanisms',0);
-  setVal('wBottle',0); setVal('wSupplies',0);
-  route(39,40,41,36,34,32,4);
-  check(4); panelShows('MatchLocked');
-  check(4,1); panelShows('WrongMatch');
-  check(4,2); panelShows('GuestLaundry'); verifyView();
-  walk(5); check(5); panelShows('SocketDescription'); verifyView(); shot('keybox-closed');
-  check(5,2); panelShows('Desk');
-  check(5,3); panelShows('Cup');
-  walk(0); check(0,3); panelShows('Screen'); check(0,1); panelShows('DrawerClue'); verifyView(); run(4); shot('cup-clue');
-  walk(1); check(1,1); panelShows('PuzzleChoices12',1); verifyView();
-  shot('drawer-latch');
-  press('down'); run(24); panelShows('PuzzleChoices12',2);
-  press('A'); run(24); panelShows('WrongPuzzle');
-  assert.equal(read(symbol('wPuzzleBits')+1)&16,0,'wrong latch action does not release the drawer');
-  walk(19); check(19,1); panelShows('CatchClue'); verifyView(); run(4); shot('shoji-clue');
-  walk(1); check(1,1); panelShows('PuzzleChoices12',1);
-  press('B'); run(24); panelShows('Inspect1',1);
-  press('A'); run(24); panelShows('PuzzleChoices12',1);
-  press('A'); run(24); panelShows('PuzzleSolved12'); verifyView();
-  assert.equal(val('wMenu'),0,'releasing the latch ends this inspection');
-  assert.equal(read(symbol('wPuzzleBits')+1)&16,16,'the latch stays released');
-  assert.equal(val('wSupplies')&4,0,'releasing the latch does not grant the tag');
-  shot('drawer-unlocked');
-  check(1,1); panelShows('PuzzleChoices0',1); verifyView();
-  press('B'); run(24); panelShows('Inspect1',1);
-  press('A'); run(24); panelShows('PuzzleChoices0',1);
-  press('A'); run(24); panelShows('WrongPuzzle');
-  check(1,1); panelShows('PuzzleChoices0',1);
-  press('down'); run(24); panelShows('PuzzleChoices0',2);
-  press('A'); run(24); panelShows('PuzzleSolved0');
-  setupGhost(1,1,0,1,245);
-  run(30); panelShows('Caught');
-  press('A'); run(30); panelShows('Arrival81');
-  assert.equal(val('wSupplies')&4,4,'the round tag stays with the player after capture');
-  openTools(); checkToolPanel([9],0); keys('B','B');
-  route(83,82); through(0,38,1); safe();
-  walk(1); check(1,1); panelShows('DrawerTagHeld');
-  setVal('wSupplies',val('wSupplies')&~4);
-  check(1,1); panelShows('PuzzleSolved0');
-  assert.equal(val('wSupplies')&4,4,'inspect the solved drawer to recover a missing tag');
-  walk(3); check(3,1); panelShows('Cup');
-  use(3,9,1); panelShows('WrongTool');
-  assert.equal(val('wSupplies')&4,4,'the former socket location cannot consume the tag');
-  assert.equal(val('wPuzzleBits')&2,0,'the former socket location does not open the cover');
-  walk(5); check(5); panelShows('SocketDescription');
-  assert.equal(val('wPuzzleBits')&2,0,'inspection does not insert the tag');
-  use(5,9,2,{back:true}); panelShows('WrongTool');
-  assert.equal(val('wSupplies')&4,4,'wrong target does not consume the tag');
-  use(5,9,0); panelShows('CoverOpen');
-  assert.equal(val('wSupplies')&4,0);
-  walk(1); check(1,1); panelShows('DrawerTagUsed');
-  assert.equal(val('wSupplies')&4,0,'a used tag is not duplicated');
-  walk(18); check(18,1); panelShows('KnobClue'); verifyView(); run(4); shot('desk-clue');
-  walk(5); check(5); panelShows('PuzzleChoices2',1); verifyView(); shot('keybox-knobs');
-  press('B'); run(24); panelShows('Inspect5',0);
-  press('B'); press('B'); run(24);
-  choose(5,0,2,[0,2,1]);
-  assert.equal(val('wMechanisms')&1,0,'opening the lid ends inspection before retrieving the key');
-  check(5); panelShows('GotMatchKey');
-  assert.equal(val('wMechanisms') & 17, 1, 'picking up the key does not open the distant box');
-  assert.equal(val('wInventory'),0, 'the key is not a ritual item');
-  openTools(); assert.equal(val('wToolCount'),1); keys('B','B');
-  route(29,30,32,4); check(4,1); panelShows('WrongMatch');
-  assert.equal(val('wMechanisms') & 17, 1, 'the plain box does not use the key');
-  check(4); panelShows('MatchLocked');
-  use(4,4,1); panelShows('WrongTool');
-  use(4,4,0); panelShows('MatchUnlocked');
-  assert.equal(val('wMechanisms') & 17, 16, 'using the key at the striped box leaves it unlocked');
-  setVal('wInventory',0); // unreturned matches are lost when caught
-  check(4); panelShows('GotMatch');
-  assert.equal(val('wInventory'),1); assert.equal(val('wReturned'),0);
-  route(32,34,36,41,40,39,38);
-  // Even an active pursuit stops at the threshold.
-  setVal('wEnemy',40); setVal('wGhostGoal',38); setVal('wGhostFacing',3);
-  setVal('wTimer',100); setVal('wGhostMode',2); setVal('wState',2);
-  setVal('wStamina',10);
-  through(2,82); panelShows('HubReturned');
-  run(300); assert.equal(val('wGhostMode'),0); assert.equal(val('wState'),0);
-  assert.equal(val('wReturned'),1);
-  // Old wing requires returned oil, not merely possession.
-  route(85); through(3,85); panelShows('OilGateLocked');
-  setVal('wInventory',3);
-  through(3,85); panelShows('OilGateLocked');
-  setVal('wInventory',1);
-  route(82,83,81); check(81); panelShows('Host2');
-  route(83,86); through(0,86); panelShows('FinalLocked');
-  route(83,84); through(1,54,1); safe();
-  route(55,56,57,58,59,53,8);
-  check(8,1); panelShows('WrongOil');
-  check(8); panelShows('PuzzleChoices3',1); keys('B','B','B'); run(24);
-  walk(9); check(9); panelShows('GotBottle'); verifyView(); run(4); shot('bottle-cabinet'); assert.equal(val('wBottle'),1);
-  walk(10); check(10,3); panelShows('GotCloth');
-  walk(7); check(7); panelShows('FilterClue');
-  use(7,7,0); panelShows('WrongTool');
-  assert.equal(val('wPuzzleBits')&16,0,'remote kitchen memo cannot install filter cloth');
-  walk(8); use(8,5,0); panelShows('NeedPipe');
-  use(8,7,0); panelShows('NeedPipe');
-  assert.equal(val('wSupplies')&1,1);
-  choose(8,0,3,[2]); check(8); panelShows('NeedFilter'); verifyView(); run(4); shot('jar-filter');
-  use(8,7,0); panelShows('FilterReady');
-  use(8,5,0); panelShows('NeedRinse');
-  check(8); panelShows('PuzzleChoices14',1); keys('B','B','B'); run(24);
-  walk(10); use(10,5,2); panelShows('BottleRinsed');
-  walk(8); use(8,5,0); panelShows('NeedVent');
-  choose(8,0,14,[1]); check(8); panelShows('OilReady');
-  check(8); panelShows('UseBottleHere');
-  use(8,5,1); panelShows('WrongTool');
-  use(8,5,0); panelShows('GotOil');
-  assert.equal(val('wBottle'),0);
-  assert.equal(val('wInventory'),3);
-  route(53,59,58,57,56,55,54); through(3,84); panelShows('HubReturned');
-  assert.equal(val('wReturned'),3); assert.equal(val('wGhostMode'),0);
-  route(83,81); check(81); panelShows('Host3');
-  route(83,86); through(0,86); panelShows('FinalLocked');
-  route(83,82,85); through(3,17,1); safe();
-  walk(23); check(23,0); panelShows('GuestOld'); verifyView(); walk(17);
-  route(71,72,73,15); check(15,2); panelShows('CabinetLocked');
-  check(15); panelShows('LanternBehindDoor'); verifyView();
-  route(73,74,75,70,13); check(13); panelShows('PuzzleChoices5',1);
-  keys('B','B','B'); run(24);
-  choose(13,0,5,[0,1]); check(13); panelShows('NeedWeight'); verifyView(); run(4); shot('weighted-cabinet');
-  walk(24); check(24,1); panelShows('GotWeight');
-  walk(13); check(13); panelShows('NeedWeight');
-  use(13,8,2); panelShows('WrongTool'); // cannot use weight on a separate shelf
-  use(13,8,0); panelShows('StoreKeyReady');
-  assert.equal(val('wBolt'),0,'opening the local weighted cabinet does not open another room');
-  assert.equal(val('wSupplies')&8,0,'key needs a fresh inspection');
-  check(13); panelShows('GotStoreKey');
-  route(70,75,74,73,15); check(15,2); panelShows('CabinetLocked');
-  use(15,10,0); panelShows('WrongTool');
-  assert.equal(val('wSupplies')&8,8);
-  use(15,10,2); panelShows('CabinetOpened'); verifyView(); run(4); shot('lantern-cabinet');
-  assert.equal(val('wBolt'),1);
-  assert.equal(val('wSupplies')&8,0);
-  check(15,1); panelShows('WrongLantern');
-  choose(15,0,16,[2]); check(15); panelShows('NeedWick');
-  route(73,72,71,14); choose(14,0,6,[1]);
-  assert.equal(val('wMechanisms')&4,0,'trimming ends inspection before taking wick');
-  check(14); panelShows('WickReady');
-  route(71,72,73,15);
-  use(15,6,1); panelShows('WrongTool');
-  use(15,6,0); panelShows('GotLantern');
-  assert.equal(val('wInventory'),7);
-  openTools(); assert.equal(val('wToolCount'),3); keys('B','B');
-  route(73,72,71,17); through(3,85); panelShows('HubAll');
-  assert.equal(val('wReturned'),7); assert.equal(val('wGhostMode'),0);
-  route(82,83,86); through(0,87,1); safe(); shot('final-entry');
-  route(88,89,90,91); go([1],91); run(24); panelShows('NeedFinalPrep');
-  route(92,93,97); check(97); panelShows('NeedFinalPuzzles');
-  walk(99); choose(99,0,7,[1]);
-  walk(100); choose(100,0,8,[1]);
-  walk(97); choose(97,2,9,[1,0,1]); check(97); panelShows('FinalReady');
-  walk(101); check(101,0); panelShows('StandClue');
-  walk(98); run(48); check(98); panelShows('UseLanternHere');
-  use(98,1,0); panelShows('NeedRite');
-  use(98,2,0); panelShows('NeedStand');
-  use(98,3,0); panelShows('PuzzleChoices10',0);
-  press('B'); run(24); panelShows('Inspect98',0);
-  assert.equal(val('wUseTool'),3,'B from a placement choice restores the selected lantern');
-  press('A'); run(24); panelShows('PuzzleChoices10',0);
-  keys('down','down','down','A'); run(24); panelShows('PuzzleSolved10'); verifyView(); run(4); shot('ritual-placed');
-  use(98,2,0); panelShows('PuzzleChoices11',0);
-  keys('down','A'); run(24); panelShows('PuzzleSolved11');
-  check(98); panelShows('UseMatchHere');
-  assert.notEqual(val('wState'),6,'inspection does not light the ritual lantern');
-  use(98,1,0); run(24); // ending uses consecutive picture uploads
-  assert.equal(val('wState'),6); panelShows('Clear'); shot('clear');
+  // The expanded mandatory progression (including the new trade locks)
+  // is exercised using actual movement and buttons in exchanges.cjs.
   // Nearby pursuit and searching keep the ordinary location caption;
   // the crystal still updates without a proximity or bearing caption.
   emu._emulator_write_mem(e,symbol('wHint'),0);
@@ -1328,5 +1227,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('A'); hostTick();
   setVal('wCaughtHostEnabled',0);
 
-  console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, all three hub returns, explicit item/target selection, four targets in every room, and the final ritual through the ending passed.');
+  console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the mandatory exchange/ritual route runs in exchanges.cjs.');
 })().catch(err => { console.error(err); process.exitCode=1; });
