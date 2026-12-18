@@ -76,6 +76,31 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(scene.crop((110,16,155,61)).tobytes(),
                          starting.crop((110,16,155,61)).tobytes())
 
+    def test_inspection_keeps_directional_architecture(self):
+        from PIL import ImageChops
+        from stages import ROOM_SPECS
+        draw=MODEL['direction_room']
+        inspect=MODEL['subject_scene']
+        for room in ROOM_SPECS:
+            for facing in range(4):
+                original=draw(room,facing)
+                for subject in MODEL['room_subjects'](room):
+                    scene=inspect(room,subject,facing)
+                    # Architectural targets are never duplicated in the
+                    # foreground, and side-wall fixtures cannot disappear.
+                    if MODEL['canonical_subject'](subject) in ('closet','notice','shoji'):
+                        self.assertEqual(scene.tobytes(),original.tobytes())
+                    else:
+                        for box in ((0,0,18,64),(142,0,160,64)):
+                            self.assertIsNone(ImageChops.difference(scene.crop(box),original.crop(box)).getbbox(),
+                                              (room,subject,facing))
+        # A large object does not cover the right part of the doorway.
+        room=81
+        facing=MODEL['doorway_heading'](room)
+        original=draw(room,facing)
+        scene=inspect(room,'shelf',facing)
+        self.assertEqual(scene.crop((94,8,104,48)).tobytes(),original.crop((94,8,104,48)).tobytes())
+
     def test_fixed_illustrations_never_paint_the_entrance(self):
         from unittest.mock import patch
         room = MODEL['room_scene']

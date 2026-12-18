@@ -31,7 +31,8 @@ MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)
 
 
 def compress_tiles(raw):
-    """Byte LZ: literal count 1–127, or match length 3–130/8-bit distance.
+    """Byte LZ: literal count 1–126, or match length 3–130/8-bit distance.
+    Opcode 127 is reserved for globally shared private tiles.
     The zero byte terminates the stream. References may overlap."""
     raw=bytes(raw)
     prefixes={}
@@ -61,7 +62,7 @@ def compress_tiles(raw):
         else:
             literals.append(raw[i])
             step=1
-            if len(literals)==127: flush()
+            if len(literals)==126: flush()
         for j in range(i,i+step):
             if j+3<=len(raw): prefixes.setdefault(raw[j:j+3],[]).append(j)
         i+=step
@@ -448,10 +449,8 @@ def room_fixture(kind):
     return im.crop(im.point(lambda px: 255 if px != 1 else 0).getbbox())
 
 
-def direction_room(cell, facing):
-    # Furniture is omitted until inspected. Architectural fixtures are
-    # anchored to absolute room walls and projected onto front/side walls.
-    im = room_scene(cell, inspected=False, default_window=False)
+def room_fixtures(cell):
+    # Building fixtures belong to the room and stay on their mapped walls.
     door = doorway_heading(cell)
     fixtures = [(door, ROOM_SPECS[cell][1])]
     if cell in CLOSETS:
@@ -467,8 +466,14 @@ def direction_room(cell, facing):
     if 'かけじく' in labels and cell != HUB_HOST:
         if available:
             fixtures.append((available.pop(0),'notice'))
+    return fixtures
+
+def direction_room(cell, facing):
+    # Furniture is omitted until inspected. Architectural fixtures are
+    # anchored to absolute room walls and projected onto front/side walls.
+    im = room_scene(cell, inspected=False, default_window=False)
     visible = {0:[], 1:[], 3:[]}
-    for heading,kind in fixtures:
+    for heading,kind in room_fixtures(cell):
         rel = (heading-facing)%4
         if rel in visible:
             visible[rel].append(kind)
@@ -504,14 +509,16 @@ def room_subjects(cell):
     return [art for _,_,art in ROOM_TARGETS.get(cell, ())]
 
 
-def subject_scene(cell, subject):
-    # An inspection close-up shows only the selected subject.
-    im = room_scene(cell, inspected=False, default_window=False)
-    # Keep the art of an ordinary furnishing identical whether it
-    # contains a clue or not. The examined paper's full text appears
-    # below it, and players cannot identify clues by the object image.
-    subject = {'note-desk':'desk','note-shelf':'shelf','note-shoji':'shoji',
-               'note-scroll':'notice','note-cup':'teacup','note-tray':'tray'}.get(subject,subject)
+def canonical_subject(subject):
+    return {'note-desk':'desk','note-shelf':'shelf','note-shoji':'shoji',
+            'note-scroll':'notice','note-cup':'teacup','note-tray':'tray'}.get(subject,subject)
+
+@lru_cache(maxsize=None)
+def subject_art(subject):
+    # Transparent foreground; pixels 0..3 are the actual art.
+    # Keep the appearance of the ordinary furniture identical whether
+    # it contains a clue or not.
+    im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),255)
     if subject in (
             'teacup','tray','linen-basket','bottle-cabinet','weight-box','wick-desk','altar'):
         # Use the same photo-derived materials for the furniture, with
@@ -651,7 +658,7 @@ def subject_scene(cell, subject):
         figure,mask = seated_character(subject.split(':',1)[1],38)
         im.paste(figure,((VIEW_WIDTH-figure.width)//2,56-figure.height),mask)
         return im
-    if subject == 'closet':
+    if subject in ('closet','shoji','notice'):
         return im
     if ':' in subject:
         kind,mark = subject.split(':',1)
@@ -693,6 +700,37 @@ def subject_scene(cell, subject):
     art = room_fixture(subject)
     im.paste(art.resize((60,38),Image.Resampling.NEAREST),(50,18))
     return im
+
+
+def subject_scene(cell, subject, facing):
+    # Examining a subject never replaces the architectural background.
+    base = direction_room(cell, facing)
+    subject = canonical_subject(subject)
+    if subject in ('closet','shoji','notice'):
+        # These already have a fixed wall position; never add a second
+        # copy as a freestanding foreground object.
+        return base
+    art = subject_art(subject)
+    mask = art.point(lambda px: 0 if px==255 else 255)
+    box = mask.getbbox()
+    if box is None:
+        return base
+    # A large foreground cabinet etc. must not obscure the entire front
+    # door or closet. Place it beside the fixture when facing that wall.
+    # People keep their established centered, full-body rendering.
+    front = any(heading==facing and kind in ('wooddoor','fusuma','closet')
+                for heading,kind in room_fixtures(cell))
+    if front and box[2]-box[0]>=40 and not subject.startswith('person:'):
+        cropped = art.crop(box)
+        alpha = mask.crop(box)
+        w = min(54,cropped.width)
+        h = max(1,round(cropped.height*w/cropped.width))
+        cropped=cropped.resize((w,h),Image.Resampling.NEAREST)
+        alpha=alpha.resize((w,h),Image.Resampling.NEAREST)
+        base.paste(cropped,(19,56-h),alpha)
+    else:
+        base.paste(art,(0,0),mask)
+    return base
 
 
 # Project photographs onto the actual corridor surfaces, never a whole
@@ -1042,19 +1080,25 @@ def generate(out):
     capture_view = len(scenes)
     scenes.append(scene_tiles(spirit_closeup((VIEW_WIDTH, VIEW_HEIGHT))))
     subject_views = {}
-    subject_scene_ids = {}
+    # Architectural targets simply retain the corresponding room view;
+    # deduplicate all other subject frames across rooms and orientations.
+    subject_scene_ids = {tuple(scenes[cell*4+d]):cell*4+d
+                         for cell in ROOM_SPECS for d in range(4)}
     for cell in sorted(ROOM_SPECS):
         choices = room_subjects(cell)
         if choices:
             subject_views[cell] = []
             for subject in choices:
-                frame=tuple(scene_tiles(subject_scene(cell,subject)))
-                if frame not in subject_scene_ids:
-                    subject_scene_ids[frame]=len(scenes)
-                    scenes.append(frame)
-                subject_views[cell].append(subject_scene_ids[frame])
-    rite_placed_view = len(scenes)
-    scenes.append(scene_tiles(subject_scene(98,'ritual-placed')))
+                for facing in range(4):
+                    frame=tuple(scene_tiles(subject_scene(cell,subject,facing)))
+                    if frame not in subject_scene_ids:
+                        subject_scene_ids[frame]=len(scenes)
+                        scenes.append(frame)
+                    subject_views[cell].append(subject_scene_ids[frame])
+    rite_placed_views = []
+    for facing in range(4):
+        rite_placed_views.append(len(scenes))
+        scenes.append(scene_tiles(subject_scene(98,'ritual-placed',facing)))
     hidden_views = {}
     hidden_pairs = {}
     for cell in sorted(CLOSETS):
@@ -1124,10 +1168,44 @@ def generate(out):
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))
         view_data.setdefault(tuple(scene), (idx, local, []))[2].append(f'DemoView{idx}:')
+    # Subjects are composed over multiple real room headings. Hundreds
+    # of their private tiles also occur in the normal room/corridor
+    # views. Store popular tiles once in a cross-bank dictionary rather
+    # than inflating the MBC5 cartridge or changing the artwork.
+    private_freq=Counter(t for _,local,_ in view_data.values() for t in local)
+    encoded={t:encode([t]) for t in private_freq}
+    dictionary=sorted(t for t,n in private_freq.items() if n>=4)
+    dictionary_ids={t:i for i,t in enumerate(dictionary)}
+    for i,t in enumerate(dictionary):
+        if i%512==0:
+            parts += [f'SECTION "Private tile dictionary {i//512}", ROMX']
+        parts += [f'DemoDictTile{i}:',db(encoded[t])]
+    def compress_view(local):
+        out=[]
+        pending=[]
+        def flush():
+            if pending:
+                out.extend(compress_tiles(pending)[:-1])
+                pending.clear()
+        for tile_id in local:
+            if tile_id in dictionary_ids:
+                flush()
+                label=f'DemoDictTile{dictionary_ids[tile_id]}'
+                out.extend((127,f'BANK({label})',f'LOW({label})',f'HIGH({label})'))
+            else:
+                pending.extend(encoded[tile_id])
+        flush()
+        out.append(0)
+        return out
+    def stream_db(values):
+        return '\n'.join('    db '+','.join(f'${x:02x}' if isinstance(x,int) else x
+                                        for x in values[k:k+20])
+                         for k in range(0,len(values),20))
     for scene, (idx, local, labels) in view_data.items():
         owners={**shared, **{t:i for i,t in enumerate(local)}}
         parts += [f'SECTION "View {idx}", ROMX',*labels,
-                  db([owners[k] for k in scene]),db(compress_tiles(encode(local)))]
+                  db([owners[k] for k in scene]),stream_db(compress_view(local))]
+    print(f'{len(dictionary)} reused private tiles stored once')
     # The view metadata is banked: expanded maps have far more than
     # 1,000 views. The loader reads all three fields before switching to
     # the view's art bank.
@@ -1145,9 +1223,9 @@ def generate(out):
               'ASSERT STAMINA_MAX == 10 && STAMINA_HUD_WIDTH == 11',
               'DemoStaminaRows:', db([shared[t] for amount in range(11)
                  for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),
-              'DemoRitePlacedView:',dw([str(rite_placed_view)]),
+              'DemoRitePlacedView:',dw([str(n) for n in rite_placed_views]),
               *[line for c,indices in subject_views.items() for line in
-                 (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(4-len(indices))]))],
+                 (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(16-len(indices))]))],
               'DemoSpawns:',db([255 if c==255 else local_id(c) for c in SPAWNS]),
               'DemoSecondSpawns:',db([255,255,255,local_id(75),local_id(92)]),
               f'ASSERT HUB_START == {HUB_START} && HUB_HOST == {HUB_HOST}',

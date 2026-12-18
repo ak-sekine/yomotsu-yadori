@@ -318,8 +318,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hint = val('wHint') || read(symbol('wHint')+1);
     const apparatusMenu = val('wMenu') === 37 + roomCount + val('wPuzzleId');
     let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
-      ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
-    if(subject && val('wMapRegion')===4 && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
+      ? rom.readUInt16LE(targets+((val('wRoomSubject')-1)*4+val('wFacing'))*2) : 0;
+    if(subject && val('wMapRegion')===4 && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView')+val('wFacing')*2);
     const pose=caught ? globalCount*4+4 : intro ? globalCount*4 + (val('wIntroPage')>0 ? 2 : 3) :
                   hidden ? hiddenView(val('wLocation')) :
                   subject || globalId(val('wLocation'))*4+val('wFacing');
@@ -345,7 +345,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const expectedArt=[];
     for(let p=address+viewTiles;rom[p];) {
       const code=rom[p++];
-      if(code<128) { for(let j=0;j<code;j++) expectedArt.push(rom[p++]); }
+      if(code===127) {
+        const bank=rom[p++], at=rom[p++]|(rom[p++]<<8);
+        const start=bank*0x4000+at-0x4000;
+        assert.ok(bank>0 && at>=0x4000 && at+16<=0x8000);
+        for(let j=0;j<16;j++) expectedArt.push(rom[start+j]);
+      } else if(code<127) { for(let j=0;j<code;j++) expectedArt.push(rom[p++]); }
       else {
         const distance=rom[p++];
         assert.ok(distance>0 && distance<=expectedArt.length);

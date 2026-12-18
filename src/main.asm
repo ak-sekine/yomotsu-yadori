@@ -2387,6 +2387,9 @@ BuildImage:
     bit 2,a
     jr z,.normalSubject
     ld hl,DemoRitePlacedView
+    ld a,[wFacing]
+    add a
+    call OffsetHL
     ld a,[hli]
     ld h,[hl]
     ld l,a
@@ -2402,7 +2405,13 @@ BuildImage:
     ld a,h
     or l
     jr z,.ordinary
+    ; Four directional views for each inspection target.
     ld a,c
+    add a
+    add a
+    ld c,a
+    ld a,[wFacing]
+    add c
     add a
     call OffsetHL
     ld a,[hli]
@@ -3213,6 +3222,8 @@ DecodeArtChunk:
     ld a,[hli]
     and a
     jr z,.done
+    cp 127
+    jr z,.dictionary
     bit 7,a
     jr nz,.match
     ld b,a
@@ -3245,6 +3256,32 @@ DecodeArtChunk:
     dec b
     jr nz,.matchLoop
     pop hl
+    jr .charged
+.dictionary:
+    ; A shared private tile is a bank/address reference. Copy its
+    ; sixteen bytes and restore the view's stream bank before decoding
+    ; the next token. The destination remains the same WRAM buffer.
+    ld a,[hli]
+    ld b,a
+    ld a,[hli]
+    ld c,a
+    ld a,[hli]
+    push hl
+    ld h,a
+    ld l,c
+    ld a,b
+    ld [MBC5_ROM_BANK_LO],a
+    ld b,16
+.dictLoop:
+    ld a,[hli]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.dictLoop
+    pop hl
+    ld a,[wUploadBank]
+    ld [MBC5_ROM_BANK_LO],a
+    ld c,16
 .charged:
     ld a,[wDecodeBudget]
     sub c
