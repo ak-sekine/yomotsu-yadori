@@ -6,7 +6,7 @@ import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_CLOSETS
-from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
+from stages import REGION_TURNS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageDraw
 from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
@@ -1139,6 +1139,7 @@ def generate(out):
                   for n in [*(n for y,x,t,attr in view for n in (y,x,shared[t],attr)),
                             *([0]*(4*(6-len(view))))]]),
               'DemoCompass:',db([shared[t] for t in compass]),
+              'DemoRegionTurns:',db(REGION_TURNS),
               'DemoCrystalTiles:',db([shared[t] for t in crystal_tiles]),
               'DemoCrystalMasks:',db(crystal_masks),
               'ASSERT STAMINA_MAX == 10 && STAMINA_HUD_WIDTH == 11',

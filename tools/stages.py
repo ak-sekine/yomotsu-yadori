@@ -37,16 +37,16 @@ CELLS += [p for p in ring(0)+ring(7)+ring(14)+[(6,0),(6,4),(13,0),(13,4)]
 HUB_START, HUB_HOST = 80, 81
 HUB_GUEST_WEST, HUB_GUEST_EAST = 102, 103
 FINAL_PREP, FINAL_RITE = 97, 98
-CELLS += [(30,5),(31,5),(30,4),(31,4),(32,4),(29,4),(31,3),
+CELLS += [(30,5),(32,5),(31,3),(31,4),(32,4),(30,4),(31,5),
           (34,4),(35,4),(36,4),(37,4),(37,3),(37,2),(36,2),(35,2),
           (34,2),(34,3),(36,1),(38,3),
           (35,5),(38,2),(35,1),
-          (29,5),(32,5)]
+          (30,3),(32,3)]
 ROOM_SPECS.update({
-    HUB_START: ((30,4),'fusuma'), HUB_HOST: ((31,4),'wooddoor'),
+    HUB_START: ((30,4),'fusuma'), HUB_HOST: ((32,4),'wooddoor'),
     FINAL_PREP: ((36,2),'wooddoor'), FINAL_RITE: ((37,3),'fusuma'),
     99: ((35,4),'fusuma'), 100: ((37,2),'wooddoor'), 101: ((35,2),'fusuma'),
-    HUB_GUEST_WEST: ((29,4),'fusuma'), HUB_GUEST_EAST: ((32,4),'fusuma'),
+    HUB_GUEST_WEST: ((30,4),'fusuma'), HUB_GUEST_EAST: ((32,4),'fusuma'),
 })
 # Tatami guest rooms, not the adjoining workrooms or empty storage rooms.
 # Preserve the entire original 104-cell layout. Southern annexes are appended,
@@ -146,22 +146,50 @@ for quest_room,swap_room in RELOCATED_ROOMS.items():
     ROOM_SPECS[quest_room],ROOM_SPECS[swap_room] = ROOM_SPECS[swap_room],ROOM_SPECS[quest_room]
     EXPANSION_CLOSETS[swap_room] = _opposite_door(swap_room)
 
+# All three long annexes were authored with their outer parts extending
+# down the local drawing grid. Give each its own north-edge entrance,
+# then orient that grid as a whole in the inn's world. The final wing
+# already extends south. Keeping the local grid intact preserves the
+# exact room topology, wall textures, sight lines and pursuit distances.
+STAGE_GATES = tuple(_append_cell(pos,r) for r,pos in enumerate(
+    ((2,-1),(10,-1),(15,-1),(34,1)),1))
+# Local direction + this clockwise quarter-turn = world direction.
+REGION_TURNS = (0,2,3,1,0)
 GUEST_ROOMS = frozenset(GUEST_ROOMS)
 AT = {p:i for i,p in enumerate(CELLS)}
 DOORS = {frozenset((CELLS[i], entry)):kind for i,(entry,kind) in ROOM_SPECS.items()}
-# (hub cell, direction), (stage cell, return direction), prerequisite mask.
-GATES = (
-    ((82,0),(38,2),0),
-    ((84,1),(54,3),1),
-    ((85,3),(17,3),3),
-    ((86,0),(87,3),7),
-)
+# (hub cell, world direction), (stage cell, local return direction), required mask.
+GATES = tuple(((home,heading),(gate,0),mask) for home,heading,gate,mask in
+             zip((82,84,85,86),(0,1,3,2),STAGE_GATES,(0,1,3,7)))
+# Place each local map on a common world plane for maps and consistency
+# checks. A portal represents the covered passage between the buildings;
+# the skipped passage is deliberately not an exploration maze.
+DIRECTIONS = ((0,-1),(1,0),(0,1),(-1,0))
+def world_facing(region, local_heading):
+    return (local_heading + REGION_TURNS[region]) % 4
+def rotate(px,py,turn):
+    for _ in range(turn):
+        px,py = -py,px
+    return px,py
+def world_cell(cell):
+    region=REGIONS[cell]
+    x,y=CELLS[cell]
+    if region==0:
+        return x-31,y-4
+    ((_,heading),(gate,_),_)=GATES[region-1]
+    gx,gy=CELLS[gate]
+    dx,dy=rotate(x-gx,y-gy,REGION_TURNS[region])
+    hx,hy=DIRECTIONS[heading]
+    return hx*7+dx,hy*7+dy
+WORLD_CELLS = tuple(world_cell(c) for c in range(len(CELLS)))
+assert len(set(WORLD_CELLS)) == len(CELLS)
+
 PORTALS = {}
 for home,stage,need in GATES:
     PORTALS[home] = (*stage,need)
     PORTALS[stage] = (*home,0)
 SPAWNS = (255,5,10,16,95)
-CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2,HUB_GUEST_WEST:2,HUB_GUEST_EAST:2, **{i:0 for i in range(18,25)}, **EXPANSION_CLOSETS}
+CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2,HUB_GUEST_WEST:0,HUB_GUEST_EAST:0, **{i:0 for i in range(18,25)}, **EXPANSION_CLOSETS}
 for room in RELOCATED_ROOMS:
     if room in CLOSETS:
         CLOSETS[room] = _opposite_door(room)
@@ -169,7 +197,7 @@ for room in RELOCATED_ROOMS:
 # Each window belongs to the same solid wall from every camera angle.
 SHOJI_EDGES = {
     ((0,0),3), ((0,1),3), ((0,3),3), ((0,4),3),
-    ((1,0),0), ((2,0),0), ((3,0),0), ((5,0),0), ((6,0),0),
+    ((1,0),0), ((3,0),0), ((5,0),0), ((6,0),0),
     ((1,4),0), ((2,4),0), ((4,4),0), ((4,4),2), ((6,4),0),
     ((5,2),3), ((5,3),3),
     ((14,1),3), ((18,0),0), ((19,1),1),
@@ -188,7 +216,7 @@ PROPS = {1:('RoomNote','shelf'),3:('LaundryNote','desk'),4:('Laundry','matches')
 # The innkeeper is a separate scripted resident. Ordinary guests do not move.
 # room: (dialogue key, facing from which the seated figure is visible)
 RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1),
-             HUB_GUEST_WEST: ('GuestHubHide',2), HUB_GUEST_EAST: ('GuestHubNoise',2)}
+             HUB_GUEST_WEST: ('GuestHubHide',0), HUB_GUEST_EAST: ('GuestHubNoise',0)}
 ARRIVALS = [
     'きゃくしつ。','きゃくしつ。',
     'ほんかんの ろうか。','せんたくべや。','どうぐべや。','おくの きゃくしつ。',
@@ -197,7 +225,7 @@ ARRIVALS = [
     'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','はなれの きゃくしつ。','おくの ろうか。']
 # For corridor steps describe the branch, rather than naming every square a room.
 for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
-    if i in {82,84,85,86,38,54,17,87}:
+    if i in {82,84,85,86,*STAGE_GATES}:
         line = {82:'きゃくしつとうの とびら。',84:'ちゅうぼうとうの とびら。',
                 85:'きゅうかんへの とびら。',86:'みおくりとうの とびら。'}.get(i,'おもやに もどる とびら。')
     elif i in EXPANSION_ROOMS:
@@ -226,13 +254,13 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     elif x in (6,13):
         line = 'わたりろうか。'
     elif x <= 5:
-        line = {0:'ほんかんの きたろうか。',4:'ほんかんの みなみろうか。'}.get(y,
-            'にわの にしがわ。' if x == 0 else 'にわの ひがしがわ。')
+        line = {0:'ほんかんの みなみろうか。',4:'ほんかんの きたろうか。'}.get(y,
+            'にわの ひがしがわ。' if x == 0 else 'にわの にしがわ。')
     elif x <= 12:
         line = ('ちゅうぼうの うらろうか。' if y == 0 else 'はいぜんの ろうか。'
                 if y == 4 else 'どうぐだなの ろうか。')
     else:
-        line = ('きゅうかんの きたろうか。' if y == 0 else 'きゅうかんの みなみろうか。'
+        line = ('きゅうかんの ひがしろうか。' if y == 0 else 'きゅうかんの にしろうか。'
                 if y == 4 else 'かわぞいの ろうか。' if x == 19 else 'なかにわが みえる。')
     ARRIVALS.append(line)
 TEXT = {

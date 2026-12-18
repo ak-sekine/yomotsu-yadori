@@ -349,7 +349,7 @@ class PrototypeViewTests(unittest.TestCase):
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 318)
+        self.assertEqual(len(CELLS), 322)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -374,10 +374,43 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(MODEL['SPAWNS'][0],255)
         for room,entry in ((102,85),(103,84)):
             self.assertEqual(region[room],0)
-            self.assertEqual(MODEL['neighbor'](CELLS[entry],2),room)
-            self.assertEqual(MODEL['neighbor'](CELLS[room],0),entry)
+            self.assertEqual(MODEL['neighbor'](CELLS[entry],0),room)
+            self.assertEqual(MODEL['neighbor'](CELLS[room],2),entry)
             self.assertIsNotNone(path_between(80,room,0))
             self.assertIn(room,CLOSETS)
+
+    def test_hub_has_no_optional_worldbuilding_notes(self):
+        from stages import REGIONS
+        from puzzles import ROOM_TARGETS
+        hub={(room,action) for room,targets in ROOM_TARGETS.items() if REGIONS[room]==0
+             for _,action,_ in targets}
+        self.assertFalse(any(action.startswith('Lore') for _,action in hub))
+        self.assertTrue({(80,'Desk'),(80,'Screen'),(80,'Cup'),(80,'Scroll'),
+                         (81,'InspectHost'),(81,'HubMap'),(102,'HubCrystalClue'),
+                         (103,'HubNoiseClue')} <= hub)
+        for note in ('LoreInn','LoreNewGhosts','LorePurification','LoreBody','LoreRelics'):
+            self.assertTrue(any(action==note for room,targets in ROOM_TARGETS.items()
+                                if REGIONS[room]!=0 for _,action,_ in targets),note)
+
+    def test_hub_and_wings_have_continuous_cardinal_orientation(self):
+        from stages import GATES, WORLD_CELLS, REGIONS, world_facing, STAGE_GATES
+        self.assertEqual(len(set(WORLD_CELLS)),len(CELLS))
+        self.assertEqual([heading for (_,heading),_,_ in GATES],[0,1,3,2])
+        self.assertEqual(WORLD_CELLS[83],(0,0))
+        for region,((home,heading),(gate,back),_) in enumerate(GATES,1):
+            dx,dy=DIRS[heading]
+            self.assertEqual(WORLD_CELLS[home],(dx,dy))
+            self.assertEqual(world_facing(region,back),(heading+2)%4)
+            # Every cell in the wing must lie on or farther outward than
+            # its entrance; its return door is on the hub-facing edge.
+            gx,gy=WORLD_CELLS[gate]
+            self.assertGreater(gx*dx+gy*dy,1)
+            for c,r in enumerate(REGIONS):
+                if r==region:
+                    x,y=WORLD_CELLS[c]
+                    self.assertGreaterEqual((x-gx)*dx+(y-gy)*dy,0)
+            self.assertEqual(MODEL['neighbor'](CELLS[gate],back),MODEL['NO_CELL'])
+            self.assertNotEqual(MODEL['neighbor'](CELLS[gate],(back+2)%4),MODEL['NO_CELL'])
 
     def test_only_rooms_have_commands_and_each_has_a_real_partition(self):
         from stages import AT, CLOSETS, DOORS, PROPS, ROOM_SPECS

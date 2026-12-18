@@ -247,7 +247,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     return rom.subarray(start,start+2*width);
   };
   const compassShows = heading => {
-    const start=romOffset('DemoCompass')+heading*4;
+    const start=romOffset('DemoCompass')+((heading+[0,2,3,1,0][val('wMapRegion')])%4)*4;
     assert.deepEqual(Buffer.from(background().slice(width-3,width)),rom.subarray(start,start+3));
   };
   const route = (...points) => {
@@ -331,7 +331,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const address=romOffset('DemoView'+i);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
     const heading=val('wFacing');
-    const hud=romOffset('DemoCompass')+heading*4;
+    const hud=romOffset('DemoCompass')+((heading+[0,2,3,1,0][val('wMapRegion')])%4)*4;
     if (!intro && !caught) expected.set(rom.subarray(hud,hud+3),width-3);
     if ([0,2,3].includes(val('wState'))) {
       // Stamina can regenerate while the already-selected view's HUD
@@ -1066,7 +1066,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     // player immediately. Either active state is valid at an unsafe gate.
     if (mode===1) {
       assert.ok([1,2].includes(val('wGhostMode')),'the destination starts its own ghost');
-      assert.equal(val('wGhostCount'),[17,87].includes(dest)?2:1);
+      assert.equal(val('wGhostCount'),val('wMapRegion')>=3?2:1);
       if(val('wGhostCount')===2) { assert.ok([1,2].includes(val('wGhostMode2'))); assert.notEqual(val('wEnemy'),val('wEnemy2')); }
     }
     else { assert.equal(val('wGhostMode'),mode); assert.equal(val('wGhostCount'),0); }
@@ -1170,22 +1170,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
 
   const safe = () => { setVal('wGhostCount',0); setVal('wGhostMode2',0); setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
   // New hub rooms teach the rules before any unsafe wing unlocks.
-  route(83,82,85,102); check(102); panelShows('GuestHubHide'); verifyView();
+  route(84,83,85,102); check(102); panelShows('GuestHubHide'); verifyView();
   check(102,2); panelShows('HubStaminaClue');
   check(102,3); panelShows('HubCrystalClue');
   check(102,1); assert.equal(val('wState'),3); assert.equal(val('wGhostMode'),0);
   press('A'); run(24); assert.equal(val('wState'),0);
-  route(85,82,83,84,103); check(103); panelShows('GuestHubNoise'); verifyView();
+  route(85,83,84,103); check(103); panelShows('GuestHubNoise'); verifyView();
   check(103,2); panelShows('HubNoiseClue');
   check(103,3); panelShows('HubWarningClue');
   assert.equal(val('wInventory'),0); assert.equal(val('wReturned'),0);
   assert.equal(val('wGhostMode'),0,'both guest rooms belong to safe hub');
   route(84); through(1,84); panelShows('GateLocked');
-  route(83,82,85); through(3,85); panelShows('OilGateLocked');
-  route(82,83,86); through(0,86); panelShows('FinalLocked');
-  route(83,82); through(0,38,1); shot('chapter-one-entry');
+  route(83,85); through(3,85); panelShows('OilGateLocked');
+  route(83,86); through(2,86); panelShows('FinalLocked');
+  route(83,82); through(0,localId(318),1); shot('chapter-one-entry');
   assert.equal(val('wMapRegion'),1);
-  assert.equal(val('wFacing'),0);
+  assert.equal(val('wFacing'),2); // world north, local south
+  compassShows(2);
   // The expanded mandatory progression (including the new trade locks)
   // is exercised using actual movement and buttons in exchanges.cjs.
   // Nearby pursuit and searching keep the ordinary location caption;

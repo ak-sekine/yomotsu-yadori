@@ -3009,7 +3009,14 @@ DrawCompass:
     cp ST_EXPLORE
     ret nz
 .draw:
+    ; Navigation/visibility use each building's local drawing grid.
+    ; The compass reports that grid's orientation in the whole inn.
+    ld a,[wMapRegion]
+    ld hl,DemoRegionTurns
+    call OffsetHL
     ld a,[wFacing]
+    add [hl]
+    and 3
     add a
     add a
     ld hl,DemoCompass

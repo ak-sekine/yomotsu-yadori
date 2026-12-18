@@ -102,7 +102,7 @@ CLUES = {
     'Basin': ('おけは からだ。','そこだけ まだ ぬれている。',),
     'Tray': ('おぼんに まるい あとが','ふたつ ついている。',),
     'HubLedger': ('つくえに やどちょうが ある。','しんだ きゃくの なまえが','ならんでいる。','じぶんの なまえは ない。',),
-    'HubMap': ('たなに やどの ちずが ある。','おもやから きゃくしつとう、','ちゅうぼうとう、きゅうかん。','みおくりとうは いちばん おく。',),
+    'HubMap': ('きた きゃくしつとう','ひがし ちゅうぼうとう','にし きゅうかん','みなみ みおくりとう'),
     'HubCloset': ('とだなの なかは からだ。',),
 }
 def p(i, art):
@@ -144,7 +144,7 @@ ROOM_TARGETS = {
     23:(t('きゃく','InspectResident','person:old_guest'),CLOSET,DESK,CUP),
     24:(CLOSET,t('どうぐばこ','TakeWeight','weight-box'),t('つくえ','WeightClue','note-desk'),LAMP),
     80:(DESK,SCREEN,CUP,SCROLL),
-    81:(t('おかみ','InspectHost','person:host'),t('つくえ','HubLedger','note-desk'),
+    81:(t('おかみ','InspectHost','person:host'),DESK,
         t('たな','HubMap','note-shelf'),t('とだな','HubCloset','shelf')),
     97:(t('さいだん','OpenFinalLatch','altar'),CLOSET,t('かね','Puzzle9','bells'),t('つくえ','BellClue','note-desk')),
     98:(t('とうろうの だい','InspectRite','ritual-stand'),CUP,SHELF,t('おぼん','FillClue','note-tray')),
@@ -163,9 +163,9 @@ ROOM_TARGETS = {
 from stages import EXPANSION_ROOMS
 
 CLUES.update({
-    'GuestAnnexRoute': ('つくえの なかに メモが ある。','「かぎばこの ある へやは','みなみの いちばん おくだ」'),
-    'KitchenAnnexRoute': ('たなに メモが おいてある。','「みなみの いちばん おくに','あぶらの そうこが ある」'),
-    'OldAnnexRoute': ('しょうじの さんに メモが ある。','「みなみの いちばん おくに','とうろうの くらが ある」'),
+    'GuestAnnexRoute': ('つくえの なかに メモが ある。','「かぎばこの ある へやは','きたの いちばん おくだ」'),
+    'KitchenAnnexRoute': ('たなに メモが おいてある。','「ひがしの いちばん おくに','あぶらの そうこが ある」'),
+    'OldAnnexRoute': ('しょうじの さんに メモが ある。','「にしの いちばん おくに','とうろうの くらが ある」'),
     'FinalAnnexRoute': ('ゆのみの したに メモが ある。','「みなみの いちばん おくに','おくりびの まが ある」'),
     'AnnexClosetClue': ('ゆのみの したに メモが ある。','「ろうかを まわって','あくりょうを まこう。','おしいれなら あんぜんだ」'),
 })
@@ -234,10 +234,10 @@ TOOL_LABELS += tuple(e[2] for e in EXCHANGES) + NEW_REWARDS
 ordinary_guest_hints = {
     1: ('「まるの ふだは',' ひきだしの なかだ。',' とめぐを おくへ おしな」'),
     2: ('「かぎばこは このさきだ。',' まるの ふだで おおいを',' はずせるらしい」'),
-    3: ('「びんを さがすなら',' みなみの ものおきだ。',' つかう まえに すすぎな」'),
+    3: ('「びんを さがすなら',' ひがしの ものおきだ。',' つかう まえに すすぎな」'),
     5: ('「あぶらの そうこは',' いちばん おくだ。',' きれいな びんで くみな」'),
     6: ('「とだなの ひもは',' しろ、くろの じゅんだ。',' おおきい おもりも いる」'),
-    7: ('「しんを きる つくえは',' きたの きゃくしつだ。',' ひとゆびの ながさに しな」'),
+    7: ('「しんを きる つくえは',' ひがしの きゃくしつだ。',' ひとゆびの ながさに しな」'),
     10: ('「かざよけは かぜが',' はいってくる ほうだ。',' あさひを おもいだしな」'),
     11: ('「かねは ちいさい おと、',' おおきい おと、',' また ちいさい おとだ」'),
 }
@@ -319,7 +319,7 @@ LORE_MEMOS = {
     222: ('LoreBath', ('つくえの なかに メモが ある。','「ゆあみは からだの そとの',' けがれを おとす したくだ。',' このよの ほこりを ながす」')),
     276: ('LoreSleep', ('つくえの なかに メモが ある。','「ねむりは たましいの うちの',' けがれを はらう したくだ。',' あのよへ ゆく まえに」')),
     316: ('LoreFarewell', ('つくえの なかに メモが ある。','「しょくじ、ゆあみ、ねむり。',' したくを おえた ししゃは',' ふねに のり あのよへ ゆく」')),
-    80: ('LoreInn', ('つくえの なかに メモが ある。','「たまゆらの やど。',' ししゃが このよの けがれを',' はらう ための やど」')),
+    159: ('LoreInn', ('つくえの なかに メモが ある。','「たまゆらの やど。',' ししゃが このよの けがれを',' はらう ための やど」')),
 }
 CLUES.update({
     'LoreNewGhosts': ('かけじくの うらに メモが ある。','「あくりょうは きたばかりで',' このよへの しがらみが つよい。',' やどで すごせば うすれる」'),
@@ -340,17 +340,21 @@ for n,lines in LORE_GUESTS.items():
 for room,(clue,lines) in LORE_MEMOS.items():
     CLUES[clue]=lines
     targets=list(ROOM_TARGETS[room])
-    slot=0 if room==80 else 2
+    slot=1 if room==159 else 2
     assert targets[slot]==DESK
     targets[slot]=t('つくえ',clue,'note-desk')
     ROOM_TARGETS[room]=tuple(targets)
 
-# A quiet room in the mother house supplies the underlying rules without
-# exposing the player to danger or requiring these notes to be read.
-ROOM_TARGETS[80]=(ROOM_TARGETS[80][0],
-                 t('しょうじ','LorePurification','note-shoji'),
-                 t('ゆのみ','LoreBody','note-cup'),
-                 t('かけじく','LoreNewGhosts','note-scroll'))
+# The mother house is only a safe tutorial/navigation hub. Flavor
+# notes are found while exploring other wings, never required to progress.
+for room,slot,base,clue,art in (
+        (188,2,SCROLL,'LoreNewGhosts','note-scroll'),
+        (279,2,SCREEN,'LorePurification','note-shoji'),
+        (251,2,CUP,'LoreBody','note-cup')):
+    targets=list(ROOM_TARGETS[room])
+    assert targets[slot]==base
+    targets[slot]=t(base[0],clue,art)
+    ROOM_TARGETS[room]=tuple(targets)
 
 # The three protected relics connect to the living world; ordinary
 # matches, oil and lanterns cannot serve in the return rite.
@@ -368,10 +372,11 @@ for room,clue,slot in ((162,'LoreMatchRelic',3),
     assert targets[slot]==CUP
     targets[slot]=t('ゆのみ',clue,'note-cup')
     ROOM_TARGETS[room]=tuple(targets)
-# The first room already teaches the inn's purpose; use a nonessential
-# furnishing in another safe guest room to introduce the sealed relics.
-ROOM_TARGETS[81]=(*ROOM_TARGETS[81][:3],t('とだな','LoreRelics','note-shelf'))
-CLUES['LoreRelics']=('とだなに メモが ある。',*CLUES['LoreRelics'][1:])
+# Discover the relics' origin in the guest wing, not the safe hub.
+targets=list(ROOM_TARGETS[133])
+assert targets[1]==DESK
+targets[1]=t('つくえ','LoreRelics','note-desk')
+ROOM_TARGETS[133]=tuple(targets)
 
 # The innkeeper is also a deceased guest: service in the inn is penance
 # in lieu of hell. A fellow guest recounts what they heard; the specific
