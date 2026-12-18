@@ -363,7 +363,7 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertTrue(cover & CLOSETS.keys())
         from stages import PORTALS, GATES, PROPS
         self.assertEqual(len(PORTALS),8)
-        self.assertEqual([mask for _,_,mask in GATES],[0,1,1,7])
+        self.assertEqual([mask for _,_,mask in GATES],[0,1,3,7])
         for (cell,d),(other,b,mask) in PORTALS.items():
             self.assertNotEqual(region[cell],region[other])
             self.assertEqual(PORTALS[other,b][:2],(cell,d))

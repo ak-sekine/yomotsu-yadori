@@ -451,6 +451,9 @@ UseGate:
     cp [hl]
     jr z,.cross
     ld a,[hl]
+    ld hl,DemoTextOilGateLocked
+    cp ITEM_MATCH | ITEM_OIL
+    jp z,ShowHint
     ld hl,DemoTextGateLocked
     cp ITEM_COMPLETE
     jp nz,ShowHint
