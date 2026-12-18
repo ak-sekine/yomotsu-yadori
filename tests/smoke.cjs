@@ -614,14 +614,32 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),1);
   assert.equal(shots.length,1,'first cue plays exactly once');
-  assert.equal(shots[0].outputGain,1,'game heartbeat matches the comparison page playback level');
+  assert.equal(shots[0].outputGain,2,'heartbeat uses the increased playback gain');
+  const assertHeartVolume = (shot, cue) => {
+    const old = Buffer.from(audioEnv.window.YOMOTSU_HEART_SAMPLES.pcm[cue],'base64');
+    const samples = shot.buffer.samples;
+    let oldSquares=0, newSquares=0, peak=0;
+    for(let i=0;i<samples.length;i++) {
+      const original=old.readInt16LE(2*i)/32768;
+      const played=samples[i]*shot.outputGain;
+      oldSquares+=original*original;
+      newSquares+=played*played;
+      peak=Math.max(peak,Math.abs(played));
+      assert.ok(!original || Math.sign(played)===Math.sign(original),'limiting preserves waveform polarity');
+    }
+    assert.ok(Math.sqrt(newSquares/oldSquares)>1.4,'each beat gains at least 40% RMS amplitude');
+    assert.ok(peak<=0.941,'boosted heartbeat has headroom and no digital clipping');
+  };
+  assertHeartVolume(shots[0],0);
   assert.equal(audioChannels(),0,'host renderer suppresses the duplicate native beat');
-  assert.ok(shots[0].buffer.samples.some(x=>x>0.3));
+  assert.ok(shots[0].buffer.samples.some(x=>x*shots[0].outputGain>0.3));
   assert.ok(shots[0].buffer.samples.length/shots[0].buffer.rate < 0.117);
   run(7);
   hostTick();
   assert.equal(val('wHeartHostCue'),2);
   assert.equal(shots.length,2,'second cue plays once, on the original game clock');
+  assert.equal(shots[1].outputGain,2);
+  assertHeartVolume(shots[1],1);
   assert.notEqual(shots[0].buffer,shots[1].buffer,'beats have separate sample data');
   setVal('wEnemy',0); // sqrt(41) at this player location, still inside the orb range
   run(1);

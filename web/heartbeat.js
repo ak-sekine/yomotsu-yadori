@@ -2,6 +2,8 @@
 (() => {
   const BASE = 0xc700;
   const MAGIC = 0x48;
+  const HEART_GAIN = 2;
+  const HEART_CEILING = 0.94;
   class GameHeartbeat {
     constructor(module, emulator) {
       this.module = module;
@@ -98,11 +100,36 @@
       ++this.capturePlays;
     }
 
+    // Raise the body of the existing recordings without clipping their peaks.
+    // Look ahead 5 ms and release over about 8 ms; a smooth gain envelope
+    // retains the low-frequency waveform rather than hard-clipping it.
+    limitHeartbeat(buffer, rate) {
+      const pcm = buffer.getChannelData(0);
+      const radius = Math.max(1, Math.round(rate * 0.005));
+      const release = 1 - Math.exp(-1 / (rate * 0.008));
+      const peaks = new Float32Array(pcm.length);
+      for (let i = 0; i < pcm.length; ++i) {
+        let peak = 0;
+        for (let j = Math.max(0, i - radius); j <= Math.min(pcm.length - 1, i + radius); ++j) {
+          peak = Math.max(peak, Math.abs(pcm[j]));
+        }
+        peaks[i] = peak;
+      }
+      let envelope = 1;
+      for (let i = 0; i < pcm.length; ++i) {
+        const target = Math.min(1, HEART_CEILING / (HEART_GAIN * peaks[i] || 1));
+        envelope = Math.min(target, envelope + (target - envelope) * release);
+        pcm[i] *= envelope;
+      }
+      return buffer;
+    }
+
     prepare(context) {
       const samples = window.YOMOTSU_HEART_SAMPLES;
       if (!samples || samples.pcm.length !== 2) return false;
       try {
-        this.buffers = samples.pcm.map(encoded => this.decode(context, encoded, samples.rate));
+        this.buffers = samples.pcm.map(encoded =>
+          this.limitHeartbeat(this.decode(context, encoded, samples.rate), samples.rate));
         this.context = context;
         return true;
       } catch (_) {
@@ -144,9 +171,8 @@
       const source = context.createBufferSource();
       const gain = context.createGain();
       source.buffer = this.buffers[cue - 1];
-      // Samples are peak-limited by the asset generator. Match the
-      // comparison page, without inheriting the emulator effects gain.
-      gain.gain.value = 1;
+      // Heartbeat only; neither capture nor emulator effects gain changes.
+      gain.gain.value = HEART_GAIN;
       source.connect(gain);
       gain.connect(output || context.destination);
       this.source = source;
