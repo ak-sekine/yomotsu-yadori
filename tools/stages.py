@@ -341,3 +341,12 @@ for i,room in enumerate(ANNEX_GUEST_ROOMS):
     ARRIVALS[room] = 'きゃくの いる へや。'
     TEXT[f'Arrival{room}'] = (ARRIVALS[room],)
 GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)
+
+# Optional shortcut refuges: unlike the ordinary closets, these four
+# were previously absent. A key is discovered in another room of the
+# same wing; neither doors nor the chapter objectives depend on them.
+# (closet room, key source room)
+LOCKED_CLOSETS = ((4,129),(8,189),(13,249),(99,315))
+for room,source in LOCKED_CLOSETS:
+    assert room not in CLOSETS and REGIONS[room] == REGIONS[source]
+    CLOSETS[room] = _opposite_door(room)

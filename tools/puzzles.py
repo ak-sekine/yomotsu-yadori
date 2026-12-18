@@ -274,3 +274,32 @@ CLUES.update({
     'ExchangeUnlocked0': ('ひきだしの かぎを あけた。',),
     'ExchangeUnlocked1': ('しょうじの かぎを あけた。',),
 })
+
+# The key is an optional route resource only. Each key opens just one
+# newly added closet; all previous HideInCloset actions remain unchanged.
+from stages import LOCKED_CLOSETS
+CLOSET_KEYS = ('きゃくしつとう おしいれの かぎ','ちゅうぼうとう おしいれの かぎ',
+               'きゅうかん おしいれの かぎ','みおくりとう おしいれの かぎ')
+TOOL_LABELS += CLOSET_KEYS
+for i,(room,source) in enumerate(LOCKED_CLOSETS):
+    slot=3 # replace only secondary furnishings, never real puzzles
+    assert ROOM_TARGETS[room][slot][1] in ('Shelf','Lamp','Tray')
+    targets=list(ROOM_TARGETS[room])
+    targets[slot]=t('おしいれ',f'InspectLockedCloset{i}','closet')
+    ROOM_TARGETS[room]=tuple(targets)
+    slot=2 if i==3 else 1
+    targets=list(ROOM_TARGETS[source])
+    label,action,_=targets[slot]
+    assert action in ('Desk','Cup')
+    targets[slot]=t(label,f'FindClosetKey{i}','note-cup' if i==3 else 'note-desk')
+    ROOM_TARGETS[source]=tuple(targets)
+    furniture='ゆのみの したに' if i==3 else 'つくえの なかに'
+    destination=('どうぐべや','あぶらの そうこ','かわぞいの どうぐべや',
+                 'かぜとおしの へや')[i]
+    CLUES[f'ClosetKeyFound{i}']=(f'{furniture} かぎが', 'あった。かぎを とった。',
+                                f'「{destination}の',' おしいれ」と ふだが ある。')
+    CLUES[f'ClosetKeyGone{i}']=(f'{destination}の','おしいれの かぎは もう とった。')
+    CLUES[f'ClosetLocked{i}']=('おしいれに かぎが','かかっている。',
+                               'あければ かくれられそうだ。')
+    CLUES[f'ClosetOpened{i}']=('おしいれの かぎを あけた。',
+                               'これで かくれられそうだ。')

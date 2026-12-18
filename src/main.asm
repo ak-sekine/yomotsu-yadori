@@ -48,7 +48,7 @@ DEF MENU_FINALPREP_CLOSET EQU MENU_ITEM_ALL+4
 DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
 DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
 DEF MENU_ITEM_SELECT EQU 36
-DEF TOOL_COUNT EQU 16
+DEF TOOL_COUNT EQU 20
 DEF BOX_KEY_BIT EQU 0
 DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
@@ -114,6 +114,8 @@ wExchangeHeld:: ds 2 ; amenities in hand
 wExchangeDone:: ds 2 ; successful one-time trades, preserved on retry
 wExchangeRewards:: ds 1 ; physical apparatus tools in hand
 wExchangeUnlocked:: ds 1 ; tools fitted / locks opened
+wClosetKeys:: ds 1 ; optional closet keys currently held
+wClosetOpened:: ds 1 ; optional refuges unlocked, retained on retry
 wUseTool:: ds 1 ; selected tool id, or 0 when inspecting
 wToolCursor:: ds 1
 wPuzzleTool:: ds 1 ; restore item targeting if an apparatus sub-menu is cancelled
@@ -332,6 +334,8 @@ ResetPrologue:
     ld [wExchangeDone+1],a
     ld [wExchangeRewards],a
     ld [wExchangeUnlocked],a
+    ld [wClosetKeys],a
+    ld [wClosetOpened],a
     ld [wUseTool],a
     ld [wGhostMode], a
     ld [wGhostCount],a
@@ -879,6 +883,14 @@ ToolAvailability:
     db 1
     dw wExchangeRewards
     db 2
+    dw wClosetKeys
+    db 1
+    dw wClosetKeys
+    db 2
+    dw wClosetKeys
+    db 4
+    dw wClosetKeys
+    db 8
 ASSERT (@ - ToolAvailability) / 3 == TOOL_COUNT
 
 OpenToolList:
@@ -1051,6 +1063,14 @@ ToolTargets:
     dw InspectRoundTagDrawer,ExchangeUnlock0
     db 16
     dw Puzzle7,ExchangeUnlock1
+    db 17
+    dw InspectLockedCloset0,UnlockCloset0
+    db 18
+    dw InspectLockedCloset1,UnlockCloset1
+    db 19
+    dw InspectLockedCloset2,UnlockCloset2
+    db 20
+    dw InspectLockedCloset3,UnlockCloset3
     db 0
 
 MenuDefinition:

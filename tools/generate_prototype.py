@@ -5,7 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS
+from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_CLOSETS
 from stages import CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -1258,6 +1258,14 @@ def generate(out):
                   f'ExchangeGive{i}:',f'    ld hl,wExchangeDone+{byte}',f'    bit {bit},[hl]',f'    jp nz,HintExchangeDone{i}',
                   f'    ld hl,wExchangeHeld+{byte}',f'    bit {bit},[hl]','    jp z,HintWrongTool',f'    res {bit},[hl]',
                   f'    ld hl,wExchangeDone+{byte}',f'    set {bit},[hl]',f'    ld hl,{reward_addr}',f'    set {reward_bit},[hl]',f'    jp HintExchangeThanks{i}']
+    for i in range(len(LOCKED_CLOSETS)):
+        parts += [f'FindClosetKey{i}:','    ld hl,wClosetOpened',f'    bit {i},[hl]',f'    jp nz,HintClosetKeyGone{i}',
+                  '    ld hl,wClosetKeys',f'    bit {i},[hl]',f'    jp nz,HintClosetKeyGone{i}',
+                  f'    set {i},[hl]',f'    jp HintClosetKeyFound{i}',
+                  f'InspectLockedCloset{i}:','    ld hl,wClosetOpened',f'    bit {i},[hl]',f'    jp z,HintClosetLocked{i}',
+                  '    jp HideInCloset',
+                  f'UnlockCloset{i}:','    ld hl,wClosetKeys',f'    bit {i},[hl]','    jp z,HintWrongTool',f'    res {i},[hl]',
+                  '    ld hl,wClosetOpened',f'    set {i},[hl]',f'    jp HintClosetOpened{i}']
     for i in range(len(NEW_REWARDS)):
         parts += [f'ExchangeUnlock{i}:','    ld hl,wExchangeRewards',f'    bit {i},[hl]','    jp z,HintWrongTool',f'    res {i},[hl]',
                   '    ld hl,wExchangeUnlocked',f'    set {i},[hl]',f'    jp HintExchangeUnlocked{i}']
