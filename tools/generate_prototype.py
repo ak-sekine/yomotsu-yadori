@@ -438,6 +438,21 @@ def room_subjects(cell):
 def subject_scene(cell, subject):
     # An inspection close-up shows only the selected subject.
     im = room_scene(cell, inspected=False, default_window=False)
+    if subject == 'keybox':
+        # Wood from the existing photographic materials, with a round tag
+        # socket and the three knobs visibly belonging to one apparatus.
+        d = ImageDraw.Draw(im)
+        d.polygon(((49,24),(60,17),(111,17),(122,24),(122,50),(49,50)),fill=3)
+        im.paste(photo('wainscot',(69,23)),(51,25))
+        im.paste(photo('floor',(51,6)),(60,18))
+        d.line((50,25,121,25),fill=3,width=2)
+        d.line((51,37,120,37),fill=3)
+        d.ellipse((79,27,91,37),fill=3)
+        d.ellipse((82,30,88,35),fill=1)
+        for x in (63,85,107):
+            d.ellipse((x-5,39,x+5,47),fill=3)
+            d.line((x-2,41,x+2,41),fill=0)
+        return im
     if subject == 'drawer':
         with Image.open(Path(__file__).resolve().parents[1]/'assets/views/drawer-photo.png') as source:
             small = source.convert('L').resize((56,53),Image.Resampling.BOX)
@@ -702,7 +717,7 @@ def generate(out):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
         # Inspecting the drawer includes a descriptive line above each set
         # of choices, instead of a separate top-level latch target.
-        heading = {12:('とめぐが とびだしている。',), 0:('どの だんを あけようか。',)}.get(i,())
+        heading = {12:('とめぐが とびだしている。',), 0:('どの だんを あけようか。',), 2:('つまみが みっつ ある。',)}.get(i,())
         game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
     for name, lines in {**TEXT, **game_text, **tool_rows}.items():

@@ -900,7 +900,7 @@ ToolTargets:
     db 8
     dw OpenBolt,UseWeight
     db 9
-    dw InspectTagSocket,UseTag
+    dw InspectKeyBox,UseTag
     db 0
 
 MenuDefinition:
@@ -994,6 +994,13 @@ ReadOld:
     ld hl,DemoTextReadOld
     jp ShowHint
 
+InspectKeyBox:
+    ld a,[wPuzzleBits]
+    bit 1,a ; the round tag opens the cover
+    jp z,HintSocketDescription
+    bit 2,a ; turning the knobs correctly opens the lid
+    jp z,Puzzle2
+    ; When the opened box is examined again, retrieve the key.
 TakeMatchKey:
     ld a,[wPuzzleBits]
     bit 2,a
@@ -1189,11 +1196,6 @@ UseCloth:
     ld hl,wPuzzleBits
     set 4,[hl]
     jp HintFilterReady
-InspectTagSocket:
-    ld a,[wPuzzleBits]
-    bit 1,a
-    jp nz,HintCoverOpen
-    jp HintSocketDescription
 UseTag:
     ld hl,wSupplies
     res 2,[hl]
@@ -2049,6 +2051,8 @@ BuildImage:
     ld a,[wMenu]
     cp MENU_PUZZLE_START+12
     jr z,.subject
+    cp MENU_PUZZLE_START+2
+    jr z,.subject
     cp MENU_PUZZLE_START
     jr z,.subject
     and a
@@ -2193,6 +2197,8 @@ BuildImage:
     cp MENU_PUZZLE_START
     jr z,.drawerCursor
     cp MENU_PUZZLE_START+12
+    jr z,.drawerCursor
+    cp MENU_PUZZLE_START+2
     jr z,.drawerCursor
     cp MENU_ITEM_SELECT
     ld a,[wCursor]

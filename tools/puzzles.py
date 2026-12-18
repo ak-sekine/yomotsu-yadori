@@ -111,7 +111,7 @@ ROOM_TARGETS = {
     3:(t('おかみの メモ','ReadLaundry','notice'),CUP,BASIN,CLOTH),
     4:(t('しまの はこ','GiveMatch','box:striped'),t('むじの はこ','WrongMatch','box:plain'),
        t('きゃく','InspectResident','person:laundry_guest'),SHELF),
-    5:(t('はこの かぎ','TakeMatchKey','key'),CLOSET,p(2,'shelf'),t('ふだの さしこみぐち','InspectTagSocket','shelf')),
+    5:(t('かぎばこ','InspectKeyBox','keybox'),CLOSET,DESK,CUP),
     6:(t('だいどころの メモ','ReadKitchen','notice'),t('くだの ず','PipeClue','notice'),BASIN,TRAY),
     7:(t('あぶらの せん','OpenValve','bolt'),p(3,'bolt'),t('あぶらの こしき','InspectFilter','linen'),BASIN),
     8:(t('やまの かめ','GiveOil','jar:mountain'),t('なみの かめ','WrongOil','jar:wave'),SHELF,LAMP),

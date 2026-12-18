@@ -286,9 +286,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hidden = val('wState')===3;
     const targets = rom.readUInt16LE(romOffset('DemoRoomSubjectViews')+2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
-    const drawerMenu = val('wLocation')===1 && val('wRoomSubject')===2 &&
-      val('wMenu') === 37 + 29 + val('wPuzzleId') && [0,12].includes(val('wPuzzleId'));
-    const subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || drawerMenu) && !val('wPaused')
+    const apparatusMenu = val('wMenu') === 37 + 29 + val('wPuzzleId') &&
+      ((val('wLocation')===1 && val('wRoomSubject')===2 && [0,12].includes(val('wPuzzleId'))) ||
+       (val('wLocation')===5 && val('wRoomSubject')===1 && val('wPuzzleId')===2));
+    const subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
     const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
                   hidden ? hiddenView(val('wLocation')) :
@@ -1007,7 +1008,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const choose = (cell,target,id,sequence) => {
     for (const [j,choice] of sequence.entries()) {
       check(cell,target);
-      panelShows('PuzzleChoices'+id,0);
+      panelShows('PuzzleChoices'+id,id===2?1:0);
+      if(id===2) verifyView();
       for(let i=0;i<choice;i++) press('down');
       press('A'); run(24);
       panelShows(j===sequence.length-1?'PuzzleSolved'+id:'NextPuzzle');
@@ -1109,9 +1111,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   check(4); panelShows('MatchLocked');
   check(4,1); panelShows('WrongMatch');
   check(4,2); panelShows('GuestLaundry'); verifyView();
-  walk(5); check(5); panelShows('NeedKeyBox');
-  check(5,2); panelShows('NeedCover');
-  check(5,3); panelShows('SocketDescription');
+  walk(5); check(5); panelShows('SocketDescription'); verifyView(); shot('keybox-closed');
+  check(5,2); panelShows('Desk');
+  check(5,3); panelShows('Cup');
   walk(0); check(0,1); panelShows('DrawerClue');
   walk(1); check(1,1); panelShows('PuzzleChoices12',1); verifyView();
   shot('drawer-latch');
@@ -1148,16 +1150,20 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   use(3,9,1); panelShows('WrongTool');
   assert.equal(val('wSupplies')&4,4,'the former socket location cannot consume the tag');
   assert.equal(val('wPuzzleBits')&2,0,'the former socket location does not open the cover');
-  walk(5); check(5,3); panelShows('SocketDescription');
+  walk(5); check(5); panelShows('SocketDescription');
   assert.equal(val('wPuzzleBits')&2,0,'inspection does not insert the tag');
   use(5,9,2,{back:true}); panelShows('WrongTool');
   assert.equal(val('wSupplies')&4,4,'wrong target does not consume the tag');
-  use(5,9,3); panelShows('CoverOpen');
+  use(5,9,0); panelShows('CoverOpen');
   assert.equal(val('wSupplies')&4,0);
   walk(1); check(1,1); panelShows('DrawerTagUsed');
   assert.equal(val('wSupplies')&4,0,'a used tag is not duplicated');
   walk(18); check(18,1); panelShows('KnobClue');
-  walk(5); choose(5,2,2,[0,2,1]);
+  walk(5); check(5); panelShows('PuzzleChoices2',1); verifyView(); shot('keybox-knobs');
+  press('B'); run(24); panelShows('Inspect5',0);
+  press('B'); press('B'); run(24);
+  choose(5,0,2,[0,2,1]);
+  assert.equal(val('wMechanisms')&1,0,'opening the lid ends inspection before retrieving the key');
   check(5); panelShows('GotMatchKey');
   assert.equal(val('wMechanisms') & 17, 1, 'picking up the key does not open the distant box');
   assert.equal(val('wInventory'),0, 'the key is not a ritual item');
