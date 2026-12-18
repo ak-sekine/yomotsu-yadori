@@ -83,10 +83,10 @@ LANDMARKS = {
 }
 # For inspect menus, props are normally placed at the first nearby solid edge.
 PROPS = {1:('RoomNote','notice'),3:('LaundryNote','notice'),4:('Laundry','matches'),
-         5:('MatchKey','key'),6:('KitchenNote','hearth'),7:('OilValve','bolt'),
-         8:('Oil','jars'),9:('Bottle','bottle'),11:('OldNote','notice'),13:('Bolt','bolt'),
-         14:('LanternCheck','notice'),15:('Lantern','lantern'),
-         HUB_HOST:('Host','desk'),FINAL_PREP:('FinalPrep','bolt'),FINAL_RITE:('Rite','lantern')}
+         5:('MatchKey','key'),6:('KitchenNote','hearth'),7:('KitchenNote','notice'),
+         8:('Oil','jars'),9:('Bottle','bottle'),11:('OldNote','notice'),13:('Bolt','shelf'),
+         14:('LanternCheck','shelf'),15:('Lantern','lantern'),
+         HUB_HOST:('Host','desk'),FINAL_PREP:('FinalPrep','notice'),FINAL_RITE:('Rite','lantern')}
 # The innkeeper is a separate scripted resident. Ordinary guests do not move.
 # room: (dialogue key, facing from which the seated figure is visible)
 RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1)}
@@ -162,7 +162,7 @@ TEXT = {
     'LaundryGuest': (' しまの はこ',' むじの はこ',' きゃく'),
     'Guest': (' きゃく',),
     'GuestLaundry': ('「しらべたり どうぐを つかうと',' かすかな おとが するんだ。',' あくりょうは たまに きづく。',' つかいかたを まちがえてもね」'),
-    'GuestStaff': ('「あぶらは さきに',' ちゅうぼうで せんを',' ひらいてから くむんだ」'),
+    'GuestStaff': ('「あぶらの かめの せんは',' ぬのを はさみ、くうきを',' いれてから ひらくんだ」'),
     'GuestOld': ('「おとを きかれたら、',' すぐ そばなら みつかるよ。',' はなれていれば とびらの',' まえまでしか こないよ」'),
     'KitchenNote': (' だいどころの メモ',),
     'Bottle': (' あきびん',),
@@ -190,18 +190,18 @@ TEXT = {
     'NeedBottle': ('あぶらを いれる','あきびんが ひつようだ。',),
     'OilValve': (' あぶらの せん',),
     'ValveOpen': ('あぶらの せんを ひらいた。',),
-    'NeedValve': ('ちゅうぼうの せんが','しまっている。',),
+    'NeedValve': ('かめの あぶらの せんが','しまっている。',),
     'WrongOil': ('かめの なかみは みずだ。',),
     'GotOil': ('あぶらを びんに いれた。','おもやへ もちかえろう。',),
-    'ReadOld': ('「くらの かけがねは',' かわぞいの どうぐべや。',' しんは きゃくしつに ある」',),
+    'ReadOld': ('「くらの かぎは どうぐべやの',' とだなに ある。',' しんは きゃくしつに ある」',),
     'BoltOpen': ('かけがねを はずした。','とうろうの くらが ひらいた。',),
     'LanternCheck': (' とうろうの しん',),
     'WickReady': ('とうろうの しんを とった。',),
     'NeedWick': ('とうろうに しんが ない。','きゅうかんで さがそう。',),
     'GotLantern': ('しんを つけて とうろうを','とった。 おもやへ もどろう。',),
     'FinalPrep': (' ひともしの かけがね',),
-    'FinalReady': ('おくりびの まの','とびらが ひらいた。',),
-    'NeedFinalPrep': ('とびらが しまっている。','したくべやを さがそう。',),
+    'FinalReady': ('おふだが ほのかに ひかる。','おくりびの まの','とびらの ふういんが とけた。',),
+    'NeedFinalPrep': ('とびらは ふういんされている。','したくべやを さがそう。',),
     'HubReturned': ('おもやに もどった。','どうぐを もちかえった。',),
     'HubAll': ('みっつの どうぐが そろった。','みおくりとうが ひらいた。',),
     'GateLocked': ('まず マッチを とって','おもやに もちかえろう。',),

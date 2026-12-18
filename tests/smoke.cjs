@@ -286,11 +286,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hidden = val('wState')===3;
     const targets = rom.readUInt16LE(romOffset('DemoRoomSubjectViews')+2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
-    const apparatusMenu = val('wMenu') === 37 + 29 + val('wPuzzleId') &&
-      ((val('wLocation')===1 && val('wRoomSubject')===2 && [0,12].includes(val('wPuzzleId'))) ||
-       (val('wLocation')===5 && val('wRoomSubject')===1 && val('wPuzzleId')===2));
-    const subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
+    const apparatusMenu = val('wMenu') === 37 + 29 + val('wPuzzleId');
+    let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
+    if(subject && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
     const pose=caught ? neighbors.length+4 : intro ? neighbors.length + (val('wIntroPage')>0 ? 2 : 3) :
                   hidden ? hiddenView(val('wLocation')) :
                   subject || val('wLocation')*4+val('wFacing');
@@ -304,7 +303,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const heading=val('wFacing');
     const hud=romOffset('DemoCompass')+heading*4;
     if (!intro && !caught) expected.set(rom.subarray(hud,hud+3),width-3);
-    if ([0,2,3].includes(val('wState'))) expected.set(staminaRow(val('wStamina')),0);
+    if ([0,2,3].includes(val('wState'))) {
+      // Stamina can regenerate while the already-selected view's HUD
+      // is still being refreshed. Wait for that exact HUD to catch up.
+      for(let f=0; f<24 && !Buffer.from(background().slice(0,11)).equals(staminaRow(val('wStamina'))); f++) run(1);
+      expected.set(staminaRow(val('wStamina')),0);
+    }
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
@@ -1008,8 +1012,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const choose = (cell,target,id,sequence) => {
     for (const [j,choice] of sequence.entries()) {
       check(cell,target);
-      panelShows('PuzzleChoices'+id,id===2?1:0);
-      if(id===2) verifyView();
+      panelShows('PuzzleChoices'+id,[0,2,3,5,6,12,14,16].includes(id)?1:0);
+      verifyView();
       for(let i=0;i<choice;i++) press('down');
       press('A'); run(24);
       panelShows(j===sequence.length-1?'PuzzleSolved'+id:'NextPuzzle');
@@ -1097,9 +1101,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wFacing'),0);
   safe();
   setVal('wInventory',7); setVal('wMechanisms',5);
-  setVal('wBottle',1); setVal('wSupplies',7);
+  setVal('wBottle',1); setVal('wSupplies',15);
   openTools();
-  const fullList=[1,2,3,4,5,6,7,8,9];
+  const fullList=[1,2,3,4,5,6,7,8,9,10];
   checkToolPanel(fullList,0);
   for(let i=0;i<4;i++) press('down');
   run(24); checkToolPanel(fullList,4);
@@ -1188,18 +1192,30 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // Take the lantern before oil to prove the chapters are independent.
   route(85); through(3,17,1); safe();
   walk(23); check(23,0); panelShows('GuestOld'); verifyView(); walk(17);
-  route(71,72,73); go([0],73); run(24); panelShows('NeedBolt');
-  route(74,75,70,13); check(13); panelShows('NeedCord');
-  choose(13,1,5,[0,1]); check(13); panelShows('NeedWeight');
+  route(71,72,73,15); check(15,2); panelShows('CabinetLocked');
+  check(15); panelShows('LanternBehindDoor'); verifyView();
+  route(73,74,75,70,13); check(13); panelShows('PuzzleChoices5',1);
+  keys('B','B','B'); run(24);
+  choose(13,0,5,[0,1]); check(13); panelShows('NeedWeight'); verifyView(); run(4); shot('weighted-cabinet');
   walk(24); check(24,1); panelShows('GotWeight');
   walk(13); check(13); panelShows('NeedWeight');
-  use(13,8,0); panelShows('BoltOpen');
-  route(70,75,74,73,15); check(15); panelShows('NeedLid');
-  route(73,72,71,14); check(14); panelShows('NeedTrim');
-  choose(14,2,6,[1]); check(14); panelShows('WickReady');
-  route(71,72,73,15); check(15,1); panelShows('WrongLantern');
-  check(15); panelShows('NeedLid');
-  choose(15,2,16,[2]); check(15); panelShows('NeedWick');
+  use(13,8,2); panelShows('WrongTool'); // cannot use weight on a separate shelf
+  use(13,8,0); panelShows('StoreKeyReady');
+  assert.equal(val('wBolt'),0,'opening the local weighted cabinet does not open another room');
+  assert.equal(val('wSupplies')&8,0,'key needs a fresh inspection');
+  check(13); panelShows('GotStoreKey');
+  route(70,75,74,73,15); check(15,2); panelShows('CabinetLocked');
+  use(15,10,0); panelShows('WrongTool');
+  assert.equal(val('wSupplies')&8,8);
+  use(15,10,2); panelShows('CabinetOpened'); verifyView(); run(4); shot('lantern-cabinet');
+  assert.equal(val('wBolt'),1);
+  assert.equal(val('wSupplies')&8,0);
+  check(15,1); panelShows('WrongLantern');
+  choose(15,0,16,[2]); check(15); panelShows('NeedWick');
+  route(73,72,71,14); choose(14,0,6,[1]);
+  assert.equal(val('wMechanisms')&4,0,'trimming ends inspection before taking wick');
+  check(14); panelShows('WickReady');
+  route(71,72,73,15);
   use(15,6,1); panelShows('WrongTool');
   use(15,6,0); panelShows('GotLantern');
   assert.equal(val('wInventory'),5);
@@ -1209,18 +1225,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   route(83,84); through(1,54,1); safe();
   route(55,56,57,58,59,53,8);
   check(8,1); panelShows('WrongOil');
-  check(8); panelShows('UseBottleHere');
-  route(53,51,49,47,46,45,44,9); check(9); assert.equal(val('wBottle'),1);
-  route(44,45,46,47,49,51,53,8); use(8,5,0); panelShows('NeedValve');
-  route(53,59,58,57,56,55,54,52,50,7); check(7); panelShows('NeedPipe');
-  choose(7,1,3,[1]); check(7); panelShows('NeedFilter');
+  check(8); panelShows('PuzzleChoices3',1); keys('B','B','B'); run(24);
+  walk(9); check(9); assert.equal(val('wBottle'),1);
   walk(10); check(10,3); panelShows('GotCloth');
-  walk(7); use(7,7,2); panelShows('FilterReady'); check(7); panelShows('ValveOpen');
-  route(50,52,54,55,56,57,58,59,53,8); use(8,5,0); panelShows('NeedRinse');
+  walk(7); check(7); panelShows('FilterClue');
+  use(7,7,0); panelShows('WrongTool');
+  assert.equal(val('wPuzzleBits')&16,0,'remote kitchen memo cannot install filter cloth');
+  walk(8); use(8,5,0); panelShows('NeedPipe');
+  use(8,7,0); panelShows('NeedPipe');
+  assert.equal(val('wSupplies')&1,1);
+  choose(8,0,3,[2]); check(8); panelShows('NeedFilter'); verifyView(); run(4); shot('jar-filter');
+  use(8,7,0); panelShows('FilterReady');
+  use(8,5,0); panelShows('NeedRinse');
+  check(8); panelShows('PuzzleChoices14',1); keys('B','B','B'); run(24);
   walk(10); use(10,5,2); panelShows('BottleRinsed');
   walk(8); use(8,5,0); panelShows('NeedVent');
-  walk(10); choose(10,1,14,[1]);
-  walk(8); check(8); panelShows('UseBottleHere');
+  choose(8,0,14,[1]); check(8); panelShows('OilReady');
+  check(8); panelShows('UseBottleHere');
   use(8,5,1); panelShows('WrongTool');
   use(8,5,0); panelShows('GotOil');
   assert.equal(val('wBottle'),0);
@@ -1234,15 +1255,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   walk(100); choose(100,0,8,[1]);
   walk(97); choose(97,2,9,[1,0,1]); check(97); panelShows('FinalReady');
   walk(101); check(101,0); panelShows('StandClue');
-  walk(98); run(48); check(98); panelShows('UseMatchHere');
+  walk(98); run(48); check(98); panelShows('UseLanternHere');
   use(98,1,0); panelShows('NeedRite');
-  use(98,2,2); panelShows('NeedStand');
-  use(98,3,1); panelShows('PuzzleChoices10',0);
-  press('B'); run(24); panelShows('Inspect98',1);
+  use(98,2,0); panelShows('NeedStand');
+  use(98,3,0); panelShows('PuzzleChoices10',0);
+  press('B'); run(24); panelShows('Inspect98',0);
   assert.equal(val('wUseTool'),3,'B from a placement choice restores the selected lantern');
   press('A'); run(24); panelShows('PuzzleChoices10',0);
-  keys('down','down','down','A'); run(24); panelShows('PuzzleSolved10');
-  use(98,2,2); panelShows('PuzzleChoices11',0);
+  keys('down','down','down','A'); run(24); panelShows('PuzzleSolved10'); verifyView(); run(4); shot('ritual-placed');
+  use(98,2,0); panelShows('PuzzleChoices11',0);
   keys('down','A'); run(24); panelShows('PuzzleSolved11');
   check(98); panelShows('UseMatchHere');
   assert.notEqual(val('wState'),6,'inspection does not light the ritual lantern');

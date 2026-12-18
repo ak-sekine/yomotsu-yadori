@@ -453,6 +453,68 @@ def subject_scene(cell, subject):
             d.ellipse((x-5,39,x+5,47),fill=3)
             d.line((x-2,41,x+2,41),fill=0)
         return im
+    if subject in ('weighted-cabinet','locked-cabinet'):
+        # A cabinet, with the cord/weight mechanism attached to its door.
+        d = ImageDraw.Draw(im)
+        d.rectangle((54,9,106,57), fill=3)
+        im.paste(photo('wainscot',(47,43)),(57,12))
+        d.rectangle((59,14,101,53),outline=3,width=2)
+        d.line((80,14,80,53),fill=3)
+        if subject == 'weighted-cabinet':
+            for x,tone in ((64,0),(70,3),(76,2)):
+                d.line((x,12,x,33),fill=tone,width=2)
+            d.ellipse((66,34,74,42),outline=3,width=2)
+            d.line((70,33,70,35),fill=3)
+        else:
+            d.rectangle((75,29,85,37),fill=2,outline=3)
+            d.ellipse((79,32,81,34),fill=3)
+        return im
+    if subject == 'wick':
+        im.paste(photo('wainscot',(60,22)),(50,30))
+        d = ImageDraw.Draw(im)
+        d.line(((58,44),(65,37),(78,39),(89,35),(100,39)),fill=0,width=3)
+        d.line(((58,45),(65,38),(78,40),(89,36),(100,40)),fill=3,width=1)
+        return im
+    if subject in ('bucket','weight','bells','windbreak'):
+        d=ImageDraw.Draw(im)
+        if subject == 'bucket':
+            d.polygon(((61,27),(99,27),(95,54),(65,54)),fill=3)
+            im.paste(photo('wainscot',(29,22)),(66,30))
+            d.ellipse((59,20,101,32),fill=3)
+            d.ellipse((63,22,97,29),fill=1)
+            d.line((65,26,94,26),fill=0)
+            d.line((63,41,97,41),fill=3,width=2)
+        elif subject == 'weight':
+            d.ellipse((75,18,85,29),outline=3,width=2)
+            d.polygon(((75,28),(85,28),(94,53),(66,53)),fill=3)
+            im.paste(photo('oldplaster',(13,20)),(74,31))
+            d.line((73,50,86,50),fill=2)
+        elif subject == 'bells':
+            d.line((48,10,111,10),fill=3,width=3)
+            for x,y,w,h in ((66,20,27,28),(98,23,17,21)):
+                d.line((x,10,x,y),fill=3,width=2)
+                d.polygon(((x-w//5,y),(x+w//5,y),(x+w//2,y+h),(x-w//2,y+h)),fill=3)
+                d.polygon(((x-w//6,y+2),(x+w//6,y+2),(x+w//2-2,y+h-2),(x-w//2+2,y+h-2)),fill=2)
+                d.line((x-w//2,y+h,x+w//2,y+h),fill=3,width=2)
+                d.ellipse((x-2,y+h,x+2,y+h+4),fill=3)
+        else:
+            for x in (49,80):
+                d.rectangle((x,14,x+30,53),fill=3)
+                im.paste(photo('paperlight',(26,34)),(x+2,16))
+                d.line((x+2,34,x+28,34),fill=3)
+                d.line((x+2,53,x+2,57),fill=3,width=2)
+                d.line((x+28,53,x+28,57),fill=3,width=2)
+        return im
+    if subject in ('ritual-stand','ritual-placed'):
+        im.paste(photo('wainscot',(56,15)),(52,39))
+        im.paste(photo('floor',(56,6)),(52,33))
+        d=ImageDraw.Draw(im)
+        d.rectangle((52,33,107,54),outline=3)
+        d.ellipse((68,34,91,39),outline=3)
+        if subject == 'ritual-placed':
+            lantern=room_fixture('lantern').resize((24,27),Image.Resampling.NEAREST)
+            im.paste(lantern,(68,8))
+        return im
     if subject == 'drawer':
         with Image.open(Path(__file__).resolve().parents[1]/'assets/views/drawer-photo.png') as source:
             small = source.convert('L').resize((56,53),Image.Resampling.BOX)
@@ -471,8 +533,18 @@ def subject_scene(cell, subject):
         return im
     if ':' in subject:
         kind,mark = subject.split(':',1)
-        art = room_fixture({'box':'matches', 'jar':'jars', 'lantern':'lantern'}[kind]).resize((61,38),Image.Resampling.NEAREST)
-        im.paste(art,(50,18))
+        if kind == 'jar':
+            # The photo-derived illustration contains two vessels; crop
+            # the actual selected vessel rather than showing both at once.
+            source=room_fixture('jars')
+            box=(2,8,51,44) if mark=='mountain' else (52,13,92,44)
+            art=source.crop(box).resize((47,39),Image.Resampling.NEAREST)
+            mask=Image.new('L',art.size,0)
+            ImageDraw.Draw(mask).polygon(((10,0),(35,0),(40,8),(46,16),(45,35),(39,38),(6,38),(0,33),(0,16),(6,8)),fill=255)
+            im.paste(art,(57,17),mask)
+        else:
+            art = room_fixture({'box':'matches', 'lantern':'lantern'}[kind]).resize((61,38),Image.Resampling.NEAREST)
+            im.paste(art,(50,18))
         dr = ImageDraw.Draw(im)
         if kind=='box':
             dr.rectangle((72,31,90,40),fill=1,outline=3)
@@ -487,9 +559,14 @@ def subject_scene(cell, subject):
             else:
                 dr.line(((81,33),(82,37),(86,37),(83,39),(84,42),(81,40),(78,42),(79,39),(76,37),(80,37),(81,33)),fill=3)
         else:
-            dr.rectangle((73,31,89,42),fill=0,outline=3)
-            points=((76,39),(81,34),(86,39)) if mark=='mountain' else ((76,38),(79,36),(83,39),(86,37))
-            dr.line(points,fill=3)
+            if mark == 'mountain':
+                # The oil outlet and air inlet are attached to this very
+                # jar, not a second room's wall. Draw the cap and valve.
+                dr.rectangle((83,16,87,20),fill=2,outline=3)
+                dr.line((85,13,85,16),fill=3,width=2)
+                dr.rectangle((100,42,112,47),fill=2,outline=3)
+                dr.rectangle((109,46,114,51),fill=1,outline=3)
+                dr.line((105,39,105,42),fill=3,width=2)
         return im
     art = room_fixture(subject)
     im.paste(art.resize((60,38),Image.Resampling.NEAREST),(50,18))
@@ -717,7 +794,10 @@ def generate(out):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
         # Inspecting the drawer includes a descriptive line above each set
         # of choices, instead of a separate top-level latch target.
-        heading = {12:('とめぐが とびだしている。',), 0:('どの だんを あけようか。',), 2:('つまみが みっつ ある。',)}.get(i,())
+        heading = {12:('とめぐが とびだしている。',), 0:('どの だんを あけようか。',),
+                   2:('つまみが みっつ ある。',), 3:('そそぎぐちに ふたが ある。',),
+                   5:('ひもが みっつ ある。',), 6:('どの ながさに きろうか。',),
+                   14:('うえに くうきの せんが ある。',), 16:('とうろうに ふたが ある。',)}.get(i,())
         game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
     for name, lines in {**TEXT, **game_text, **tool_rows}.items():
@@ -851,6 +931,8 @@ def generate(out):
                     subject_scene_ids[frame]=len(scenes)
                     scenes.append(frame)
                 subject_views[cell].append(subject_scene_ids[frame])
+    rite_placed_view = len(scenes)
+    scenes.append(scene_tiles(subject_scene(98,'ritual-placed')))
     hidden_views = {}
     hidden_pairs = {}
     for cell in sorted(CLOSETS):
@@ -940,6 +1022,7 @@ def generate(out):
                                    if c in ROOM_SPECS else 255 for c in range(len(CELLS))]),
               'DemoClosetFacing:',db([CLOSETS.get(c,255)^2 if c in CLOSETS else 255 for c in range(len(CELLS))]),
               'DemoHiddenViews:',dw([str(hidden_views.get(c,len(CELLS)*4)) for c in range(len(CELLS))]),
+              'DemoRitePlacedView:',dw([str(rite_placed_view)]),
               'DemoRoomSubjectViews:',dw([f'RoomSubject{c}' if c in subject_views else '0' for c in range(len(CELLS))]),
               *[line for c,indices in subject_views.items() for line in
                  (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(4-len(indices))]))],

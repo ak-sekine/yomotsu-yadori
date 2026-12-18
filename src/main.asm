@@ -48,7 +48,7 @@ DEF MENU_FINALPREP_CLOSET EQU MENU_ITEM_ALL+4
 DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
 DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
 DEF MENU_ITEM_SELECT EQU 36
-DEF TOOL_COUNT EQU 9
+DEF TOOL_COUNT EQU 10
 DEF BOX_KEY_BIT EQU 0
 DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
@@ -110,7 +110,7 @@ wReturned:: ds 1 ; items that have safely reached the hub
 wMechanisms:: ds 1 ; key, valve, wick carried, final latch, box unlocked, wick installed
 wBolt:: ds 1
 wBottle:: ds 1
-wSupplies:: ds 1 ; cloth, counterweight
+wSupplies:: ds 1 ; cloth, counterweight, round tag, cabinet key
 wUseTool:: ds 1 ; selected tool id, or 0 when inspecting
 wToolCursor:: ds 1
 wPuzzleTool:: ds 1 ; restore item targeting if an apparatus sub-menu is cancelled
@@ -541,13 +541,6 @@ Navigation:
     cp $ff
     ret z
     ld b,a
-    cp 15
-    jr nz,.notLantern
-    ld a,[wBolt]
-    and a
-    jp z,HintNeedBolt
-.notLantern:
-    ld a,b
     cp FINAL_RITE
     jr nz,.enter
     ld a,[wMechanisms]
@@ -743,6 +736,8 @@ ToolAvailability:
     db 2 ; counterweight
     dw wSupplies
     db 4 ; round tag
+    dw wSupplies
+    db 8 ; lantern cabinet key
 ASSERT (@ - ToolAvailability) / 3 == TOOL_COUNT
 
 OpenToolList:
@@ -769,7 +764,7 @@ OpenToolList:
     cp TOOL_COUNT+1
     jr nz,.scan
     ld a,e
-    sub LOW(wToolList) ; subtract offsets modulo 256, list is at most 9 bytes
+    sub LOW(wToolList) ; subtract offsets modulo 256, list is at most 10 bytes
     ld [wToolCount],a
     ld a,MENU_ITEM_NONE
     jr z,.open
@@ -884,9 +879,9 @@ ToolTargets:
     db 1
     dw InspectRite,UseMatch
     db 2
-    dw InspectFill,Puzzle11
+    dw InspectRite,Puzzle11
     db 3
-    dw InspectStand,Puzzle10
+    dw InspectRite,Puzzle10
     db 4
     dw GiveMatch,UseBoxKey
     db 5
@@ -896,11 +891,13 @@ ToolTargets:
     db 6
     dw GiveLantern,UseWick
     db 7
-    dw InspectFilter,UseCloth
+    dw GiveOil,UseCloth
     db 8
     dw OpenBolt,UseWeight
     db 9
     dw InspectKeyBox,UseTag
+    db 10
+    dw InspectLanternCabinet,UseStoreKey
     db 0
 
 MenuDefinition:
@@ -948,6 +945,11 @@ InspectHost:
     jp ShowHint
 
 InspectRite:
+    ld a,[wPuzzleBits+1]
+    bit 2,a
+    jp z,HintUseLanternHere
+    bit 3,a
+    jp z,HintUseOilHere
     jp HintUseMatchHere
 UseMatch:
     ld a,[wPuzzleBits+1]
@@ -1032,7 +1034,7 @@ PrepareWick:
     jp nz,HintHaveItem
     ld a,[wPuzzleBits]
     bit 6,a
-    jp z,HintNeedTrim
+    jp z,Puzzle6
     ld hl,wMechanisms
     set 2,[hl]
     ld hl,DemoTextWickReady
@@ -1085,21 +1087,38 @@ TakeBottle:
     ld hl,DemoTextGotBottle
     jp ShowHint
 GiveOil:
-    jp HintUseBottleHere
+    ld a,[wPuzzleBits]
+    bit 3,a
+    jp z,Puzzle3
+    bit 4,a
+    jp z,HintNeedFilter
+    ld a,[wPuzzleBits+1]
+    bit 6,a
+    jp z,Puzzle14
+    ld hl,wMechanisms
+    bit 1,[hl]
+    jp nz,HintUseBottleHere
+    set 1,[hl]
+    jp HintOilReady
 UseBottleForOil:
     ld a,[wBottle]
     and a
     ld hl,DemoTextNeedBottle
     jp z,ShowHint
-    ld a,[wMechanisms]
-    bit 1,a
-    ld hl,DemoTextNeedValve
-    jp z,ShowHint
+    ld a,[wPuzzleBits]
+    bit 3,a
+    jp z,HintNeedPipe
+    bit 4,a
+    jp z,HintNeedFilter
     ld a,[wPuzzleBits+1]
     bit 5,a
     jp z,HintNeedRinse
     bit 6,a
     jp z,HintNeedVent
+    ld a,[wMechanisms]
+    bit 1,a
+    ld hl,DemoTextNeedValve
+    jp z,ShowHint
     ld a,[wInventory]
     bit 1,a
     jp nz,HintHaveItem
@@ -1110,6 +1129,9 @@ UseBottleForOil:
     jp Collect
 
 GiveLantern:
+    ld a,[wBolt]
+    and a
+    jp z,LanternBehindDoor
     ld a,[wInventory]
     bit 2,a
     jp nz,HintHaveItem
@@ -1118,7 +1140,7 @@ GiveLantern:
     jr nz,.recover
     ld a,[wPuzzleBits+2]
     bit 0,a
-    jp z,HintNeedLid
+    jp z,Puzzle16
     ld hl,DemoTextNeedWick
     jp ShowHint
 .recover:
@@ -1126,6 +1148,9 @@ GiveLantern:
     ld hl,DemoTextGotLantern
     jp Collect
 UseWick:
+    ld a,[wBolt]
+    and a
+    jp z,LanternBehindDoor
     ld a,[wMechanisms]
     bit 2,a
     ld hl,DemoTextNeedWick
@@ -1147,35 +1172,58 @@ Collect:
     ld [wInventory],a
     jp ShowHint
 OpenBolt:
-    ld a,[wBolt]
-    and a
-    jr nz,.open
     ld a,[wPuzzleBits]
     bit 5,a
-    jp z,HintNeedCord
-    jp HintNeedWeight
-.open:
-    ld hl,DemoTextBoltOpen
-    jp ShowHint
+    jp z,Puzzle5
+    ld a,[wMechanisms]
+    bit 6,a
+    jp z,HintNeedWeight
+    ld a,[wBolt]
+    and a
+    jp nz,HintStoreKeyUsed
+    ld hl,wSupplies
+    bit 3,[hl]
+    jp nz,HintHaveItem
+    set 3,[hl]
+    jp HintGotStoreKey
 UseWeight:
     ld a,[wPuzzleBits]
     bit 5,a
     jp z,HintNeedCord
     ld hl,wSupplies
     res 1,[hl]
-    ld a,1
-    ld [wBolt],a
-    ld hl,DemoTextBoltOpen
-    jp ShowHint
+    ld hl,wMechanisms
+    set 6,[hl]
+    jp HintStoreKeyReady
 TakeWeight:
-    ld a,[wBolt]
-    and a
+    ld a,[wMechanisms]
+    bit 6,a
     jp nz,HintHaveItem
     ld hl,wSupplies
     bit 1,[hl]
     jp nz,HintHaveItem
     set 1,[hl]
     jp HintGotWeight
+InspectLanternCabinet:
+    ld a,[wBolt]
+    and a
+    jp z,HintCabinetLocked
+    jp HintCabinetAlreadyOpen
+UseStoreKey:
+    ld hl,wSupplies
+    res 3,[hl]
+    ld a,1
+    ld [wBolt],a
+    jp HintCabinetOpened
+LanternBehindDoor:
+    ld a,3
+    ld [wRoomSubject],a
+    jp HintLanternBehindDoor
+InspectStarLantern:
+    ld a,[wBolt]
+    and a
+    jp z,LanternBehindDoor
+    jp HintWrongLantern
 TakeCloth:
     ld a,[wPuzzleBits]
     bit 4,a
@@ -1191,6 +1239,9 @@ InspectFilter:
     jp z,HintNeedFilter
     jp HintFilterReady
 UseCloth:
+    ld a,[wPuzzleBits]
+    bit 3,a
+    jp z,HintNeedPipe
     ld hl,wSupplies
     res 0,[hl]
     ld hl,wPuzzleBits
@@ -2033,28 +2084,24 @@ BuildImage:
     cp ST_HIDE
     jr z, .dark
     cp ST_CLEAR
-    jr z,.ending
+    jp z,.ending
     cp ST_CAUGHT
-    jr z,.caught
+    jp z,.caught
     cp ST_INTRO
     jr nz,.pose
     ld hl, DEMO_CELL_COUNT*4+2 ; the innkeeper in the safe hub
     ld a,[wIntroPage]
     and a
-    jr nz,.view
+    jp nz,.view
     inc hl ; same room before the innkeeper speaks
-    jr .view
+    jp .view
 .pose:
     ld a,[wPaused]
     and a
     jr nz,.ordinary
     ld a,[wMenu]
-    cp MENU_PUZZLE_START+12
-    jr z,.subject
-    cp MENU_PUZZLE_START+2
-    jr z,.subject
     cp MENU_PUZZLE_START
-    jr z,.subject
+    jr nc,.subject
     and a
     jr nz,.ordinary
     ld a,[wHint]
@@ -2068,6 +2115,21 @@ BuildImage:
     jr z,.ordinary
     dec a
     ld c,a
+    ld a,[wLocation]
+    cp FINAL_RITE
+    jr nz,.normalSubject
+    ld a,c
+    and a
+    jr nz,.normalSubject
+    ld a,[wPuzzleBits+1]
+    bit 2,a
+    jr z,.normalSubject
+    ld hl,DemoRitePlacedView
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    jr .view
+.normalSubject:
     ld a,[wLocation]
     add a
     ld hl,DemoRoomSubjectViews
@@ -2199,6 +2261,16 @@ BuildImage:
     cp MENU_PUZZLE_START+12
     jr z,.drawerCursor
     cp MENU_PUZZLE_START+2
+    jr z,.drawerCursor
+    cp MENU_PUZZLE_START+3
+    jr z,.drawerCursor
+    cp MENU_PUZZLE_START+5
+    jr z,.drawerCursor
+    cp MENU_PUZZLE_START+6
+    jr z,.drawerCursor
+    cp MENU_PUZZLE_START+14
+    jr z,.drawerCursor
+    cp MENU_PUZZLE_START+16
     jr z,.drawerCursor
     cp MENU_ITEM_SELECT
     ld a,[wCursor]
