@@ -421,7 +421,7 @@ class PrototypeViewTests(unittest.TestCase):
         for room,(panel,facing) in RESIDENTS.items():
             self.assertNotIn((room,facing),MODEL['DOOR_ART'])
             from puzzles import CLUES
-            self.assertEqual(len((MODEL['TEXT'] | CLUES)[panel]),3 if panel == 'GuestStaff' or panel.startswith('AnnexGuestTalk') else 4)
+            self.assertEqual(len((MODEL['TEXT'] | CLUES)[panel]),3 if panel == 'GuestStaff' or (panel.startswith('AnnexGuestTalk') and panel != 'AnnexGuestTalk7') else 4)
 
     def test_room_characters_use_full_body_cutouts_without_hiding_room_props(self):
         from PIL import Image, ImageChops
@@ -487,7 +487,10 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(len(local),128)
             self.assertTrue(all(MODEL['GLOBAL_TO_LOCAL'][c]==i for i,c in enumerate(local) if c!=MODEL['NO_CELL']))
         self.assertEqual(counts[0],9)
-        self.assertEqual(len(RELOCATED_ROOMS),6)
+        self.assertEqual(len(RELOCATED_ROOMS),7)
+        self.assertTrue({4,8,15} <= RELOCATED_ROOMS.keys())
+        for cell in (4,8,15):
+            self.assertGreaterEqual(CELLS[cell][1],17)
         for old,new in RELOCATED_ROOMS.items():
             self.assertIn(old,ROOM_SPECS);self.assertIn(new,ROOM_SPECS)
         # Global index 255 is a real cell, not a wall sentinel.

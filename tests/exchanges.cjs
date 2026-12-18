@@ -3,7 +3,10 @@ const fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');
 const rom=fs.readFileSync(path.join(root,'build/yomotsu-yadori.gb'));
 const sym=fs.readFileSync(path.join(root,'obj/yomotsu-yadori.sym'),'utf8');
-const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$','m'))[1],16);
+const entry=name=>{const m=sym.match(new RegExp('^([0-9a-f]+):([0-9a-f]+) '+name+'$','m'));return [parseInt(m[1],16),parseInt(m[2],16)]};
+const addr=name=>entry(name)[1];
+const romOffset=name=>{const [bank,a]=entry(name);return bank?bank*0x4000+a-0x4000:a};
+const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
 (async()=>{
  const vendor=path.join(root,'web/vendor');
  const emu=await require(path.join(vendor,'binjgb.js'))({locateFile:()=> 'data:application/wasm;base64,'+fs.readFileSync(path.join(vendor,'binjgb.wasm')).toString('base64')});
@@ -18,7 +21,17 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  run(20);
  for(let i=0;i<5;i++)press('A');
  assert.equal(get('wState'),0);
- const noGhosts=()=>{set('wGhostCount',0);set('wGhostMode',0);set('wGhostMode2',0)};
+ // This deterministic route deliberately disables the pursuing ghosts.
+ // A region entry can already have switched to chase before the fixture
+ // disables them, so normalize the test state at a visible-frame boundary.
+ const noGhosts=()=>{
+  const read=a=>emu._emulator_read_mem(e,a);
+  for(let guard=0;read(0xff44)<80||read(0xff44)>90;guard++){
+   assert.ok(guard<310);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
+  }
+  set('wGhostCount',0);set('wGhostMode',0);set('wGhostMode2',0);
+  set('wGhostWarn',0);set('wGhostWarn2',0);set('wState',0);set('wDirty',1);
+ };
  const face=direction=>{const d=(direction-get('wFacing')+4)%4;if(d)press(['','right','down','left'][d]);assert.equal(get('wFacing'),direction)};
  const neighbors=cell=>Array.from({length:4},(_,d)=>get('MapNeighbors',cell*4+d));
  const advance=direction=>{if(!get('wStamina')){run(80);assert.ok(get('wStamina')>0)};face(direction);press('up');};
@@ -52,6 +65,24 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const done=i=>(get('wExchangeDone',i>>3)>>(i&7))&1;
  const trade=(i,c)=>{assert.equal(held(i),1);inspect(c,0);use(c,11+i,2);assert.equal(held(i),1,'wrong target preserves amenity');use(c,11+i,0);assert.equal(held(i),0);assert.equal(done(i),1);inspect(c,0)};
  const verifyClosets=process.argv.includes('--closets');
+ const lorePanel=(global,target,name)=>{
+  if(verifyClosets)return;
+  const inventory=get('wInventory'),returned=get('wReturned'),exchange=get('wExchangeDone');
+  inspect(localId(global),target);
+  const read=a=>emu._emulator_read_mem(e,a);
+  for(let guard=0;read(0xff44)<148||read(0xff44)>151;guard++){
+   assert.ok(guard<310,'LCD reaches mid-VBlank');
+   emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
+  }
+  const map=(read(0xff40)&8)?0x9c00:0x9800;
+  const actual=Buffer.from(Array.from({length:200},(_,i)=>read(map+(8+Math.floor(i/20))*32+i%20)));
+  const offset=romOffset('DemoText'+name);
+  assert.deepEqual(actual,rom.subarray(offset,offset+200),name+' displayed after the real inspection');
+  assert.deepEqual([get('wInventory'),get('wReturned'),get('wExchangeDone')],[inventory,returned,exchange],'lore is informational only');
+ };
+ for(const [target,name] of ['LoreInn','LorePurification','LoreBody','LoreNewGhosts'].entries())lorePanel(80,target,name);
+ lorePanel(81,3,'LoreRelics');
+
  const checkCloset=(i,cell,source,sourceTarget,gate,direction,required)=>{
   if(!verifyClosets)return;
   const mask=1<<i;
@@ -74,6 +105,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
   inspect(cell,3);assert.equal(get('wState'),3,'closet remains usable after retry');press('A');run(20);
  };
  enter(1,82,0,0);
+ lorePanel(156,0,'AnnexGuestTalk1');lorePanel(156,2,'LoreOldHint1');lorePanel(162,2,'LoreMeal');lorePanel(162,3,'LoreMatchRelic');
  checkCloset(0,4,50,1,82,0,0);
  inspect(48,1);use(79,11,0);assert.equal(held(0),1,'ordinary guest does not accept exchange');trade(0,47);
  retry();enter(1,82,0,0);assert.equal(done(0),1);inspect(48,1);assert.equal(held(0),0);
@@ -81,17 +113,20 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  use(5,9,0);puzzle(5,0,0,2,1);inspect(5,0);use(4,4,0);assert.equal(get('wInventory'),1);
  retry();enter(1,82,0,0);inspect(4,0);assert.equal(get('wInventory'),1,'unreturned match is recoverable');
  returnHub(38,2,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
+ lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
  checkCloset(1,8,32,1,84,1,1);
  inspect(9,0);use(10,5,2);inspect(10,3);trade(1,77);
  puzzle(8,0,2);use(8,7,0);puzzle(8,0,1);inspect(8,0);use(8,5,0);assert.equal(get('wInventory'),3);
  retry();assert.equal(get('wBottle'),1,'empty reusable bottle survives loss of unreturned oil');enter(2,84,1,1);use(8,5,0);assert.equal(get('wInventory'),3,'unreturned oil is recoverable');
  returnHub(54,3,3);enter(3,85,3,3);
+ lorePanel(246,0,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
  checkCloset(2,13,35,1,85,3,3);
  inspect(24,1);puzzle(13,0,0,1);use(13,8,0);inspect(13,0);trade(2,84);
  puzzle(14,0,1);inspect(14,0);
  use(15,10,2);puzzle(15,0,2);use(15,6,0);assert.equal(get('wInventory'),7);
  retry();enter(3,85,3,3);inspect(15,0);assert.equal(get('wInventory'),7,'unreturned lantern is recoverable');
  returnHub(17,3,7);enter(4,86,0,7);
+ lorePanel(312,0,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');
  checkCloset(3,99,31,2,86,0,7);
  inspect(27,1);trade(3,26);use(99,16,0);puzzle(99,0,1);
  puzzle(100,0,1);puzzle(97,2,1,0,1);inspect(97,0);

@@ -715,8 +715,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wCaughtHostEnabled',0);
   setVal('wHeartHostEnabled',0);
 
-  for (const [cell,mask] of [[160,3],[76,10],[4,12],[28,5],[3,1],[32,8],[31,4]]) {
-    checkPulse(cell,1,mask,false,cell===4 ? 2 : 0);
+  for (const [cell,mask] of [[160,3],[76,10],[163,12],[28,5],[3,1],[32,8],[31,4]]) {
+    checkPulse(cell,1,mask,false,cell===163 ? 2 : 0);
   }
   checkPulse(160,1,2,false,2,25); // north-east from a nearby corridor tile
   // Without moving either character, turn south: the north-west ghost now
@@ -839,7 +839,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     return [...rom.subarray(offset+1,offset+1+rom[offset])];
   };
   const checks = searchAt(32);
-  assert.ok(checks.includes(4) && checks.includes(30), 'visible room and T-junction are checked');
+  assert.ok(checks.includes(localId(163)) && checks.includes(30), 'visible room and T-junction are checked');
   const visited = [val('wGhostGoal')];
   for(let i=0;i<120 && val('wGhostMode')===4;i++) {
     setVal('wTimer',1); run(1);
@@ -862,11 +862,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.notEqual(val('wGhostGoal'),2,'patrol retargets on arrival');
   assert.equal(val('wTimer'),78,'patrol has the longer movement interval');
 
-  setupGhost(32,29,1,4,1,4); run(1);
+  setupGhost(32,29,1,163,1,4); run(1);
   assert.equal(val('wGhostMode'),4,'search does not use current position through a corner');
   assert.equal(val('wEnemy'),30);
   assert.equal(audioChannels()&8,0,'a moving ghost no longer plays noise footsteps');
-  assert.equal(val('wGhostGoal'),4,'search retains its assigned doorway');
+  assert.equal(val('wGhostGoal'),localId(163),'search retains its assigned doorway');
   setVal('wLocation',28); setVal('wGhostFacing',3); run(1);
   assert.equal(val('wGhostMode'),2,'rediscovery interrupts the search');
   assert.equal(val('wGhostGoal'),28);
@@ -1142,7 +1142,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // on a hearing roll; the key is never consumed.
   setVal('wMechanisms',1);
   for (const [enemy,seed,result,mode] of [
-    [32,113,128,1], [32,64,32,1], [32,2,1,3], [41,2,1,5],
+    [153,113,128,1], [153,64,32,1], [153,2,1,3], [155,2,1,5],
   ]) {
     setupGhost(4,enemy,0,41,245);
     setVal('wGhostRng',seed);
@@ -1153,11 +1153,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wInventory'),0,'a wrong combination never grants the match');
     if (mode===3) assert.equal(val('wGhostWarn'),1,'nearby hearing warns on wrong use too');
     if (mode===5) {
-      assert.equal(val('wGhostGoal'),32,'distant hearing only targets the doorway');
+      assert.equal(val('wGhostGoal'),localId(153),'distant hearing only targets the doorway');
       assert.equal(val('wGhostWarn'),0);
     }
   }
-  setupGhost(4,32,0,41,245);
+  setupGhost(4,153,0,41,245);
   setVal('wGhostRng',2);
   use(4,4,0);
   assert.equal(val('wGhostMode'),3,'compatible use can reveal the room as well');

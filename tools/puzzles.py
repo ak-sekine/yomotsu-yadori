@@ -303,3 +303,88 @@ for i,(room,source) in enumerate(LOCKED_CLOSETS):
                                'あければ かくれられそうだ。')
     CLUES[f'ClosetOpened{i}']=('おしいれの かぎを あけた。',
                                'これで かくれられそうだ。')
+
+
+# The inn's customs are learned through ordinary guests and furniture.
+# Preserve every earlier puzzle hint by moving the replaced dialogue to
+# the desk in the same room. Lore never changes inventory or progress.
+LORE_GUESTS = {
+    1: ('「このやどの しょくじは',' からだの なかから',' このよの けがれを はらう」'),
+    3: ('「ゆに つかると からだの',' そとから このよの',' けがれが はらわれるんだ」'),
+    6: ('「ねむることで たましいの',' うちに しみついた このよの',' けがれを はらうんだよ」'),
+    10: ('「みっつの けがれを はらい',' ししゃの くにへ ゆく。',' それが このやどの やくめ」'),
+}
+LORE_MEMOS = {
+    162: ('LoreMeal', ('つくえの なかに メモが ある。','「しょくじは からだの うちの',' けがれを はらう したくだ。',' ししゃの ための たべもの」')),
+    222: ('LoreBath', ('つくえの なかに メモが ある。','「ゆあみは からだの そとの',' けがれを おとす したくだ。',' このよの ほこりを ながす」')),
+    276: ('LoreSleep', ('つくえの なかに メモが ある。','「ねむりは たましいの うちの',' けがれを はらう したくだ。',' あのよへ ゆく まえに」')),
+    316: ('LoreFarewell', ('つくえの なかに メモが ある。','「しょくじ、ゆあみ、ねむり。',' したくを おえた ししゃは',' ふねに のり あのよへ ゆく」')),
+    80: ('LoreInn', ('つくえの なかに メモが ある。','「たまゆらの やど。',' ししゃが このよの けがれを',' はらう ための やど」')),
+}
+CLUES.update({
+    'LoreNewGhosts': ('かけじくの うらに メモが ある。','「あくりょうは きたばかりで',' このよへの しがらみが つよい。',' やどで すごせば うすれる」'),
+    'LorePurification': ('しょうじの さんに メモが ある。','「けがれが はらわれれば',' あくりょうも ふつうの きゃくに。',' やがて あのよへ たびだつ」'),
+    'LoreBody': ('ゆのみの したに メモが ある。','「いきた ひとの からだを',' うばっても いきかえれない。',' そのことを おかみは つたえた」'),
+})
+for n,lines in LORE_GUESTS.items():
+    room=ANNEX_GUEST_ROOMS[n]
+    talk=f'AnnexGuestTalk{n}'
+    clue=f'LoreOldHint{n}'
+    CLUES[clue]=('つくえの なかに メモが ある。',*CLUES[talk])
+    CLUES[talk]=lines
+    targets=list(ROOM_TARGETS[room])
+    assert targets[2]==DESK
+    targets[2]=t('つくえ',clue,'note-desk')
+    ROOM_TARGETS[room]=tuple(targets)
+
+for room,(clue,lines) in LORE_MEMOS.items():
+    CLUES[clue]=lines
+    targets=list(ROOM_TARGETS[room])
+    slot=0 if room==80 else 2
+    assert targets[slot]==DESK
+    targets[slot]=t('つくえ',clue,'note-desk')
+    ROOM_TARGETS[room]=tuple(targets)
+
+# A quiet room in the mother house supplies the underlying rules without
+# exposing the player to danger or requiring these notes to be read.
+ROOM_TARGETS[80]=(ROOM_TARGETS[80][0],
+                 t('しょうじ','LorePurification','note-shoji'),
+                 t('ゆのみ','LoreBody','note-cup'),
+                 t('かけじく','LoreNewGhosts','note-scroll'))
+
+# The three protected relics connect to the living world; ordinary
+# matches, oil and lanterns cannot serve in the return rite.
+CLUES.update({
+    'LoreRelics': ('つくえの なかに メモが ある。','「このよに つながる マッチ、',' とうゆ、とうろう。',' やどの おくに ふういんした」'),
+    'LoreMatchRelic': ('ゆのみの したに メモが ある。','「しまの はこの マッチは',' このよへ みちびく ひを ともす。',' ふつうの ひとは ちがう」'),
+    'LoreOilRelic': ('ゆのみの したに メモが ある。','「やまの かめの とうゆは',' このよの ひを たもちつづける。',' ふつうの あぶらとは ちがう」'),
+    'LoreLanternRelic': ('ゆのみの したに メモが ある。','「つきの とうろうは',' このよへ みちびく ひを やどす。',' ふつうの とうろうとは ちがう」'),
+    'LoreRelicsReason': ('ゆのみの したに メモが ある。','「ししゃは あのよへ おくられる。',' このよへ さそう ひは きんじる。',' みっつは おくに ふういんした」'),
+})
+for room,clue,slot in ((162,'LoreMatchRelic',3),
+                        (222,'LoreOilRelic',3),(276,'LoreLanternRelic',3),
+                        (316,'LoreRelicsReason',3)):
+    targets=list(ROOM_TARGETS[room])
+    assert targets[slot]==CUP
+    targets[slot]=t('ゆのみ',clue,'note-cup')
+    ROOM_TARGETS[room]=tuple(targets)
+# The first room already teaches the inn's purpose; use a nonessential
+# furnishing in another safe guest room to introduce the sealed relics.
+ROOM_TARGETS[81]=(*ROOM_TARGETS[81][:3],t('とだな','LoreRelics','note-shelf'))
+CLUES['LoreRelics']=('とだなに メモが ある。',*CLUES['LoreRelics'][1:])
+
+# The innkeeper is also a deceased guest: service in the inn is penance
+# in lieu of hell. A fellow guest recounts what they heard; the specific
+# offense is intentionally left undescribed.
+CLUES['LoreHostDuty']=('「おかみは いきていた ころに',
+                      ' つみを おかしたんだとさ。',
+                      ' じごくへ いく かわりに',
+                      ' このやどで はたらいてる」')
+# Preserve the preceding guest's wick clue on a nearby shelf; this
+# conversation then reveals a little of the innkeeper's past.
+CLUES['LoreWickRoute']=('たなに メモが おいてある。',*CLUES['AnnexGuestTalk7'])
+CLUES['AnnexGuestTalk7']=CLUES['LoreHostDuty']
+targets=list(ROOM_TARGETS[277])
+assert targets[1]==SHELF
+targets[1]=t('たな','LoreWickRoute','note-shelf')
+ROOM_TARGETS[277]=tuple(targets)
