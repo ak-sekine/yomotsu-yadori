@@ -392,12 +392,17 @@ def direction_room(cell, facing):
     fixtures = [(door, ROOM_SPECS[cell][1])]
     if cell in CLOSETS:
         fixtures.append((CLOSETS[cell], 'closet'))
-    if cell in (99,100):
-        fixtures.append(((door+2)%4, 'shoji'))
-    if cell in PROPS and PROPS[cell][1] in ('notice','bolt'):
-        fixtures.append(((door+2)%4, PROPS[cell][1]))
-    elif cell not in PROPS and cell not in ROOM_CHARACTERS and cell not in (0,HUB_START):
-        fixtures.append(((door+2)%4,'shoji'))
+    # A shoji listed as an inspectable furnishing is always an actual
+    # window on a fixed wall. Hidden notes are not drawn until inspection.
+    labels={label for label,_,_ in ROOM_TARGETS.get(cell,())}
+    available=[d for d in ((door+2)%4,(door+1)%4,(door+3)%4)
+               if d not in {heading for heading,_ in fixtures}]
+    if 'しょうじ' in labels or (cell not in PROPS and cell not in ROOM_CHARACTERS and cell not in (0,HUB_START)):
+        if available:
+            fixtures.append((available.pop(0),'shoji'))
+    if 'かけじく' in labels and cell != HUB_HOST:
+        if available:
+            fixtures.append((available.pop(0),'notice'))
     visible = {0:[], 1:[], 3:[]}
     for heading,kind in fixtures:
         rel = (heading-facing)%4
@@ -438,6 +443,59 @@ def room_subjects(cell):
 def subject_scene(cell, subject):
     # An inspection close-up shows only the selected subject.
     im = room_scene(cell, inspected=False, default_window=False)
+    # Keep the art of an ordinary furnishing identical whether it
+    # contains a clue or not. The examined paper's full text appears
+    # below it, and players cannot identify clues by the object image.
+    subject = {'note-desk':'desk','note-shelf':'shelf','note-shoji':'shoji',
+               'note-scroll':'notice','note-cup':'teacup','note-tray':'tray'}.get(subject,subject)
+    if subject in (
+            'teacup','tray','linen-basket','bottle-cabinet','weight-box','wick-desk','altar'):
+        # Use the same photo-derived materials for the furniture, with
+        # the found article revealed only by an inspection.
+        d=ImageDraw.Draw(im)
+        def cup(x,y):
+            d.polygon(((x,y+5),(x+24,y+5),(x+21,y+27),(x+4,y+27)),fill=3)
+            d.polygon(((x+2,y+6),(x+22,y+6),(x+19,y+25),(x+6,y+25)),fill=1)
+            d.ellipse((x,y,x+24,y+10),fill=3)
+            d.ellipse((x+3,y+2,x+21,y+7),fill=2)
+            d.line((x+6,y+13,x+19,y+13),fill=2)
+            d.line((x+7,y+23,x+18,y+23),fill=2)
+        if subject == 'teacup':
+            cup(68,24)
+        elif subject == 'tray':
+            d.ellipse((48,30,112,54),fill=3)
+            d.ellipse((52,33,108,50),fill=2)
+        elif subject == 'wick-desk':
+            art=room_fixture('desk').resize((64,39),Image.Resampling.NEAREST)
+            im.paste(art,(48,18))
+            d.line(((63,29),(72,25),(83,28),(96,24)),fill=0,width=3)
+            d.line(((63,30),(72,26),(83,29),(96,25)),fill=3,width=1)
+        elif subject == 'bottle-cabinet':
+            im.paste(room_fixture('shelf').resize((58,43),Image.Resampling.NEAREST),(51,13))
+            bottle=room_fixture('bottle').resize((17,24),Image.Resampling.NEAREST)
+            im.paste(bottle,(72,28))
+        elif subject=='linen-basket':
+            d.ellipse((54,27,106,43),fill=3)
+            d.polygon(((54,35),(106,35),(99,55),(61,55)),fill=3)
+            im.paste(photo('wainscot',(40,14)),(60,38))
+            linen=room_fixture('linen').resize((37,21),Image.Resampling.NEAREST)
+            im.paste(linen,(62,22))
+            d.line((55,38,105,38),fill=3,width=2)
+        elif subject=='weight-box':
+            d.rectangle((48,27,112,56),fill=3)
+            im.paste(photo('wainscot',(60,24)),(50,30))
+            d.rectangle((53,30,107,46),fill=3)
+            d.ellipse((76,24,85,33),outline=0,width=2)
+            d.polygon(((76,32),(85,32),(92,43),(69,43)),fill=2,outline=3)
+            d.line((49,47,111,47),fill=3,width=2)
+        else:
+            # The ritual charm is mounted on the altar, not a loose menu item.
+            d.rectangle((55,33,105,53),fill=3)
+            im.paste(photo('wainscot',(46,15)),(57,36))
+            d.rectangle((70,11,90,34),fill=0,outline=3)
+            d.line((80,15,80,29),fill=2,width=2)
+            d.line((75,20,85,20),fill=2)
+        return im
     if subject == 'keybox':
         # Wood from the existing photographic materials, with a round tag
         # socket and the three knobs visibly belonging to one apparatus.
@@ -796,7 +854,7 @@ def generate(out):
         # of choices, instead of a separate top-level latch target.
         heading = {12:('とめぐが とびだしている。',), 0:('どの だんを あけようか。',),
                    2:('つまみが みっつ ある。',), 3:('そそぎぐちに ふたが ある。',),
-                   5:('ひもが みっつ ある。',), 6:('どの ながさに きろうか。',),
+                   5:('ひもが みっつ ある。',), 6:('とうろうの しんが あった。',),
                    14:('うえに くうきの せんが ある。',), 16:('とうろうに ふたが ある。',)}.get(i,())
         game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success

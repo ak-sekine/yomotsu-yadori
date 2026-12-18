@@ -82,11 +82,11 @@ LANDMARKS = {
     (16,4): (2,'alcove'), (19,2): (1,'alcove'),
 }
 # For inspect menus, props are normally placed at the first nearby solid edge.
-PROPS = {1:('RoomNote','notice'),3:('LaundryNote','notice'),4:('Laundry','matches'),
-         5:('MatchKey','key'),6:('KitchenNote','hearth'),7:('KitchenNote','notice'),
+PROPS = {1:('RoomNote','shelf'),3:('LaundryNote','desk'),4:('Laundry','matches'),
+         5:('MatchKey','key'),6:('KitchenNote','hearth'),7:('KitchenNote','shelf'),
          8:('Oil','jars'),9:('Bottle','bottle'),11:('OldNote','notice'),13:('Bolt','shelf'),
          14:('LanternCheck','shelf'),15:('Lantern','lantern'),
-         HUB_HOST:('Host','desk'),FINAL_PREP:('FinalPrep','notice'),FINAL_RITE:('Rite','lantern')}
+         HUB_HOST:('Host','desk'),FINAL_PREP:('FinalPrep','shelf'),FINAL_RITE:('Rite','lantern')}
 # The innkeeper is a separate scripted resident. Ordinary guests do not move.
 # room: (dialogue key, facing from which the seated figure is visible)
 RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1)}
@@ -176,8 +176,8 @@ TEXT = {
     'Host4': ('「みおくりとうが ひらいた。',' おくの へやで おくりびを',' ともせば このよへ かえれる」',),
     'RiteMissing': ('おくりびの どうぐが','まだ そろっていない。',),
     'RoomNote': (' はこの ふだ',),
-    'ReadRoom': ('「しまの はこに マッチ。',' むじの はこは から」',),
-    'ReadLaundry': ('「どうぐべやの はこの かぎは',' きたがわの きゃくしつに」',),
+    'ReadRoom': ('たなに メモが おいてある。','「しまの はこに マッチ。',' むじの はこは から」',),
+    'ReadLaundry': ('つくえの なかに メモが ある。','「どうぐべやの はこの かぎは',' きたがわの きゃくしつに」',),
     'MatchKey': (' はこの かぎ',),
     'GotMatchKey': ('はこの かぎを ひろった。',),
     'MatchKeyUsed': ('はこの かぎは もう つかった。',),
@@ -185,18 +185,18 @@ TEXT = {
     'MatchLocked': ('しまの はこには','かぎが かかっている。',),
     'WrongMatch': ('むじの はこは からだ。',),
     'GotMatch': ('マッチを とった。','おもやへ もちかえろう。',),
-    'ReadKitchen': ('「あぶらは やまの しるし。',' なみの かめには みず。',' あきびんは ものおきに」',),
-    'GotBottle': ('あきびんを とった。','これで あぶらを はこべる。',),
+    'ReadKitchen': ('つくえの なかに メモが ある。','「あぶらは やまの しるし。',' なみの かめには みず。',' あきびんは ものおきに」',),
+    'GotBottle': ('とだなの なかに','あきびんが あった。','びんを とった。',),
     'NeedBottle': ('あぶらを いれる','あきびんが ひつようだ。',),
     'OilValve': (' あぶらの せん',),
     'ValveOpen': ('あぶらの せんを ひらいた。',),
     'NeedValve': ('かめの あぶらの せんが','しまっている。',),
     'WrongOil': ('かめの なかみは みずだ。',),
     'GotOil': ('あぶらを びんに いれた。','おもやへ もちかえろう。',),
-    'ReadOld': ('「くらの かぎは どうぐべやの',' とだなに ある。',' しんは きゃくしつに ある」',),
+    'ReadOld': ('かけじくの うらに メモが ある。','「くらの かぎは どうぐべやの',' とだなに ある。',' しんは きゃくしつに ある」',),
     'BoltOpen': ('かけがねを はずした。','とうろうの くらが ひらいた。',),
     'LanternCheck': (' とうろうの しん',),
-    'WickReady': ('とうろうの しんを とった。',),
+    'WickReady': ('つくえから きりそろえた','とうろうの しんを とった。',),
     'NeedWick': ('とうろうに しんが ない。','きゅうかんで さがそう。',),
     'GotLantern': ('しんを つけて とうろうを','とった。 おもやへ もどろう。',),
     'FinalPrep': (' ひともしの かけがね',),

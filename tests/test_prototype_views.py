@@ -440,6 +440,33 @@ class PrototypeViewTests(unittest.TestCase):
                         no_prop = render(cell)
                     self.assertIsNotNone(ImageChops.difference(scene,no_prop).getbbox())
 
+    def test_inspection_targets_are_furnishings_not_discovered_notes(self):
+        from puzzles import ROOM_TARGETS, CLUES
+        # Every room retains four distinct object choices. Information is
+        # revealed by inspecting a furnishing, not by a spoiler menu label.
+        self.assertEqual(len(ROOM_TARGETS),29)
+        for cell,targets in ROOM_TARGETS.items():
+            with self.subTest(cell=cell):
+                labels=[entry[0] for entry in targets]
+                self.assertEqual(len(set(labels)),4)
+                self.assertFalse(any('メモ' in label or 'の ふだ' in label or label in (
+                    'あきびん','あぶらを こす ぬの','おおきい おもり','とうろうの しん',
+                    'やどちょう','やどの ちず','おくりびの おふだ') for label in labels))
+        cases=((0,1,'ゆのみ','DrawerClue','note-cup'),
+               (18,1,'つくえ','KnobClue','note-desk'),
+               (19,1,'しょうじ','CatchClue','note-shoji'),
+               (5,3,'ゆのみ','Cup','teacup'),
+               (0,3,'しょうじ','Screen','shoji'),
+               (9,0,'とだな','TakeBottle','bottle-cabinet'),
+               (10,3,'かご','TakeCloth','linen-basket'),
+               (14,0,'つくえ','PrepareWick','wick-desk'),
+               (24,1,'どうぐばこ','TakeWeight','weight-box'))
+        for room,index,label,handler,art in cases:
+            self.assertEqual(ROOM_TARGETS[room][index],(label,handler,art))
+        for clue in ('DrawerClue','KnobClue','CatchClue','CordClue','WickClue','StandClue'):
+            self.assertIn('メモ', CLUES[clue][0])
+            self.assertLessEqual(len(CLUES[clue]),4)
+
     def test_interactables_and_hiding_spaces_are_drawn_on_solid_walls(self):
         facing = MODEL['PROP_FACES'] | MODEL['HIDE_FACES']
         for cell,direction in facing.items():
