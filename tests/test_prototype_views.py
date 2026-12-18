@@ -96,7 +96,7 @@ class PrototypeViewTests(unittest.TestCase):
                     'paperlight','spirit'):
             sample=photo(key,(16,24))
             self.assertEqual(set(sample.tobytes()),{0,1,2,3},key)
-        self.assertEqual(len({seated_character(key,34)[0].tobytes() for key in SEATED_CHARACTERS}),4)
+        self.assertEqual(len({seated_character(key,34)[0].tobytes() for key in SEATED_CHARACTERS}),6)
         for room in MODEL['ROOM_SPECS']:
             image=MODEL['room_scene'](room)
             self.assertEqual(image.size,(160,64))
@@ -349,7 +349,7 @@ class PrototypeViewTests(unittest.TestCase):
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 102)
+        self.assertEqual(len(CELLS), 104)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -372,11 +372,17 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(MODEL['next_step'](cell,other),255)
         self.assertEqual({c for c in PROPS if region[c]==0},{81})
         self.assertEqual(MODEL['SPAWNS'][0],255)
+        for room,entry in ((102,85),(103,84)):
+            self.assertEqual(region[room],0)
+            self.assertEqual(MODEL['neighbor'](CELLS[entry],2),room)
+            self.assertEqual(MODEL['neighbor'](CELLS[room],0),entry)
+            self.assertIsNotNone(path_between(80,room,0))
+            self.assertIn(room,CLOSETS)
 
     def test_only_rooms_have_commands_and_each_has_a_real_partition(self):
         from stages import AT, CLOSETS, DOORS, PROPS, ROOM_SPECS
         neighbor, sight = MODEL['neighbor'], MODEL['sight_neighbor']
-        self.assertEqual(len(ROOM_SPECS), 29)
+        self.assertEqual(len(ROOM_SPECS), 31)
         self.assertTrue(set(CLOSETS) | set(PROPS) <= ROOM_SPECS.keys())
         self.assertEqual(len(DOORS), len(ROOM_SPECS))
         for cell,(entry,_) in ROOM_SPECS.items():
@@ -409,12 +415,13 @@ class PrototypeViewTests(unittest.TestCase):
 
     def test_talkable_guests_stay_inside_rooms(self):
         from stages import RESIDENTS, ROOM_SPECS, SPAWNS
-        self.assertEqual(len(RESIDENTS),3)
+        self.assertEqual(len(RESIDENTS),5)
         self.assertTrue(RESIDENTS.keys() <= ROOM_SPECS.keys())
         self.assertFalse(RESIDENTS.keys() & set(SPAWNS))
         for room,(panel,facing) in RESIDENTS.items():
             self.assertNotIn((room,facing),MODEL['DOOR_ART'])
-            self.assertEqual(len(MODEL['TEXT'][panel]),3 if panel == 'GuestStaff' else 4)
+            from puzzles import CLUES
+            self.assertEqual(len((MODEL['TEXT'] | CLUES)[panel]),3 if panel == 'GuestStaff' else 4)
 
     def test_room_characters_use_full_body_cutouts_without_hiding_room_props(self):
         from PIL import Image, ImageChops
@@ -444,7 +451,7 @@ class PrototypeViewTests(unittest.TestCase):
         from puzzles import ROOM_TARGETS, CLUES
         # Every room retains four distinct object choices. Information is
         # revealed by inspecting a furnishing, not by a spoiler menu label.
-        self.assertEqual(len(ROOM_TARGETS),29)
+        self.assertEqual(len(ROOM_TARGETS),31)
         for cell,targets in ROOM_TARGETS.items():
             with self.subTest(cell=cell):
                 labels=[entry[0] for entry in targets]

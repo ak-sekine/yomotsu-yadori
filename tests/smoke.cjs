@@ -192,7 +192,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
   const menuRooms = Array.from({length:neighbors.length/4},(_,cell)=>cell).filter(cell=>roomExit(cell)!==255);
-  assert.equal(menuRooms.length,29);
+  assert.equal(menuRooms.length,31);
   const firstInspectMenu=rom[romOffset("LocationTargets")+menuRooms[0]];
   for (const room of menuRooms) {
     const menu=rom[romOffset('LocationTargets')+room];
@@ -286,7 +286,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hidden = val('wState')===3;
     const targets = rom.readUInt16LE(romOffset('DemoRoomSubjectViews')+2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
-    const apparatusMenu = val('wMenu') === 37 + 29 + val('wPuzzleId');
+    const apparatusMenu = val('wMenu') === 37 + menuRooms.length + val('wPuzzleId');
     let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
     if(subject && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
@@ -1095,7 +1095,18 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(24);
 
   const safe = () => { setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
-  route(83,84); through(1,84); panelShows('GateLocked');
+  // New hub rooms teach the rules before any unsafe wing unlocks.
+  route(83,82,85,102); check(102); panelShows('GuestHubHide'); verifyView();
+  check(102,2); panelShows('HubStaminaClue');
+  check(102,3); panelShows('HubCrystalClue');
+  check(102,1); assert.equal(val('wState'),3); assert.equal(val('wGhostMode'),0);
+  press('A'); run(24); assert.equal(val('wState'),0);
+  route(85,82,83,84,103); check(103); panelShows('GuestHubNoise'); verifyView();
+  check(103,2); panelShows('HubNoiseClue');
+  check(103,3); panelShows('HubWarningClue');
+  assert.equal(val('wInventory'),0); assert.equal(val('wReturned'),0);
+  assert.equal(val('wGhostMode'),0,'both guest rooms belong to safe hub');
+  route(84); through(1,84); panelShows('GateLocked');
   route(83,82,85); through(3,85); panelShows('OilGateLocked');
   route(82,83,86); through(0,86); panelShows('FinalLocked');
   route(83,82); through(0,38,1); shot('chapter-one-entry');

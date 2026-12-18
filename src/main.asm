@@ -85,7 +85,7 @@ DEF CRYSTAL_CLOSEST_FRAMES EQU 16
 DEF HEARTBEAT_RANGE EQU 6
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
-DEF DEMO_CELL_COUNT EQU 102
+DEF DEMO_CELL_COUNT EQU 104
 DEF HUB_START EQU 80
 DEF HUB_HOST EQU 81
 DEF FINAL_RITE EQU 98
@@ -925,13 +925,17 @@ MenuDefinition:
 
 InspectResident:
     ld a,[wLocation]
+    ld hl,ResidentPanelBanks
+    call OffsetHL
+    ld b,[hl]
+    ld a,[wLocation]
     add a
     ld hl,ResidentPanels
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
     ld l,a
-    jp ShowHint
+    jp ShowBankedHint
 
 InspectHost:
     ld a,[wReturned]

@@ -35,23 +35,26 @@ CELLS += [p for p in ring(0)+ring(7)+ring(14)+[(6,0),(6,4),(13,0),(13,4)]
 # Append cells to keep the chapter/test room IDs stable. Each region
 # is a separate map: this composite coordinate plane is only for rendering.
 HUB_START, HUB_HOST = 80, 81
+HUB_GUEST_WEST, HUB_GUEST_EAST = 102, 103
 FINAL_PREP, FINAL_RITE = 97, 98
 CELLS += [(30,5),(31,5),(30,4),(31,4),(32,4),(29,4),(31,3),
           (34,4),(35,4),(36,4),(37,4),(37,3),(37,2),(36,2),(35,2),
           (34,2),(34,3),(36,1),(38,3),
-          (35,5),(38,2),(35,1)]
+          (35,5),(38,2),(35,1),
+          (29,5),(32,5)]
 ROOM_SPECS.update({
     HUB_START: ((30,4),'fusuma'), HUB_HOST: ((31,4),'wooddoor'),
     FINAL_PREP: ((36,2),'wooddoor'), FINAL_RITE: ((37,3),'fusuma'),
     99: ((35,4),'fusuma'), 100: ((37,2),'wooddoor'), 101: ((35,2),'fusuma'),
+    HUB_GUEST_WEST: ((29,4),'fusuma'), HUB_GUEST_EAST: ((32,4),'fusuma'),
 })
 # Tatami guest rooms, not the adjoining workrooms or empty storage rooms.
-GUEST_ROOMS = frozenset((0, 1, 5, 14, 16, 20, 23, HUB_START))
+GUEST_ROOMS = frozenset((0, 1, 5, 14, 16, 20, 23, HUB_START, HUB_GUEST_WEST, HUB_GUEST_EAST))
 AT = {p:i for i,p in enumerate(CELLS)}
 def wing(x):
     return 1 if x <= 6 else 2 if x <= 13 else 3
 REGIONS = [wing(ROOM_SPECS[i][0][0] if i in ROOM_SPECS else x)
-           if i < HUB_START else 0 if i < 87 else 4
+           if i < HUB_START else 0 if i < 87 or i in (HUB_GUEST_WEST,HUB_GUEST_EAST) else 4
            for i,(x,_) in enumerate(CELLS)]
 DOORS = {frozenset((CELLS[i], entry)):kind for i,(entry,kind) in ROOM_SPECS.items()}
 # (hub cell, direction), (stage cell, return direction), prerequisite mask.
@@ -66,7 +69,7 @@ for home,stage,need in GATES:
     PORTALS[home] = (*stage,need)
     PORTALS[stage] = (*home,0)
 SPAWNS = (255,5,10,16,95)
-CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2, **{i:0 for i in range(18,25)}}
+CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2,HUB_GUEST_WEST:2,HUB_GUEST_EAST:2, **{i:0 for i in range(18,25)}}
 # Decorations are attached to a particular map cell and wall direction.
 # Each window belongs to the same solid wall from every camera angle.
 SHOJI_EDGES = {
@@ -89,7 +92,8 @@ PROPS = {1:('RoomNote','shelf'),3:('LaundryNote','desk'),4:('Laundry','matches')
          HUB_HOST:('Host','desk'),FINAL_PREP:('FinalPrep','shelf'),FINAL_RITE:('Rite','lantern')}
 # The innkeeper is a separate scripted resident. Ordinary guests do not move.
 # room: (dialogue key, facing from which the seated figure is visible)
-RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1)}
+RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1),
+             HUB_GUEST_WEST: ('GuestHubHide',2), HUB_GUEST_EAST: ('GuestHubNoise',2)}
 ARRIVALS = [
     'きゃくしつ。','きゃくしつ。',
     'ほんかんの ろうか。','せんたくべや。','どうぐべや。','となりの きゃくしつ。',
@@ -102,6 +106,8 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
         line = {82:'きゃくしつとうの とびら。',84:'ちゅうぼうとうの とびら。',
                 85:'きゅうかんへの とびら。',86:'みおくりとうの とびら。'}.get(i,'おもやに もどる とびら。')
     elif i == HUB_START:
+        line = 'おもやの きゃくしつ。'
+    elif i in (HUB_GUEST_WEST,HUB_GUEST_EAST):
         line = 'おもやの きゃくしつ。'
     elif i == HUB_HOST:
         line = 'ちょうば。'
@@ -135,7 +141,7 @@ TEXT = {
     'IntroHost':('おかみが そばに すわった。','「ここは しんだひとが',' ふねを まつ やどだよ。',' あんたは まだ いきてる」'),
     'IntroThreat':('「いきた からだを うばえば',' いきかえれると しんじる',' あくりょうが おそってくる。',' おもやには はいれないよ」'),
     'IntroReturn':('「おくりびで かえれるよ。',' マッチと あぶらと とうろうを',' おもやに もちかえりな。',' まずは きゃくしつとうだ」'),
-    'IntroCrystal':('おかみが たまを みせた。','「みぎしたの ひかる ほうに',' あくりょう。ちかいと はやい」','たまを にぎりしめた。'),
+    'IntroCrystal':('おかみが たまを みせた。','「みぎしたの ひかる ほうに',' あくりょう。ちかいと はやい」','ほかの きゃくにも きこう。'),
     'Commands': (' しらべる',' どうぐ'),
     'RoomCommands': (' しらべる',' どうぐ'),
     'NoTargets': ('たいしょうが ありません',),
@@ -170,7 +176,7 @@ TEXT = {
     'OldNote': (' くらの ふだ',),
     'Bolt': (' かけがね',),
     'Lantern': (' とうろう',),
-    'Host1': ('「きゃくしつとうの',' せんたくべやを みておいで。',' マッチを もちかえるんだよ」'),
+    'Host1': ('「おもやの きゃくにも ききな。',' それから きゃくしつとうの',' せんたくべやを みておいで。',' マッチを もちかえるんだよ」'),
     'Host2': ('「つぎは ちゅうぼうとうだ。',' とうゆを もちかえっておいで」'),
     'Host3': ('「きゅうかんが ひらいた。',' とうろうを もちかえっておいで」',),
     'Host4': ('「みおくりとうが ひらいた。',' おくの へやで おくりびを',' ともせば このよへ かえれる」',),

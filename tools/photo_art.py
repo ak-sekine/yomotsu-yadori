@@ -22,6 +22,8 @@ SEATED_CHARACTERS = {
     'laundry_guest': 'laundry-guest-photo.png',
     'staff_guest': 'staff-guest-photo.png',
     'old_guest': 'old-guest-photo.png',
+    'hub_hide_guest': 'old-guest-photo.png',
+    'hub_noise_guest': 'staff-guest-photo.png',
 }
 
 @lru_cache(maxsize=None)
@@ -87,6 +89,9 @@ def seated_character(kind, height):
     light = ImageOps.autocontrast(light,cutoff=2,mask=mask)
     tones = light.point([3 if n<52 else 2 if n<100 else 1 if n<172 else 0
                         for n in range(256)])
+    if kind.startswith('hub_'):
+        # Use a mirrored photo-based guest silhouette as a separate visitor.
+        tones,mask=ImageOps.mirror(tones),ImageOps.mirror(mask)
     return tones,mask
 
 

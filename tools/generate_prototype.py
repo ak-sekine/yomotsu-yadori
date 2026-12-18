@@ -307,7 +307,8 @@ for cell,heading in PORTALS:
     assert (cell,heading) not in ART and (cell,heading) not in SHOJI_WALLS
     DOOR_ART[cell,heading] = wall_art('wooddoor')
 ART.update(DOOR_ART)
-ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_guest'}
+ROOM_CHARACTERS = {HUB_HOST:'host',4:'laundry_guest',20:'staff_guest',23:'old_guest',
+                   102:'hub_hide_guest',103:'hub_noise_guest'}
 assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 
 
@@ -1085,6 +1086,7 @@ def generate(out):
               *[line for c,indices in subject_views.items() for line in
                  (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(4-len(indices))]))],
               'ResidentPanels:',dw([f'DemoText{RESIDENTS[c][0]}' if c in RESIDENTS else '0' for c in range(len(CELLS))]),
+              'ResidentPanelBanks:', '    db '+','.join(f'BANK(DemoText{RESIDENTS[c][0]})' if c in RESIDENTS else '0' for c in range(len(CELLS))),
               'DemoNeighbors:',db([neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoSightNeighbors:',db([sight_neighbor(p,d) for p in CELLS for d in range(4)]),
               'DemoRegions:',db(REGIONS),'DemoSpawns:',db(SPAWNS),
