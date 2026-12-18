@@ -1058,6 +1058,21 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wRoomSubject'),0,'turning does not show the innkeeper');
   }
   assert.equal(val('wFacing'),roomExit(81));
+  // A shelf inspection first describes finding the map, then advances
+  // to the four directions without re-opening the command menu.
+  const inspectHubMap = () => { keys('A','A','down','down','A'); run(24); panelShows('HubMapFound'); verifyView(); };
+  inspectHubMap();
+  assert.equal(val('wRoomSubject'),3);
+  assert.equal(val('wMenu'),0);
+  press('A'); run(24); panelShows('HubMap'); verifyView();
+  assert.equal(val('wRoomSubject'),3,'the map stays visible on the second page');
+  assert.equal(val('wMenu'),0);
+  press('right'); run(24);
+  inspectHubMap();
+  press('left'); run(24);
+  keys('A','A','down','down','A'); run(24); panelShows('HubMapFound');
+  press('A'); run(24); panelShows('HubMap');
+  assert.equal(val('wMenu'),0);
   const through = (facing,dest,mode=0) => {
     if (!val('wStamina')) run(76);
     face(facing); press('up'); run(25);

@@ -102,6 +102,7 @@ CLUES = {
     'Basin': ('おけは からだ。','そこだけ まだ ぬれている。',),
     'Tray': ('おぼんに まるい あとが','ふたつ ついている。',),
     'HubLedger': ('つくえに やどちょうが ある。','しんだ きゃくの なまえが','ならんでいる。','じぶんの なまえは ない。',),
+    'HubMapFound': ('たなの なかに','やどの ちずが はいっていた。'),
     'HubMap': ('きた きゃくしつとう','ひがし ちゅうぼうとう','にし きゅうかん','みなみ みおくりとう'),
     'HubCloset': ('とだなの なかは からだ。',),
 }
@@ -145,7 +146,7 @@ ROOM_TARGETS = {
     24:(CLOSET,t('どうぐばこ','TakeWeight','weight-box'),t('つくえ','WeightClue','note-desk'),LAMP),
     80:(DESK,SCREEN,CUP,SCROLL),
     81:(t('おかみ','InspectHost','person:host'),DESK,
-        t('たな','HubMap','note-shelf'),t('とだな','HubCloset','shelf')),
+        t('たな','HubMapFound','note-shelf'),t('とだな','HubCloset','shelf')),
     97:(t('さいだん','OpenFinalLatch','altar'),CLOSET,t('かね','Puzzle9','bells'),t('つくえ','BellClue','note-desk')),
     98:(t('とうろうの だい','InspectRite','ritual-stand'),CUP,SHELF,t('おぼん','FillClue','note-tray')),
     99:(t('しょうじ','Puzzle7','shoji'),t('つくえ','ShutterClue','note-desk'),CUP,TRAY),

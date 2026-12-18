@@ -702,8 +702,21 @@ Navigation:
     ld [wHint+1], a
     jp Refresh
 .action:
-    bit 4, b ; A opens the menu; never execute a command directly.
+    bit 4, b ; A advances a discovery message or opens the menu.
     ret z
+    ; The reference map is a second page of the shelf inspection.
+    ; Check the current bank and address instead of retaining a flag
+    ; that might survive turning, leaving the room, or retrying.
+    ld a,[wHintBank]
+    cp BANK(DemoTextHubMapFound)
+    jr nz,.commands
+    ld a,[wHint]
+    cp LOW(DemoTextHubMapFound)
+    jr nz,.commands
+    ld a,[wHint+1]
+    cp HIGH(DemoTextHubMapFound)
+    jp z,HintHubMap
+.commands:
     xor a
     ld [wRoomSubject],a
     ld [wCursor], a
