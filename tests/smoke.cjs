@@ -1179,11 +1179,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setupGhost(4,153,0,41,245);
   setVal('wGhostRng',2);
   use(4,21,0,{back:true});
-  panelShows('WrongTool');
+  assert.equal(val('wGhostMode'),3,'crystal use can be heard from outside');
   assert.equal(val('wHasCrystal'),1,'the crystal stays listed with other tools');
   assert.equal(val('wMechanisms'),1,'using the crystal never consumes the key');
   assert.equal(val('wInventory'),0,'using the crystal does not open the box');
-  assert.equal(val('wGhostRng'),2,'using the crystal does not roll for noise');
+  assert.equal(val('wGhostRng'),1,'using the crystal rolls once for noise');
   for (const [enemy,seed,result,mode] of [
     [153,113,128,1], [153,64,32,1], [153,2,1,3], [155,2,1,5],
   ]) {

@@ -1012,11 +1012,9 @@ UseOnTarget:
     ld [wMenu],a
     ld [wCommand],a
     ld [wPuzzleTool],a
-    ; The crystal only works passively. Unlike wrong combinations of
-    ; ordinary tools, using it on something does not disturb the room.
+    ; The crystal has no matching handler, but follows the usual
+    ; unsuccessful-use noise path. Its passive detector stays active.
     ld a,c
-    cp TOOL_CRYSTAL
-    jp z,HintWrongTool
     ld [wPuzzleTool],a
     ld hl,ToolTargets
 .scan:
