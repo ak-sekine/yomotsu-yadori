@@ -124,6 +124,20 @@ class PrototypeViewTests(unittest.TestCase):
                         self.assertEqual(r,b)
                 self.assertGreater(len(edge_backgrounds),0)
 
+    def test_wall_fixture_inspection_shows_detail_even_when_facing_away(self):
+        from PIL import ImageChops
+        for room,plain,clue in ((0,'shoji','note-shoji'),(11,'notice','note-scroll')):
+            heading=next(d for d,k in MODEL['room_fixtures'](room) if k==plain)
+            for facing in (heading,(heading+2)%4):
+                base=MODEL['direction_room'](room,facing)
+                scene=MODEL['subject_scene'](room,plain,facing)
+                self.assertIsNotNone(ImageChops.difference(base,scene).getbbox())
+                self.assertEqual(scene.tobytes(),MODEL['subject_scene'](room,clue,facing).tobytes())
+                detail=MODEL['fixture_closeup'](plain)
+                x=(160-detail.width)//2
+                self.assertEqual(scene.crop((x,8,x+detail.width,8+detail.height)).tobytes(),
+                                 detail.tobytes())
+
     def test_inspection_keeps_directional_architecture(self):
         from PIL import ImageChops
         from stages import ROOM_SPECS
@@ -136,7 +150,7 @@ class PrototypeViewTests(unittest.TestCase):
                     scene=inspect(room,subject,facing)
                     # Architectural targets are never duplicated in the
                     # foreground, and side-wall fixtures cannot disappear.
-                    if MODEL['canonical_subject'](subject) in ('closet','notice','shoji'):
+                    if MODEL['canonical_subject'](subject) == 'closet':
                         self.assertEqual(scene.tobytes(),original.tobytes())
                     else:
                         for box in ((0,0,18,64),(142,0,160,64)):

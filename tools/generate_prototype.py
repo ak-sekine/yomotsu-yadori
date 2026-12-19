@@ -696,13 +696,35 @@ def subject_art(subject):
     return im
 
 
+@lru_cache(maxsize=2)
+def fixture_closeup(kind):
+    # A framed detail of the installed fixture, not a second loose prop.
+    # A light inner edge separates its dark frame from the room.
+    size = (66,42) if kind == 'shoji' else (40,49)
+    art = room_fixture(kind).resize(size,Image.Resampling.NEAREST)
+    if kind == 'notice':
+        # The wall thumbnail cannot show the misty mountain described by
+        # the inspection text. Show it on the paper and keep silk borders.
+        art.paste(photo_mountain((28,25)).point([0,0,1,2]+[2]*252),(6,9))
+        draw=ImageDraw.Draw(art)
+        draw.line((3,4,36,4),fill=2,width=2)
+        draw.line((3,44,36,44),fill=3,width=2)
+    panel = Image.new('L',(size[0]+4,size[1]+4),3)
+    ImageDraw.Draw(panel).rectangle((1,1,panel.width-2,panel.height-2),outline=0)
+    panel.paste(art,(2,2))
+    return panel
+
+
 def subject_scene(cell, subject, facing):
     # Examining a subject never replaces the architectural background.
     base = direction_room(cell, facing)
     subject = canonical_subject(subject)
-    if subject in ('closet','shoji','notice'):
-        # These already have a fixed wall position; never add a second
-        # copy as a freestanding foreground object.
+    if subject == 'closet':
+        # Hiding switches to its own view; never add a loose closet.
+        return base
+    if subject in ('shoji','notice'):
+        detail = fixture_closeup(subject)
+        base.paste(detail,((VIEW_WIDTH-detail.width)//2,8))
         return base
     art = subject_art(subject)
     mask = art.point(lambda px: 0 if px==255 else 255)

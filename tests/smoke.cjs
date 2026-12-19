@@ -381,6 +381,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   assert.equal(val('wFacing'),2);
   assert.equal(val('wGhostMode'),0,'the hub starts safe');
+  for (const [target,text] of [[1,'Screen'],[3,'Scroll']]) {
+    check(80,target); panelShows(text); verifyView();
+    const active=read(symbol('wViewActive'))+(read(symbol('wViewActive')+1)<<8);
+    assert.notEqual(active,80*4+val('wFacing'),'the fixture inspection gets its own view');
+  }
+  press('right'); run(24); verifyView();
+  press('left'); run(24); verifyView();
+
   const sight = rom.subarray(romOffset('DemoSightNeighbors'),romOffset('DemoSightNeighbors')+neighbors.length);
   const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
     // Change test state while the game is waiting for VBlank, never
