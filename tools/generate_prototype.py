@@ -8,7 +8,7 @@ from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_CLOSETS
 from stages import REGION_TURNS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from photo_art import photo, teacup_photo, writing_desk_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -709,13 +709,21 @@ def subject_scene(cell, subject, facing):
     box = mask.getbbox()
     if box is None:
         return base
+    if subject in ('teacup','desk','wick-desk'):
+        # Trace the cutout in one DMG pixel, light against dark wood and
+        # dark against bright paper. Keep the photo's tones and the space
+        # between the desk legs; leave the room outside the edge alone.
+        edge = ImageChops.subtract(mask.filter(ImageFilter.MaxFilter(3)),mask)
+        contrasting = base.point([3,3,0,0]+[0]*252)
+        base.paste(contrasting,(0,0),edge)
+        base.paste(art,(0,0),mask)
+        return base
     # A large foreground cabinet etc. must not obscure the entire front
     # door or closet. Place it beside the fixture when facing that wall.
-    # Keep people and low desks centered; the gap under a desk and its
-    # low tabletop still expose the illustration behind it.
+    # People keep their centered, full-body rendering.
     front = any(heading==facing and kind in ('wooddoor','fusuma','closet')
                 for heading,kind in room_fixtures(cell))
-    if front and box[2]-box[0]>=40 and not subject.startswith('person:') and subject not in ('desk','wick-desk'):
+    if front and box[2]-box[0]>=40 and not subject.startswith('person:'):
         cropped = art.crop(box)
         alpha = mask.crop(box)
         w = min(54,cropped.width)

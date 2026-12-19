@@ -100,8 +100,29 @@ class PrototypeViewTests(unittest.TestCase):
                 desk=MODEL['subject_scene'](room,'desk',facing)
                 left,top,right,bottom=ImageChops.difference(base,desk).getbbox()
                 self.assertLessEqual(abs(left+right-160),2)
-                self.assertGreaterEqual(top,32)
+                self.assertGreaterEqual(top,31)  # one-pixel silhouette above tabletop
                 self.assertEqual(desk.getpixel((80,54)),base.getpixel((80,54)))
+
+    def test_cup_and_desk_outlines_contrast_without_changing_background(self):
+        from PIL import ImageFilter
+        for room,subject in ((0,'teacup'),(14,'wick-desk'),(81,'desk')):
+            art=MODEL['subject_art'](subject)
+            mask=art.point(lambda tone: 0 if tone==255 else 255)
+            dilated=mask.filter(ImageFilter.MaxFilter(3))
+            for facing in range(4):
+                base=MODEL['direction_room'](room,facing)
+                result=MODEL['subject_scene'](room,subject,facing)
+                edge_backgrounds=set()
+                for a,m,d,b,r in zip(art.tobytes(),mask.tobytes(),dilated.tobytes(),
+                                     base.tobytes(),result.tobytes()):
+                    if m:
+                        self.assertEqual(r,a)
+                    elif d:
+                        self.assertGreaterEqual(abs(r-b),2)
+                        edge_backgrounds.add(b<2)
+                    else:
+                        self.assertEqual(r,b)
+                self.assertGreater(len(edge_backgrounds),0)
 
     def test_inspection_keeps_directional_architecture(self):
         from PIL import ImageChops
