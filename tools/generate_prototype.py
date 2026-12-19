@@ -9,7 +9,7 @@ from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_RE
 from stages import REGION_TURNS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
-from photo_art import photo, teacup_photo, writing_desk_photo, bucket_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
+from photo_art import photo, teacup_photo, writing_desk_photo, bucket_photo, inspection_prop_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -519,57 +519,39 @@ def subject_art(subject):
     # Keep the appearance of the ordinary furniture identical whether
     # it contains a clue or not.
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),255)
-    if subject in (
-            'teacup','desk','tray','linen-basket','bottle-cabinet','weight-box','wick-desk','altar'):
-        # Use the same photo-derived materials for the furniture, with
-        # the found article revealed only by an inspection.
-        d=ImageDraw.Draw(im)
-        if subject == 'teacup':
-            cup,mask = teacup_photo()
-            im.paste(cup,((VIEW_WIDTH-cup.width)//2,54-cup.height),mask)
-        elif subject == 'tray':
-            d.ellipse((48,30,112,54),fill=3)
-            d.ellipse((52,33,108,50),fill=2)
-        elif subject in ('desk','wick-desk'):
-            art,mask = writing_desk_photo()
-            im.paste(art,((VIEW_WIDTH-art.width)//2,57-art.height),mask)
-            if subject == 'wick-desk':
-                d.line(((68,36),(75,35),(84,37),(92,36)),fill=3,width=2)
-        elif subject == 'bottle-cabinet':
-            im.paste(room_fixture('shelf').resize((58,43),Image.Resampling.NEAREST),(51,13))
-            bottle=room_fixture('bottle').resize((17,24),Image.Resampling.NEAREST)
-            im.paste(bottle,(72,28))
-        elif subject=='linen-basket':
-            d.ellipse((54,27,106,43),fill=3)
-            d.polygon(((54,35),(106,35),(99,55),(61,55)),fill=3)
-            im.paste(photo('wainscot',(40,14)),(60,38))
-            linen=room_fixture('linen').resize((37,21),Image.Resampling.NEAREST)
-            im.paste(linen,(62,22))
-            d.line((55,38,105,38),fill=3,width=2)
-        elif subject=='weight-box':
-            d.rectangle((48,27,112,56),fill=3)
-            im.paste(photo('wainscot',(60,24)),(50,30))
-            d.rectangle((53,30,107,46),fill=3)
-            d.ellipse((76,24,85,33),outline=0,width=2)
-            d.polygon(((76,32),(85,32),(92,43),(69,43)),fill=2,outline=3)
-            d.line((49,47,111,47),fill=3,width=2)
-        else:
-            # The ritual charm is mounted on the altar, not a loose menu item.
-            d.rectangle((55,33,105,53),fill=3)
-            im.paste(photo('wainscot',(46,15)),(57,36))
-            d.rectangle((70,11,90,34),fill=0,outline=3)
-            d.line((80,15,80,29),fill=2,width=2)
-            d.line((75,20,85,20),fill=2)
+    def place(kind,size,baseline=56):
+        art,mask=inspection_prop_photo(kind,size)
+        im.paste(art,((VIEW_WIDTH-art.width)//2,baseline-art.height),mask)
+
+    # Simple articles use photographic silhouettes; puzzle props below
+    # keep the readable marks, knobs and fittings over the photo base.
+    prop_sizes={'tray':(64,27), 'linen-basket':(57,34), 'weight':(30,38),
+                'bells':(65,42), 'windbreak':(62,42), 'altar':(54,48),
+                'wick':(61,23), 'weight-box':(61,41)}
+    if subject in prop_sizes:
+        place(subject,prop_sizes[subject])
+        return im
+    if subject == 'teacup':
+        cup,mask=teacup_photo()
+        im.paste(cup,((VIEW_WIDTH-cup.width)//2,54-cup.height),mask)
+        return im
+    if subject in ('desk','wick-desk'):
+        art,mask = writing_desk_photo()
+        im.paste(art,((VIEW_WIDTH-art.width)//2,57-art.height),mask)
+        if subject == 'wick-desk':
+            d=ImageDraw.Draw(im)
+            d.line(((68,36),(75,35),(84,37),(92,36)),fill=3,width=2)
+        return im
+    if subject == 'bottle-cabinet':
+        im.paste(room_fixture('shelf').resize((58,43),Image.Resampling.NEAREST),(51,13))
+        bottle=room_fixture('bottle').resize((17,24),Image.Resampling.NEAREST)
+        im.paste(bottle,(72,28))
         return im
     if subject == 'keybox':
         # Wood from the existing photographic materials, with a round tag
         # socket and the three knobs visibly belonging to one apparatus.
         d = ImageDraw.Draw(im)
-        d.polygon(((49,24),(60,17),(111,17),(122,24),(122,50),(49,50)),fill=3)
-        im.paste(photo('wainscot',(69,23)),(51,25))
-        im.paste(photo('floor',(51,6)),(60,18))
-        d.line((50,25,121,25),fill=3,width=2)
-        d.line((51,37,120,37),fill=3)
+        place('keybox',(70,39),55)
         d.ellipse((79,27,91,37),fill=3)
         d.ellipse((82,30,88,35),fill=1)
         for x in (63,85,107):
@@ -579,10 +561,7 @@ def subject_art(subject):
     if subject in ('weighted-cabinet','locked-cabinet'):
         # A cabinet, with the cord/weight mechanism attached to its door.
         d = ImageDraw.Draw(im)
-        d.rectangle((54,9,106,57), fill=3)
-        im.paste(photo('wainscot',(47,43)),(57,12))
-        d.rectangle((59,14,101,53),outline=3,width=2)
-        d.line((80,14,80,53),fill=3)
+        place('cabinet',(40,48),57)
         if subject == 'weighted-cabinet':
             for x,tone in ((64,0),(70,3),(76,2)):
                 d.line((x,12,x,33),fill=tone,width=2)
@@ -592,48 +571,16 @@ def subject_art(subject):
             d.rectangle((75,29,85,37),fill=2,outline=3)
             d.ellipse((79,32,81,34),fill=3)
         return im
-    if subject == 'wick':
-        im.paste(photo('wainscot',(60,22)),(50,30))
-        d = ImageDraw.Draw(im)
-        d.line(((58,44),(65,37),(78,39),(89,35),(100,39)),fill=0,width=3)
-        d.line(((58,45),(65,38),(78,40),(89,36),(100,40)),fill=3,width=1)
-        return im
     if subject == 'bucket':
         art,mask = bucket_photo()
         im.paste(art,((VIEW_WIDTH-art.width)//2,56-art.height),mask)
         return im
-    if subject in ('weight','bells','windbreak'):
-        d = ImageDraw.Draw(im)
-        if subject == 'weight':
-            d.ellipse((75,18,85,29),outline=3,width=2)
-            d.polygon(((75,28),(85,28),(94,53),(66,53)),fill=3)
-            im.paste(photo('oldplaster',(13,20)),(74,31))
-            d.line((73,50,86,50),fill=2)
-        elif subject == 'bells':
-            d.line((48,10,111,10),fill=3,width=3)
-            for x,y,w,h in ((66,20,27,28),(98,23,17,21)):
-                d.line((x,10,x,y),fill=3,width=2)
-                d.polygon(((x-w//5,y),(x+w//5,y),(x+w//2,y+h),(x-w//2,y+h)),fill=3)
-                d.polygon(((x-w//6,y+2),(x+w//6,y+2),(x+w//2-2,y+h-2),(x-w//2+2,y+h-2)),fill=2)
-                d.line((x-w//2,y+h,x+w//2,y+h),fill=3,width=2)
-                d.ellipse((x-2,y+h,x+2,y+h+4),fill=3)
-        else:
-            for x in (49,80):
-                d.rectangle((x,14,x+30,53),fill=3)
-                im.paste(photo('paperlight',(26,34)),(x+2,16))
-                d.line((x+2,34,x+28,34),fill=3)
-                d.line((x+2,53,x+2,57),fill=3,width=2)
-                d.line((x+28,53,x+28,57),fill=3,width=2)
-        return im
     if subject in ('ritual-stand','ritual-placed'):
-        im.paste(photo('wainscot',(56,15)),(52,39))
-        im.paste(photo('floor',(56,6)),(52,33))
-        d=ImageDraw.Draw(im)
-        d.rectangle((52,33,107,54),outline=3)
-        d.ellipse((68,34,91,39),outline=3)
+        place('stand',(56,24),55)
+        d = ImageDraw.Draw(im)
+        d.ellipse((68,33,91,39),outline=3)
         if subject == 'ritual-placed':
-            lantern=room_fixture('lantern').resize((24,27),Image.Resampling.NEAREST)
-            im.paste(lantern,(68,8))
+            place('lantern',(25,27),37)
         return im
     if subject == 'drawer':
         with Image.open(Path(__file__).resolve().parents[1]/'assets/views/drawer-photo.png') as source:
@@ -663,8 +610,8 @@ def subject_art(subject):
             ImageDraw.Draw(mask).polygon(((10,0),(35,0),(40,8),(46,16),(45,35),(39,38),(6,38),(0,33),(0,16),(6,8)),fill=255)
             im.paste(art,(57,17),mask)
         else:
-            art = room_fixture({'box':'matches', 'lantern':'lantern'}[kind]).resize((61,38),Image.Resampling.NEAREST)
-            im.paste(art,(50,18))
+            place('matchbox' if kind=='box' else 'lantern',
+                  (61,33) if kind=='box' else (48,45),56)
         dr = ImageDraw.Draw(im)
         if kind=='box':
             dr.rectangle((72,31,90,40),fill=1,outline=3)
@@ -712,6 +659,25 @@ def fixture_closeup(kind):
     return panel
 
 
+@lru_cache(maxsize=None)
+def centered_subject(subject):
+    art_canvas_size=(VIEW_WIDTH,VIEW_HEIGHT)
+    art = subject_art(subject)
+    mask = art.point(lambda px: 0 if px==255 else 255)
+    box = mask.getbbox()
+    if box is None:
+        return None,None
+    # An examination is a centered view of its subject, regardless of
+    # which fixed door or other feature happens to be behind it.
+    art,mask=art.crop(box),mask.crop(box)
+    centered=Image.new('L',art_canvas_size,0)
+    silhouette=Image.new('L',art_canvas_size,0)
+    at=((VIEW_WIDTH-art.width)//2,box[1])
+    centered.paste(art,at)
+    silhouette.paste(mask,at)
+    return centered,silhouette
+
+
 def subject_scene(cell, subject, facing):
     # Examining a subject never replaces the architectural background.
     base = direction_room(cell, facing)
@@ -723,35 +689,12 @@ def subject_scene(cell, subject, facing):
         detail = fixture_closeup(subject)
         base.paste(detail,((VIEW_WIDTH-detail.width)//2,8))
         return base
-    art = subject_art(subject)
-    mask = art.point(lambda px: 0 if px==255 else 255)
-    box = mask.getbbox()
-    if box is None:
+    centered,silhouette=centered_subject(subject)
+    if centered is None:
         return base
-    if subject in ('teacup','desk','wick-desk','bucket'):
-        # Trace the cutout in one DMG pixel, light against dark wood and
-        # dark against bright paper. Keep the photo's tones and the space
-        # between the desk legs; leave the room outside the edge alone.
-        edge = ImageChops.subtract(mask.filter(ImageFilter.MaxFilter(3)),mask)
-        contrasting = base.point([3,3,0,0]+[0]*252)
-        base.paste(contrasting,(0,0),edge)
-        base.paste(art,(0,0),mask)
-        return base
-    # A large foreground cabinet etc. must not obscure the entire front
-    # door or closet. Place it beside the fixture when facing that wall.
-    # People keep their centered, full-body rendering.
-    front = any(heading==facing and kind in ('wooddoor','fusuma','closet')
-                for heading,kind in room_fixtures(cell))
-    if front and box[2]-box[0]>=40 and not subject.startswith('person:'):
-        cropped = art.crop(box)
-        alpha = mask.crop(box)
-        w = min(54,cropped.width)
-        h = max(1,round(cropped.height*w/cropped.width))
-        cropped=cropped.resize((w,h),Image.Resampling.NEAREST)
-        alpha=alpha.resize((w,h),Image.Resampling.NEAREST)
-        base.paste(cropped,(19,56-h),alpha)
-    else:
-        base.paste(art,(0,0),mask)
+    edge=ImageChops.subtract(silhouette.filter(ImageFilter.MaxFilter(3)),silhouette)
+    base.paste(base.point([3,3,0,0]+[0]*252),(0,0),edge)
+    base.paste(centered,(0,0),silhouette)
     return base
 
 

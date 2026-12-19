@@ -106,8 +106,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_cup_and_desk_outlines_contrast_without_changing_background(self):
         from PIL import ImageFilter
         for room,subject in ((0,'teacup'),(14,'wick-desk'),(81,'desk')):
-            art=MODEL['subject_art'](subject)
-            mask=art.point(lambda tone: 0 if tone==255 else 255)
+            art,mask=MODEL['centered_subject'](subject)
             dilated=mask.filter(ImageFilter.MaxFilter(3))
             for facing in range(4):
                 base=MODEL['direction_room'](room,facing)
@@ -123,6 +122,20 @@ class PrototypeViewTests(unittest.TestCase):
                     else:
                         self.assertEqual(r,b)
                 self.assertGreater(len(edge_backgrounds),0)
+
+    def test_all_room_inspection_subjects_are_centered(self):
+        from PIL import ImageChops
+        for room in MODEL['ROOM_SPECS']:
+            for target in MODEL['room_subjects'](room):
+                subject=MODEL['canonical_subject'](target)
+                if subject=='closet':
+                    continue  # fixed on its mapped wall; hiding is a different view
+                for facing in range(4):
+                    original=MODEL['direction_room'](room,facing)
+                    scene=MODEL['subject_scene'](room,target,facing)
+                    bounds=ImageChops.difference(scene,original).getbbox()
+                    self.assertIsNotNone(bounds,(room,target,facing))
+                    self.assertLessEqual(abs(bounds[0]+bounds[2]-160),3,(room,target,facing))
 
     def test_wall_fixture_inspection_shows_detail_even_when_facing_away(self):
         from PIL import ImageChops
@@ -171,12 +184,12 @@ class PrototypeViewTests(unittest.TestCase):
                         for box in ((0,0,18,64),(142,0,160,64)):
                             self.assertIsNone(ImageChops.difference(scene.crop(box),original.crop(box)).getbbox(),
                                               (room,subject,facing))
-        # A large object does not cover the right part of the doorway.
+        # A wide centered prop still leaves the top of the doorway visible.
         room=81
         facing=MODEL['doorway_heading'](room)
         original=draw(room,facing)
         scene=inspect(room,'shelf',facing)
-        self.assertEqual(scene.crop((94,8,104,48)).tobytes(),original.crop((94,8,104,48)).tobytes())
+        self.assertEqual(scene.crop((60,8,100,16)).tobytes(),original.crop((60,8,100,16)).tobytes())
 
     def test_fixed_illustrations_never_paint_the_entrance(self):
         from unittest.mock import patch

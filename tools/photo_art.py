@@ -135,6 +135,17 @@ def bucket_photo():
     return tones,mask
 
 
+@lru_cache(maxsize=None)
+def inspection_prop_photo(kind, size):
+    with Image.open(ASSETS / f'inspect-{kind}.png') as source:
+        art = source.convert('LA').resize(size,Image.Resampling.LANCZOS)
+    light, alpha = art.split()
+    mask = alpha.point(lambda a: 255 if a >= 128 else 0)
+    light = ImageOps.autocontrast(light,cutoff=1,mask=mask)
+    return light.point([3 if n<58 else 2 if n<122 else 1 if n<190 else 0
+                        for n in range(256)]),mask
+
+
 def mountain(size):
     return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)
 
