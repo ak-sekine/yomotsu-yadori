@@ -123,6 +123,18 @@ def writing_desk_photo():
     return tones,mask
 
 
+@lru_cache(maxsize=1)
+def bucket_photo():
+    with Image.open(ASSETS / 'bucket-photo.png') as source:
+        bucket = source.convert('LA').resize((46,31),Image.Resampling.LANCZOS)
+    light,alpha = bucket.split()
+    mask = alpha.point(lambda a: 255 if a >= 128 else 0)
+    light = ImageOps.autocontrast(light,cutoff=1,mask=mask)
+    tones = light.point([3 if n<62 else 2 if n<126 else 1 if n<190 else 0
+                         for n in range(256)])
+    return tones,mask
+
+
 def mountain(size):
     return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)
 

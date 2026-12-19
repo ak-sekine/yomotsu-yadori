@@ -138,6 +138,21 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertEqual(scene.crop((x,8,x+detail.width,8+detail.height)).tobytes(),
                                  detail.tobytes())
 
+    def test_bucket_is_centered_even_when_facing_large_fixtures(self):
+        from PIL import ImageChops
+        from photo_art import bucket_photo
+        art,mask = bucket_photo()
+        self.assertEqual({tone for tone,shown in zip(art.tobytes(),mask.tobytes()) if shown},{0,1,2,3})
+        self.assertEqual(mask.getpixel((0,0)),0)
+        for room in (3,6,7,10,22):
+            for facing in range(4):
+                base=MODEL['direction_room'](room,facing)
+                scene=MODEL['subject_scene'](room,'bucket',facing)
+                left,top,right,bottom=ImageChops.difference(base,scene).getbbox()
+                self.assertLessEqual(abs(left+right-160),2)
+                self.assertGreaterEqual(top,24)
+                self.assertLessEqual(bottom,57)
+
     def test_inspection_keeps_directional_architecture(self):
         from PIL import ImageChops
         from stages import ROOM_SPECS

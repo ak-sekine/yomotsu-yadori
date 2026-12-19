@@ -9,7 +9,7 @@ from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_RE
 from stages import REGION_TURNS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
-from photo_art import photo, teacup_photo, writing_desk_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
+from photo_art import photo, teacup_photo, writing_desk_photo, bucket_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -598,16 +598,13 @@ def subject_art(subject):
         d.line(((58,44),(65,37),(78,39),(89,35),(100,39)),fill=0,width=3)
         d.line(((58,45),(65,38),(78,40),(89,36),(100,40)),fill=3,width=1)
         return im
-    if subject in ('bucket','weight','bells','windbreak'):
-        d=ImageDraw.Draw(im)
-        if subject == 'bucket':
-            d.polygon(((61,27),(99,27),(95,54),(65,54)),fill=3)
-            im.paste(photo('wainscot',(29,22)),(66,30))
-            d.ellipse((59,20,101,32),fill=3)
-            d.ellipse((63,22,97,29),fill=1)
-            d.line((65,26,94,26),fill=0)
-            d.line((63,41,97,41),fill=3,width=2)
-        elif subject == 'weight':
+    if subject == 'bucket':
+        art,mask = bucket_photo()
+        im.paste(art,((VIEW_WIDTH-art.width)//2,56-art.height),mask)
+        return im
+    if subject in ('weight','bells','windbreak'):
+        d = ImageDraw.Draw(im)
+        if subject == 'weight':
             d.ellipse((75,18,85,29),outline=3,width=2)
             d.polygon(((75,28),(85,28),(94,53),(66,53)),fill=3)
             im.paste(photo('oldplaster',(13,20)),(74,31))
@@ -731,7 +728,7 @@ def subject_scene(cell, subject, facing):
     box = mask.getbbox()
     if box is None:
         return base
-    if subject in ('teacup','desk','wick-desk'):
+    if subject in ('teacup','desk','wick-desk','bucket'):
         # Trace the cutout in one DMG pixel, light against dark wood and
         # dark against bright paper. Keep the photo's tones and the space
         # between the desk legs; leave the room outside the edge alone.
