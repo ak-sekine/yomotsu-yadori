@@ -9,7 +9,7 @@ from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_RE
 from stages import REGION_TURNS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageDraw
-from photo_art import photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
+from photo_art import photo, teacup_photo, writing_desk_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -520,27 +520,21 @@ def subject_art(subject):
     # it contains a clue or not.
     im = Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),255)
     if subject in (
-            'teacup','tray','linen-basket','bottle-cabinet','weight-box','wick-desk','altar'):
+            'teacup','desk','tray','linen-basket','bottle-cabinet','weight-box','wick-desk','altar'):
         # Use the same photo-derived materials for the furniture, with
         # the found article revealed only by an inspection.
         d=ImageDraw.Draw(im)
-        def cup(x,y):
-            d.polygon(((x,y+5),(x+24,y+5),(x+21,y+27),(x+4,y+27)),fill=3)
-            d.polygon(((x+2,y+6),(x+22,y+6),(x+19,y+25),(x+6,y+25)),fill=1)
-            d.ellipse((x,y,x+24,y+10),fill=3)
-            d.ellipse((x+3,y+2,x+21,y+7),fill=2)
-            d.line((x+6,y+13,x+19,y+13),fill=2)
-            d.line((x+7,y+23,x+18,y+23),fill=2)
         if subject == 'teacup':
-            cup(68,24)
+            cup,mask = teacup_photo()
+            im.paste(cup,((VIEW_WIDTH-cup.width)//2,54-cup.height),mask)
         elif subject == 'tray':
             d.ellipse((48,30,112,54),fill=3)
             d.ellipse((52,33,108,50),fill=2)
-        elif subject == 'wick-desk':
-            art=room_fixture('desk').resize((64,39),Image.Resampling.NEAREST)
-            im.paste(art,(48,18))
-            d.line(((63,29),(72,25),(83,28),(96,24)),fill=0,width=3)
-            d.line(((63,30),(72,26),(83,29),(96,25)),fill=3,width=1)
+        elif subject in ('desk','wick-desk'):
+            art,mask = writing_desk_photo()
+            im.paste(art,((VIEW_WIDTH-art.width)//2,57-art.height),mask)
+            if subject == 'wick-desk':
+                d.line(((68,36),(75,35),(84,37),(92,36)),fill=3,width=2)
         elif subject == 'bottle-cabinet':
             im.paste(room_fixture('shelf').resize((58,43),Image.Resampling.NEAREST),(51,13))
             bottle=room_fixture('bottle').resize((17,24),Image.Resampling.NEAREST)
@@ -717,10 +711,11 @@ def subject_scene(cell, subject, facing):
         return base
     # A large foreground cabinet etc. must not obscure the entire front
     # door or closet. Place it beside the fixture when facing that wall.
-    # People keep their established centered, full-body rendering.
+    # Keep people and low desks centered; the gap under a desk and its
+    # low tabletop still expose the illustration behind it.
     front = any(heading==facing and kind in ('wooddoor','fusuma','closet')
                 for heading,kind in room_fixtures(cell))
-    if front and box[2]-box[0]>=40 and not subject.startswith('person:'):
+    if front and box[2]-box[0]>=40 and not subject.startswith('person:') and subject not in ('desk','wick-desk'):
         cropped = art.crop(box)
         alpha = mask.crop(box)
         w = min(54,cropped.width)

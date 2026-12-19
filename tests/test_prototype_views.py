@@ -76,6 +76,33 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(scene.crop((110,16,155,61)).tobytes(),
                          starting.crop((110,16,155,61)).tobytes())
 
+    def test_teacup_photo_has_four_tones_and_transparent_edges(self):
+        from photo_art import teacup_photo
+        art,mask = teacup_photo()
+        self.assertEqual(art.size,(22,34))
+        self.assertEqual({tone for tone, shown in zip(art.getdata(),mask.getdata()) if shown}, {0,1,2,3})
+        self.assertEqual(mask.getpixel((0,0)),0)
+        self.assertEqual(mask.getpixel((11,17)),255)
+        for facing in range(4):
+            inspect=MODEL['subject_scene']
+            self.assertEqual(inspect(0,'note-cup',facing).tobytes(),
+                             inspect(0,'teacup',facing).tobytes())
+
+    def test_desk_inspection_is_centered_and_keeps_room_visible(self):
+        from PIL import ImageChops
+        from photo_art import writing_desk_photo
+        art,mask=writing_desk_photo()
+        self.assertEqual(mask.getpixel((31,22)),0)
+        self.assertGreater(sum(a and g<2 for a,g in zip(mask.tobytes(),art.tobytes())),200)
+        for room in (0,14,81):
+            for facing in range(4):
+                base=MODEL['direction_room'](room,facing)
+                desk=MODEL['subject_scene'](room,'desk',facing)
+                left,top,right,bottom=ImageChops.difference(base,desk).getbbox()
+                self.assertLessEqual(abs(left+right-160),2)
+                self.assertGreaterEqual(top,32)
+                self.assertEqual(desk.getpixel((80,54)),base.getpixel((80,54)))
+
     def test_inspection_keeps_directional_architecture(self):
         from PIL import ImageChops
         from stages import ROOM_SPECS

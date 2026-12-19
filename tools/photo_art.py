@@ -95,6 +95,34 @@ def seated_character(kind, height):
     return tones,mask
 
 
+@lru_cache(maxsize=1)
+def teacup_photo():
+    # Quantize the ceramic separately from its transparent background.
+    # Keep the dark tea, bright lip and shaded foot distinct at DMG scale.
+    with Image.open(ASSETS / 'teacup-photo.png') as source:
+        cup = source.convert('LA').resize((22,34),Image.Resampling.LANCZOS)
+    light, alpha = cup.split()
+    mask = alpha.point(lambda a: 255 if a >= 128 else 0)
+    light = ImageOps.autocontrast(light, cutoff=1, mask=mask)
+    tones = light.point([3 if n<62 else 2 if n<128 else 1 if n<192 else 0
+                         for n in range(256)])
+    return tones,mask
+
+
+@lru_cache(maxsize=1)
+def writing_desk_photo():
+    # Separate the bright worn top, apron, and legs. Let the room show
+    # between the legs instead of drawing a solid dark rectangle.
+    with Image.open(ASSETS / 'writing-desk-photo.png') as source:
+        desk = source.convert('LA').resize((62,25),Image.Resampling.LANCZOS)
+    light,alpha = desk.split()
+    mask = alpha.point(lambda a: 255 if a >= 128 else 0)
+    light = ImageOps.autocontrast(light,cutoff=1,mask=mask)
+    tones=light.point([3 if n<31 else 2 if n<105 else 1 if n<185 else 0
+                       for n in range(256)])
+    return tones,mask
+
+
 def mountain(size):
     return four_tones(ImageOps.fit(_atlas('mountain-photo.png'),(400,160)),size)
 
