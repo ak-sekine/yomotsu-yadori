@@ -281,7 +281,7 @@ CLUES.update({
 from stages import LOCKED_CLOSETS
 CLOSET_KEYS = ('きゃくしつとう おしいれの かぎ','ちゅうぼうとう おしいれの かぎ',
                'きゅうかん おしいれの かぎ','みおくりとう おしいれの かぎ')
-TOOL_LABELS += CLOSET_KEYS
+TOOL_LABELS += CLOSET_KEYS + ('すいしょうだま',)
 for i,(room,source) in enumerate(LOCKED_CLOSETS):
     slot=3 # replace only secondary furnishings, never real puzzles
     assert ROOM_TARGETS[room][slot][1] in ('Shelf','Lamp','Tray')

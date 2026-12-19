@@ -48,7 +48,8 @@ DEF MENU_FINALPREP_CLOSET EQU MENU_ITEM_ALL+4
 DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
 DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
 DEF MENU_ITEM_SELECT EQU 36
-DEF TOOL_COUNT EQU 20
+DEF TOOL_CRYSTAL EQU 21
+DEF TOOL_COUNT EQU TOOL_CRYSTAL
 DEF BOX_KEY_BIT EQU 0
 DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
@@ -904,6 +905,8 @@ ToolAvailability:
     db 4
     dw wClosetKeys
     db 8
+    dw wHasCrystal
+    db 1 ; the crystal stays selectable alongside other tools
 ASSERT (@ - ToolAvailability) / 3 == TOOL_COUNT
 
 OpenToolList:
@@ -1004,11 +1007,17 @@ UseOnTarget:
     ld d,[hl]
     ld a,[wUseTool]
     ld c,a
-    ld [wPuzzleTool],a
     xor a
     ld [wUseTool],a
     ld [wMenu],a
     ld [wCommand],a
+    ld [wPuzzleTool],a
+    ; The crystal only works passively. Unlike wrong combinations of
+    ; ordinary tools, using it on something does not disturb the room.
+    ld a,c
+    cp TOOL_CRYSTAL
+    jp z,HintWrongTool
+    ld [wPuzzleTool],a
     ld hl,ToolTargets
 .scan:
     ld a,[hli]

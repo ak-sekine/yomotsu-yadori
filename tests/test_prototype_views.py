@@ -667,7 +667,8 @@ class PrototypeViewTests(unittest.TestCase):
         from collections import Counter
         self.assertEqual(Counter(REGIONS[c] for c in EXCHANGE_GUEST_ROOMS), {1:1,2:1,3:1,4:1})
         self.assertEqual(len(EXCHANGES),4)
-        self.assertEqual(len(TOOL_LABELS),20)
+        self.assertEqual(len(TOOL_LABELS),21)
+        self.assertEqual(TOOL_LABELS[-1],'すいしょうだま')
         self.assertEqual(len(ANNEX_GUEST_ROOMS)-len(EXCHANGE_GUEST_ROOMS),8)
         for c in ANNEX_GUEST_ROOMS:
             action=ROOM_TARGETS[c][0][1]

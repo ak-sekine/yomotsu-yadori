@@ -280,7 +280,7 @@ TEXT = {
     'FinalPrepCloset': (' ひともしの かけがね',' おしいれ'),
     'GuestCloset': (' きゃく',' おしいれ'),
     'ItemSelect': (),
-    'ItemNone': ('もちもの','すいしょうだま'),
+    'ItemNone': ('どうぐが ない。',),
     'ItemKey': ('もちもの','すいしょうだま','はこの かぎ'),
     'ItemMatch': ('すいしょうだま','マッチ'),
     'ItemOilOnly': ('すいしょうだま','あぶら'),
