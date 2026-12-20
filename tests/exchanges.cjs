@@ -133,6 +133,21 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  }
  inspect(3,3);
  use(1,15,1);puzzle(1,1,0);puzzle(1,1,1);
+ // Inspect the key box before inserting the tag, as a new player would.
+ place(5);
+ for(let d=0;d<4;d++){
+  face(d);lorePanel(5,0,'SocketDescription',true);
+  const read=a=>emu._emulator_read_mem(e,a);
+  const map=(read(0xff40)&8)?0x9c00:0x9800;
+  const rows=[[0x10,0x30,0x10,0x10,0x10,0x10,0x38,0],
+              [0x38,0x40,0x40,0x78,0x44,0x44,0x38,0]];
+  for(const [i,shape] of rows.entries()){
+   const tile=read(map+16*32+2+i);
+   assert.ok(tile<128,'hint digit uses a subject-private tile');
+   assert.deepEqual(Array.from({length:16},(_,j)=>read(((read(0xff40)&16)?0x8000:0x9000)+tile*16+j)),
+                    shape.flatMap(b=>[b,b]),'hint displays the actual digit in all room directions');
+  }
+ }
  use(5,9,0);puzzle(5,0,0,2,1);inspect(5,0);use(4,4,0);assert.equal(get('wInventory'),1);
  retry();enter(1,82,0,0);inspect(4,0);assert.equal(get('wInventory'),1,'unreturned match is recoverable');
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);

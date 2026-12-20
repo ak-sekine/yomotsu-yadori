@@ -1042,8 +1042,8 @@ def floor_map_arrows():
         yield sprite
 
 
-# Map-only 5×7 digits, placed in fixed private tiles so they do not
-# compete with the shared glyph/sprite budget used during exploration.
+# The map and numbered clues use 5×7 digits in scene-private slots,
+# leaving the shared glyph and sprite budget unchanged.
 FLOOR_DIGITS = (
     (0x38,0x44,0x4c,0x54,0x64,0x44,0x38,0),
     (0x10,0x30,0x10,0x10,0x10,0x10,0x38,0),
@@ -1076,6 +1076,10 @@ def generate(out):
     blank=solid(0)
     digit_tiles=[glyph(rows) for rows in FLOOR_DIGITS]
     digit_slot={tile_id:i for i,tile_id in enumerate(digit_tiles)}
+    # Numbered captions are shown only on the corresponding subject view.
+    # Reserve the same private slots in all four viewing directions.
+    numbered_subjects={'SocketDescription':(5,'keybox')}
+    numbered_caption_slots={}
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
     assert set(ROOM_TARGETS) == set(ROOM_SPECS)
@@ -1115,7 +1119,7 @@ def generate(out):
                     continue
                 if i>18:
                     raise ValueError(f'{name}: line too long: {line}')
-                if name.startswith('FloorName') and '0'<=ch<='9':
+                if (name.startswith('FloorName') or name in numbered_subjects) and '0'<=ch<='9':
                     mat[r*2+2][i]=digit_tiles[int(ch)]
                 else:
                     mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
@@ -1243,6 +1247,14 @@ def generate(out):
                         subject_scene_ids[frame]=len(scenes)
                         scenes.append(frame)
                     subject_views[cell].append(subject_scene_ids[frame])
+    reserved_view_tiles={}
+    for name,(cell,subject) in numbered_subjects.items():
+        local_digits=tuple(d for d in digit_tiles if d in captions[name])
+        numbered_caption_slots[name]={d:i for i,d in enumerate(local_digits)}
+        start=room_subjects(cell).index(subject)*4
+        for idx in subject_views[cell][start:start+4]:
+            assert idx not in reserved_view_tiles or reserved_view_tiles[idx]==local_digits
+            reserved_view_tiles[idx]=local_digits
     rite_placed_views = []
     for facing in range(4):
         rite_placed_views.append(len(scenes))
@@ -1320,16 +1332,19 @@ def generate(out):
             continue
         scene_names.append(f'DemoView{idx}')
         try:
-            scene=limit_local_tiles(scene,shared,pixels)
+            reserved=reserved_view_tiles.get(idx,())
+            scene=limit_local_tiles(scene,shared,pixels,limit=128-len(reserved))
         except ValueError as error:
             raise ValueError(f"View {idx}: {error}") from error
         local=sorted(set(scene)-shared.keys())
         if idx>=floor_view_bases[0]:
             assert set(digit_tiles).issubset(local)
             local=digit_tiles+[t for t in local if t not in digit_slot]
+        if reserved:
+            local=list(reserved)+[t for t in local if t not in reserved]
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))
-        view_data.setdefault(tuple(scene), (idx, local, []))[2].append(f'DemoView{idx}:')
+        view_data.setdefault((tuple(scene),reserved), (idx, local, []))[2].append(f'DemoView{idx}:')
     # Subjects are composed over multiple real room headings. Hundreds
     # of their private tiles also occur in the normal room/corridor
     # views. Store popular tiles once in a cross-bank dictionary rather
@@ -1363,7 +1378,7 @@ def generate(out):
         return '\n'.join('    db '+','.join(f'${x:02x}' if isinstance(x,int) else x
                                         for x in values[k:k+20])
                          for k in range(0,len(values),20))
-    for scene, (idx, local, labels) in view_data.items():
+    for (scene,_), (idx, local, labels) in view_data.items():
         owners={**shared, **{t:i for i,t in enumerate(local)}}
         parts += [f'SECTION "View {idx}", ROMX',*labels,
                   db([owners[k] for k in scene]),stream_db(compress_view(local))]
@@ -1554,7 +1569,8 @@ def generate(out):
     for i,(name,_) in enumerate(game_text.items()):
         if i%70 == 0:
             parts += [f'SECTION "Room and puzzle captions {i//70}", ROMX']
-        parts += [f'DemoText{name}:',db([shared[k] for k in captions[name]])]
+        glyph_slots={**shared,**numbered_caption_slots.get(name,{})}
+        parts += [f'DemoText{name}:',db([glyph_slots[k] for k in captions[name]])]
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text('\n'.join(parts)+'\n')
     print(f'{len(common)} shared tiles and up to {max(counts)} per view; {len(scenes)} views, {len(captions)} panels')
