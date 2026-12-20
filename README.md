@@ -57,3 +57,4 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory build/web
 `python3 -m pip install -r requirements.txt` の後に `make test` で実行できます。
 
 - [Pocket Sweeperから流用した部分と出典](docs/reuse-from-pocket-sweeper.md)
+- [BGMの出典・作成方法・権利確認](docs/music-sources.md)
