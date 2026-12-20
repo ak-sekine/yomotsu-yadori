@@ -1020,7 +1020,12 @@ def generate(out):
     floor_labels=list(dict.fromkeys(('',*floor_names.values())))
     floor_name_ids={label:i for i,label in enumerate(floor_labels)}
     floor_panels = {f'FloorName{i}':(label,) for i,label in enumerate(floor_labels)}
-    floor_panels.update({f'FloorTitle{i}':(title.ljust(15)+'↑きた',) for i,title in enumerate(FLOOR_MAP_TITLES)})
+    floor_titles={f'FloorTitle{i}':(title,) for i,title in enumerate(FLOOR_MAP_TITLES)}
+    floor_panels.update(floor_titles)
+    # A fixed cartographic north mark: solid arrowhead and N, separate
+    # from the sprite that tracks the player's facing.
+    map_north=(glyph((0,0x10,0x38,0x38,0x7c,0xfe,0x10,0x10)),
+               glyph((0,0x44,0x64,0x54,0x4c,0x44,0,0)))
     game_text = {**CLUES, **choices}
     for i,(_,options,sequence,success) in enumerate(PUZZLES):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
@@ -1050,6 +1055,8 @@ def generate(out):
                     raise ValueError(f'{name}: line too long: {line}')
                 mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
                 i+=1
+        if name in floor_titles:
+            mat[1][18],mat[2][18]=map_north
         captions[name]=sum(mat,[])
     def scene_tiles(im):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
