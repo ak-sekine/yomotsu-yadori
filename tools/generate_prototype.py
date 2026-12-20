@@ -977,6 +977,17 @@ def floor_map_art(region,scroll_x=0,scroll_y=0):
     return img
 
 
+def floor_map_arrows():
+    north=Image.new('L',(7,7),0)
+    draw=ImageDraw.Draw(north)
+    for y,radius in enumerate((0,1,2,3,1,1,1)):
+        draw.line((3-radius,y,3+radius,y),fill=3)
+    for heading in range(4):
+        sprite=Image.new('L',(8,8),0)
+        sprite.paste(north.rotate(-90*heading),(1,1))
+        yield sprite
+
+
 def generate(out):
     tw = {}
     def tile(pixels):
@@ -1124,11 +1135,7 @@ def generate(out):
                     rx, ry = ry, -rx
                 crystal_masks.append(relative_masks[rx,ry])
 
-    arrow=Image.new('L',(8,8),0)
-    pen=ImageDraw.Draw(arrow)
-    for y,(l,r) in enumerate(((3,4),(2,5),(1,6),(3,4),(3,4),(3,4)),1):
-        pen.line((l,y,r,y),fill=3)
-    arrows=[tile(arrow.rotate(-90*d).tobytes()) for d in range(4)]
+    arrows=[tile(arrow.tobytes()) for arrow in floor_map_arrows()]
     frame=Image.new('L',(8,8),0)
     pen=ImageDraw.Draw(frame)
     pen.line(((2,5),(2,2),(5,2)),fill=3)

@@ -131,7 +131,8 @@ FloorCompose:
     inc de
     ld hl,wFloorX
     call .coords
-    ; Four sprites give a bracket outside the selected 8x8 square.
+    ; Offset right/bottom corners by 9px to keep the same clearance
+    ; outside the grid lines, including the shared right/bottom edges.
     ld a,[wFloorOAM+4]
     sub 4
     ld b,a
@@ -142,21 +143,21 @@ FloorCompose:
     ld h,0
     call .corner
     ld a,c
-    add 8
+    add 9
     ld c,a
     ld h,$20 ; horizontal flip
     call .corner
     ld a,b
-    add 8
+    add 9
     ld b,a
     ; Store bottom-left before bottom-right, matching cursor test order.
     ld a,c
-    sub 8
+    sub 9
     ld c,a
     ld h,$40
     call .corner
     ld a,c
-    add 8
+    add 9
     ld c,a
     ld h,$60
 .corner:

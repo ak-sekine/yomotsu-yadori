@@ -123,6 +123,16 @@ class PrototypeViewTests(unittest.TestCase):
                         self.assertEqual(r,b)
                 self.assertGreater(len(edge_backgrounds),0)
 
+    def test_floor_map_arrows_use_seven_pixels_in_each_direction(self):
+        for arrow,tip,edges in zip(MODEL['floor_map_arrows'](),
+                                   ((4,1),(7,4),(4,7),(1,4)),
+                                   ((1,0),(0,1),(1,0),(0,1))):
+            self.assertEqual(arrow.getbbox(),(1,1,8,8))
+            x,y=tip
+            dx,dy=edges
+            self.assertEqual([arrow.getpixel((x+i*dx,y+i*dy)) for i in range(-3,4)],
+                             [0,0,0,3,0,0,0])
+
     def test_floor_maps_cover_the_inn_and_fit_the_display(self):
         names=MODEL['floor_map_names']()
         self.assertEqual(len(names),len(CELLS))

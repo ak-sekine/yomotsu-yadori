@@ -434,7 +434,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
                      rom.subarray(movedLabel,movedLabel+width*2));
     const cursorX=val('wFloorLeft')+(val('wFloorX')-val('wFloorScrollX'))*8+4;
     const cursorY=val('wFloorTop')+(val('wFloorY')-val('wFloorScrollY'))*8+12;
-    for (const [i,dx,dy,flip] of [[0,0,0,0],[1,8,0,0x20],[2,0,8,0x40],[3,8,8,0x60]]) {
+    for (const [i,dx,dy,flip] of [[0,0,0,0],[1,9,0,0x20],[2,0,9,0x40],[3,9,9,0x60]]) {
       assert.equal(read(0xfe00+44+4*i),cursorY+dy);
       assert.equal(read(0xfe00+45+4*i),cursorX+dx);
       assert.equal(read(0xfe00+47+4*i),flip);
