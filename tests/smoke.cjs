@@ -533,6 +533,47 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wFloorOpen'),0);
   }
 
+  // Successful steps select the cue for the traversed boundary, from
+  // either side of a room, without affecting the ghost-noise mechanic.
+  const movementCue=(from,heading,to,name,region=mapRegion(to))=>{
+    setupGhost(from,from,0,from,245);
+    setVal('wGhostCount',0); setVal('wGhostMode',0);
+    setVal('wFacing',heading);
+    if(name==='WoodSliderSound') setVal('wClosetOpened',1);
+    emu._set_joyp_up(e,1);
+    for(let i=0;i<6&&!val('wMoveSoundFrames');i++) run(1);
+    assert.equal(val('wLocation'),localId(to));
+    assert.equal(val('wMapRegion'),region);
+    const next=val('wMoveSoundNext')+(read(symbol('wMoveSoundNext')+1)<<8);
+    const cue=symbol(name);
+    assert.ok(next===cue+3 || next===cue+6,name+' triggered');
+    assert.ok(val('wMoveSoundFrames')>0);
+    assert.ok(read(0xff26)&8,'CH4 is producing the movement cue');
+    assert.equal(val('wActionNoise'),0);
+    if(region===0) assert.equal(val('wHubNative'),1,'BGM continues during a movement cue');
+    emu._set_joyp_up(e,0); run(16);
+    assert.equal(val('wMoveSoundFrames'),0);
+    assert.equal(read(0xff21),0,'movement cue silences CH4 when it ends');
+  };
+  movementCue(83,0,82,'FootstepSound');
+  movementCue(80,0,85,'FusumaSound');
+  movementCue(85,2,80,'FusumaSound');
+  movementCue(84,2,81,'WoodDoorSound');
+  movementCue(152,2,162,'WoodSliderSound');
+  movementCue(82,0,318,'WoodDoorSound');
+  setVal('wClosetOpened',0);
+  for (const [from,heading,key,stamina] of [
+      [82,0,'right',10], [84,1,'up',10], [80,0,'up',0], [152,2,'up',10]]) {
+    setupGhost(from,from,0,from,245);
+    setVal('wGhostCount',0); setVal('wGhostMode',0);
+    setVal('wFacing',heading); setVal('wStamina',stamina);
+    setVal('wStaminaWait',20); setVal('wReturned',0);
+    press(key);
+    assert.equal(val('wLocation'),localId(from));
+    assert.equal(val('wMoveSoundFrames'),0,'turns and blocked steps are silent');
+    assert.equal(read(0xff21),0);
+  }
+
   // A ghost can reach and capture the stationary player while the map
   // is open; only the map input is modal, not the world simulation.
   setupGhost(1,2,1,1,64,3);

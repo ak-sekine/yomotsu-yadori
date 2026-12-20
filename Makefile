@@ -37,7 +37,7 @@ test: web
 	$(PYTHON) tests/test_convert_bg.py
 	$(PYTHON) tests/test_prototype_views.py
 
-obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc include/hub-music.inc obj/hub_music_data.inc
+obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc include/hub-music.inc include/movement-sound.inc obj/hub_music_data.inc
 
 obj/hub_music_data.inc: tools/generate_hub_music.py
 	$(PYTHON) tools/generate_hub_music.py asm $@

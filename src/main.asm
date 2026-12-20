@@ -187,6 +187,8 @@ wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wSpiritDepth:: ds 1 ; pending OAM pose
 wSpiritActive:: ds 1 ; current OAM pose
 wActionNoise:: ds 1
+wMoveSoundFrames:: ds 1
+wMoveSoundNext:: ds 2
 wStamina:: ds 1
 wStaminaWait:: ds 1
 wViewActive:: ds 2
@@ -324,6 +326,7 @@ Main:
     call DrawStep
     ei
     call Input_Update
+    call MoveSoundTick
     call UpdateDemo
     call HubMusicTick
     call DecodeArtChunk
@@ -429,6 +432,7 @@ UpdateDemo:
     xor 1
     ld [wPaused], a
     call StopCaughtSound
+    call StopMoveSound
     call ResetHeartbeatRange
     jp Refresh
 .noPause:
@@ -902,6 +906,8 @@ UseGate:
     ld [wHint],a
     ld [wHint+1],a
     call ResetZone
+    ld a,2 ; the connecting doors are wooden
+    call PlayMoveSound
     ld a,[wGhostMode]
     and a
     jp nz,Refresh
@@ -997,6 +1003,9 @@ Navigation:
     dec [hl]
     ld a,STAMINA_REST_FRAMES
     ld [wStaminaWait],a
+    push bc
+    call PlayTraversalSound
+    pop bc
     ld a,b
     ld [wLocation], a
     xor a
@@ -2541,6 +2550,7 @@ Caught:
     ld a, ST_CAUGHT
     ld [wState], a
     call ResetHeartbeatRange
+    call StopMoveSound
     call CaughtSound
     jp Refresh
 
@@ -2568,6 +2578,7 @@ HiddenInput:
 ; 256 Hz, with a short body and a decay instead of a pitch sweep.
 SoundInit:
     xor a
+    ld [wMoveSoundFrames],a
     ld [wHeartHostEnabled],a
     ld [wHeartHostSerial],a
     ld [wHeartHostCue],a
@@ -2696,6 +2707,7 @@ HeartbeatControlStep:
     ret
 
 INCLUDE "heartbeat.inc"
+INCLUDE "movement-sound.inc"
 
 CaughtSound:
     ld a,1

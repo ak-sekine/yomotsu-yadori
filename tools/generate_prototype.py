@@ -1469,10 +1469,12 @@ def generate(out):
             ('MapRoomExits',128),('MapClosetFacing',128),('MapLocationTargets',128),
             ('MapResidentBanks',128),('MapResidentPanels',256),
             ('MapArrivalPanels',256),('MapCrystalXY',256),('MapHiddenViews',256),
-            ('MapRoomSubjectViews',256),('MapGlobalId',256),('MapPatrolCount',1),('MapPatrolList',128)]
+            ('MapRoomSubjectViews',256),('MapGlobalId',256),('MapPatrolCount',1),('MapPatrolList',128),('MapRoomDoorSound',128)]
     parts+=['SECTION "Active chapter map", WRAMX[$d000], BANK[1]', 'MapOverlay:']
     for name,n in arrays: parts += [f'{name}: ds {n}']
     parts += ['MapOverlayEnd:', 'ASSERT MapOverlayEnd-MapOverlay <= $1000']
+    door_sounds={'wooddoor':2,'fusuma':3,'lock-slider':4}
+    def room_sound(c): return door_sounds[ROOM_SPECS[c][1]] if c in ROOM_SPECS else 0
     def actual(c): return c!=NO_CELL
     def nbr(c,d): return local_id(neighbor(CELLS[c],d)) if actual(c) else 255
     def sight(c,d): return local_id(sight_neighbor(CELLS[c],d)) if actual(c) else 255
@@ -1497,6 +1499,7 @@ def generate(out):
                   dw([f'RoomSubject{c}' if c in subject_views else '0' for c in cells]),
                   dw([str(c) for c in cells]),
                   db([len(candidates),*candidates,*([255]*(LOCAL_CELL_COUNT-len(candidates)))]),
+                  db([room_sound(c) for c in cells]),
                   f'ASSERT @ - MapData{r} == MapOverlayEnd-MapOverlay']
         parts += [f'SECTION "Pursuit routes {r}", ROMX',f'DemoPursuit{r}:',
                   dw([f'DemoPath{c}' if actual(c) else f'DemoNoPath{r}' for c in cells]),
