@@ -6,7 +6,7 @@ import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_CLOSETS
-from stages import REGION_TURNS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
+from stages import REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from photo_art import photo, teacup_photo, writing_desk_photo, bucket_photo, inspection_prop_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
@@ -892,6 +892,70 @@ def limit_local_tiles(scene, shared, pixels, limit=128):
     raise ValueError('Scene cannot fit DMG tile budget without changing ink outlines')
 
 
+FLOOR_MAP_ROWS = 16
+FLOOR_MAP_TITLES = ('おもやの ちず','きゃくしつとうの ちず','ちゅうぼうとうの ちず',
+                    'きゅうかんの ちず','みおくりとうの ちず')
+
+def floor_map_layout(region):
+    members = [cell for cell,r in enumerate(REGIONS) if r==region]
+    left = min(WORLD_CELLS[c][0] for c in members)
+    top = min(WORLD_CELLS[c][1] for c in members)
+    coords={c:(WORLD_CELLS[c][0]-left,WORLD_CELLS[c][1]-top) for c in members}
+    width=max(x for x,y in coords.values())+1
+    height=max(y for x,y in coords.values())+1
+    step=min(10,(VIEW_WIDTH-4)//width,(FLOOR_MAP_ROWS*8-20)//height)
+    px=(VIEW_WIDTH-(width-1)*step-5)//2
+    py=16+(FLOOR_MAP_ROWS*8-16-(height-1)*step-5)//2
+    assert width<=21 and height<=21 and px>=1 and py>=17
+    return coords,(width,height,px,py,step)
+
+
+def floor_map_names():
+    names = {}
+    for region in range(len(FLOOR_MAP_TITLES)):
+        coords,_=floor_map_layout(region)
+        raw={c:ARRIVALS[c].removesuffix('。') for c in coords}
+        room_names=Counter(raw[c] for c in coords if c in ROOM_SPECS)
+        numbers=Counter()
+        for c in sorted(coords,key=lambda c:coords[c][::-1]):
+            name=raw[c]
+            if c in ROOM_SPECS and room_names[name]>1:
+                numbers[name]+=1
+                suffix=('','いち','に','さん','よん','ご','ろく','なな','はち','きゅう',
+                        'じゅう','じゅういち','じゅうに','じゅうさん','じゅうよん',
+                        'じゅうご','じゅうろく','じゅうなな','じゅうはち','じゅうきゅう')
+                name=f'{name} {suffix[numbers[name]]}'
+            names[c]=name
+    return names
+
+
+def floor_map_art(region):
+    coords,(_,_,px,py,step)=floor_map_layout(region)
+    img=Image.new('L',(VIEW_WIDTH,FLOOR_MAP_ROWS*8),0)
+    draw=ImageDraw.Draw(img)
+    for cell,(x,y) in coords.items():
+        a,b=px+x*step,py+y*step
+        for heading in range(4):
+            other=neighbor(CELLS[cell],heading)
+            if other not in coords:
+                continue
+            nx,ny=coords[other]
+            raw_edge=frozenset((CELLS[cell],CELLS[other]))
+            # Room entrances get a dark join distinct from the corridor.
+            draw.line((a+2,b+2,px+nx*step+2,py+ny*step+2),
+                      fill=3 if raw_edge in DOORS else 2)
+    for cell,(x,y) in coords.items():
+        a,b=px+x*step,py+y*step
+        if (cell,0) in PORTALS or any((cell,d) in PORTALS for d in (1,2,3)):
+            draw.rectangle((a,b,a+4,b+4),fill=3)
+            draw.point((a+2,b+2),fill=0)
+        elif cell in ROOM_SPECS:
+            draw.rectangle((a,b,a+4,b+4),fill=1,outline=2)
+        else:
+            draw.rectangle((a+1,b+1,a+3,b+3),fill=2)
+    return img
+
+
 def generate(out):
     tw = {}
     def tile(pixels):
@@ -914,6 +978,11 @@ def generate(out):
     assert all(len(targets) == 4 and len({t[0] for t in targets}) == 4 for targets in ROOM_TARGETS.values())
     choices = {f'Inspect{c}': tuple(' '+t[0] for t in targets) for c,targets in ROOM_TARGETS.items()}
     tool_rows = {f'ToolRow{i}': (' '+label,) for i,label in enumerate(TOOL_LABELS)}
+    floor_names=floor_map_names()
+    floor_labels=list(dict.fromkeys(('',*floor_names.values())))
+    floor_name_ids={label:i for i,label in enumerate(floor_labels)}
+    floor_panels = {f'FloorName{i}':(label,) for i,label in enumerate(floor_labels)}
+    floor_panels.update({f'FloorTitle{i}':(title.ljust(16)+'きた',) for i,title in enumerate(FLOOR_MAP_TITLES)})
     game_text = {**CLUES, **choices}
     for i,(_,options,sequence,success) in enumerate(PUZZLES):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
@@ -925,7 +994,7 @@ def generate(out):
                    14:('うえに くうきの せんが ある。',), 16:('とうろうに ふたが ある。',)}.get(i,())
         game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
-    for name, lines in {**TEXT, **game_text, **tool_rows}.items():
+    for name, lines in {**TEXT, **game_text, **tool_rows, **floor_panels}.items():
         if len(lines) > TEXT_LINES:
             raise ValueError(f'{name}: more than {TEXT_LINES} lines')
         mat=[
@@ -946,7 +1015,7 @@ def generate(out):
         captions[name]=sum(mat,[])
     def scene_tiles(im):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
-                for y in range(0,VIEW_HEIGHT,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
+                for y in range(0,im.height,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
     scenes = [scene_tiles(direction_room(p,d) if p in ROOM_SPECS else view(p,d))
               for p in range(len(CELLS)) for d in range(4)]
@@ -1034,7 +1103,15 @@ def generate(out):
                     rx, ry = ry, -rx
                 crystal_masks.append(relative_masks[rx,ry])
 
-    captions_used = {cursor,*figure_tiles,*compass,*stamina,*crystal_tiles}.union(*map(set, captions.values()))
+    arrow=Image.new('L',(8,8),0)
+    pen=ImageDraw.Draw(arrow)
+    pen.polygon(((3,1),(1,4),(2,4),(2,5),(4,5),(4,4),(5,4)),fill=3)
+    arrows=[tile(arrow.rotate(-90*d,center=(3.5,3.5)).tobytes()) for d in range(4)]
+    frame=Image.new('L',(8,8),0)
+    pen=ImageDraw.Draw(frame)
+    pen.rectangle((0,0,6,6),outline=3)
+    frame_tile=tile(frame.tobytes())
+    captions_used = {cursor,*figure_tiles,*compass,*stamina,*crystal_tiles,*arrows,frame_tile}.union(*map(set, captions.values()))
     assert len(captions_used)<=128
     freq=Counter(t for scene in scenes if scene is not None for t in set(scene))
     common=sorted(captions_used)
@@ -1073,6 +1150,9 @@ def generate(out):
             hidden_pairs[frames] = len(scenes)
             scenes.extend(frames)
         hidden_views[cell] = hidden_pairs[frames]
+    floor_view_base=len(scenes)
+    for region in range(len(FLOOR_MAP_TITLES)):
+        scenes.append(scene_tiles(floor_map_art(region)))
     pixels=list(tw)
 
     def encode(indices):
@@ -1089,6 +1169,7 @@ def generate(out):
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
            f'DEF DEMO_CAPTURE_VIEW EQU {capture_view}',
+           f'DEF DEMO_FLOOR_VIEW EQU {floor_view_base}',
            f'DEF DEMO_SPIRIT_RANGE EQU {spirit_range}',
            'SECTION "Shared artwork", ROMX',
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
@@ -1097,7 +1178,7 @@ def generate(out):
            f'DEF DEMO_TRANSPARENT_TILE EQU ${shared[blank]:02x}']
     room_target_panels = {"MatchKeyCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset","ItemKey"}
     for name,data in captions.items():
-        if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text and name not in tool_rows:
+        if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text and name not in tool_rows and name not in floor_panels:
             parts += [f'DemoText{name}:',db([shared[k] for k in data])]
     cols = VIEW_WIDTH//TILE_SIZE
     parts += ['DemoSpottedRow:', db([shared[k] for k in captions['SpottedWarning'][7*cols:9*cols]])]
@@ -1170,6 +1251,26 @@ def generate(out):
         owners={**shared, **{t:i for i,t in enumerate(local)}}
         parts += [f'SECTION "View {idx}", ROMX',*labels,
                   db([owners[k] for k in scene]),stream_db(compress_view(local))]
+    parts += ['SECTION "Floor map data", ROMX', 'DemoFloorDescriptions:',
+              db([v for r in range(5) for v in floor_map_layout(r)[1]]),
+              'DemoFloorArrows:',db([shared[t] for t in arrows]),
+              f'DEF DEMO_FLOOR_CURSOR EQU ${shared[frame_tile]:02x}',
+              'DemoFloorTitles:',dw([f'FloorTitle{i}' for i in range(5)]),
+              'DemoFloorPositions:',dw([f'FloorPos{i}' for i in range(5)]),
+              'DemoFloorCells:',dw([f'FloorCells{i}' for i in range(5)]),
+              'DemoFloorNames:',dw([f'FloorName{i}' for i in range(len(floor_labels))])]
+    for region in range(5):
+        coords,(w,h,_,_,_)=floor_map_layout(region)
+        grid=[0]*(w*h)
+        for c,(x,y) in coords.items():
+            grid[y*w+x]=floor_name_ids[floor_names[c]]
+        parts.extend([f'FloorCells{region}:',db(grid),f'FloorPos{region}:',
+                      db([v for c in LOCAL_TO_GLOBAL[region] for v in coords.get(c,(0,0))])])
+    for name in floor_panels:
+        aliases = [f'FloorTest{tag}:' for cell,tag in ((HUB_START,'HubStart'),(0,'FirstGuest'))
+                   if name==f'FloorName{floor_name_ids[floor_names[cell]]}']
+        parts.extend([*aliases,f'{name}:',db([shared[t] for t in captions[name][cols:3*cols]])])
+    parts.append('INCLUDE "floor-map.inc"')
     print(f'{len(dictionary)} reused private tiles stored once')
     # The view metadata is banked: expanded maps have far more than
     # 1,000 views. The loader reads all three fields before switching to

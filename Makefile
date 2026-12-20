@@ -35,7 +35,7 @@ test: web
 	$(PYTHON) tests/test_convert_bg.py
 	$(PYTHON) tests/test_prototype_views.py
 
-obj/main.o: obj/prototype.inc obj/heartbeat.inc
+obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc
 
 obj/heartbeat.inc: tools/generate_heartbeat.py
 	$(PYTHON) tools/generate_heartbeat.py $@

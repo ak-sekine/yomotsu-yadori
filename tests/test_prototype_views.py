@@ -123,6 +123,19 @@ class PrototypeViewTests(unittest.TestCase):
                         self.assertEqual(r,b)
                 self.assertGreater(len(edge_backgrounds),0)
 
+    def test_floor_maps_cover_the_inn_and_fit_the_display(self):
+        names=MODEL['floor_map_names']()
+        self.assertEqual(len(names),len(CELLS))
+        self.assertEqual(names[81],'ちょうば')
+        for region in range(5):
+            coords,(width,height,left,top,step)=MODEL['floor_map_layout'](region)
+            self.assertEqual(set(coords),{c for c,r in enumerate(MODEL['REGIONS']) if r==region})
+            self.assertEqual(len(coords),len(set(coords.values())))
+            self.assertLess(left+(width-1)*step+6,160)
+            self.assertLess(top+(height-1)*step+6,128)
+            for x,y in coords.values():
+                self.assertTrue(0<=x<width and 0<=y<height)
+
     def test_all_room_inspection_subjects_are_centered(self):
         from PIL import ImageChops
         for room in MODEL['ROOM_SPECS']:

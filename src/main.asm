@@ -99,6 +99,19 @@ wFacing:: ds 1
 wState:: ds 1
 wIntroPage:: ds 1
 wPaused:: ds 1
+wFloorOpen:: ds 1
+wFloorRendering:: ds 1
+wFloorWidth:: ds 1
+wFloorHeight:: ds 1
+wFloorLeft:: ds 1
+wFloorTop:: ds 1
+wFloorStep:: ds 1
+wFloorPlayerX:: ds 1
+wFloorPlayerY:: ds 1
+wFloorX:: ds 1
+wFloorY:: ds 1
+wFloorName:: ds 1
+wFloorOAM:: ds 8
 wHint:: ds 2
 wHintBank:: ds 1
 wPuzzleBits:: ds 3
@@ -313,6 +326,7 @@ ResetPrologue:
     ld [wCrystalDim],a
     ld [wHeartbeatFrame],a
     ld [wPaused], a
+    ld [wFloorOpen],a
     ld [wTimer], a
     ld [wHint], a
     ld [wHint+1], a
@@ -365,6 +379,9 @@ WaitVBlank:
     ret
 
 UpdateDemo:
+    ld a,[wFloorOpen]
+    and a
+    jp nz,FloorInput
     ld a, [wJoyPressed]
     and PAD_START
     jr z, .noPause
@@ -381,6 +398,12 @@ UpdateDemo:
     ld a, [wState]
     cp ST_INTRO
     jp z, AdvanceIntro
+    jr nc,.noFloor
+    ld a,[wJoyPressed]
+    and PAD_SELECT
+    jp nz,OpenFloor
+    ld a,[wState]
+.noFloor:
     cp ST_CLEAR
     ret z
     cp ST_HIDE
@@ -414,6 +437,51 @@ UpdateDemo:
     and PAD_A
     jp nz, RetryStage
     ret
+
+OpenFloor:
+    call ResetHeartbeatRange
+    ld a,1
+    ld [wFloorOpen],a
+    ld a,BANK(FloorInit)
+    ld [MBC5_ROM_BANK_LO],a
+    call FloorInit
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    jp Refresh
+
+FloorInput:
+    ld a,[wJoyPressed]
+    ld b,a
+    and PAD_SELECT|PAD_B
+    jr z,.move
+    xor a
+    ld [wFloorOpen],a
+    jp Refresh
+.move:
+    ld hl,wFloorX
+    ld a,[wFloorWidth]
+    bit 0,b
+    jr nz,.plus
+    bit 1,b
+    jr nz,.minus
+    inc hl
+    ld a,[wFloorHeight]
+    bit 3,b
+    jr nz,.plus
+    bit 2,b
+    ret z
+.minus:
+    ld a,[hl]
+    and a
+    ret z
+    dec [hl]
+    jp Refresh
+.plus:
+    dec a
+    cp [hl]
+    ret z
+    inc [hl]
+    jp Refresh
 
 AdvanceIntro:
     ld a, [wJoyPressed]
@@ -2346,6 +2414,15 @@ BuildImage:
     ld [wDrawRow], a
     ld [wCrystalSprites],a
     ld [wSpiritDepth],a
+    ld a,[wFloorOpen]
+    ld [wFloorRendering],a
+    and a
+    jr z,.level
+    ld a,[wMapRegion]
+    ld hl,DEMO_FLOOR_VIEW
+    call OffsetHL
+    jp .view
+.level:
     ld a, [wState]
     cp ST_HIDE
     jp z, .dark
@@ -2509,6 +2586,11 @@ BuildImage:
     ld [MBC5_ROM_BANK_LO],a
     ld de,wImage
     ld bc,DEMO_VIEW_SIZE
+    ld a,[wFloorRendering]
+    and a
+    jr z,.copyView
+    ld bc,DEMO_ROW_WIDTH*16
+.copyView:
     call CopyRAM
     ld a,[wUploadLeft]
     and a
@@ -2529,6 +2611,16 @@ BuildImage:
     ld [wUploadedTiles],a
     ld [wDecodeDone],a
 .noDecode:
+    ld a,[wFloorRendering]
+    and a
+    jr z,.normalText
+    ld a,BANK(FloorCompose)
+    ld [MBC5_ROM_BANK_LO],a
+    call FloorCompose
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ret
+.normalText:
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
     call TextPointer
@@ -2973,6 +3065,23 @@ CommitSceneSprites:
     call CommitSpirit
     pop bc
     or b
+    ld b,a
+    ld a,[wFloorRendering]
+    and a
+    jr nz,.floor
+    ld [OAM_BASE+40],a
+    ld [OAM_BASE+44],a
+    ld a,b
+    ret
+.floor:
+    ld hl,wFloorOAM
+    ld de,OAM_BASE+40
+    REPT 8
+        ld a,[hli]
+        ld [de],a
+        inc de
+    ENDR
+    ld a,LCDCF_OBJON
     ret
 
 CommitCrystal:

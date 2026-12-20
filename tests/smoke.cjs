@@ -404,6 +404,42 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
+  // SELECT opens a floor map without consuming moves or running a
+  // pursuit timer. The cursor starts at the player but moves separately.
+  const checkFloor = (region,expectedPlace,move='right') => {
+    const location=val('wLocation'), facing=val('wFacing'), timer=val('wTimer');
+    press('select'); run(36);
+    assert.equal(val('wFloorOpen'),1);
+    assert.equal(val('wFloorX'),val('wFloorPlayerX'));
+    assert.equal(val('wFloorY'),val('wFloorPlayerY'));
+    assert.equal(val('wTimer'),timer,'map stops the ghost timer');
+    const tiles=Buffer.from(background());
+    const title=romOffset('FloorTitle'+region);
+    const label=romOffset('FloorName'+val('wFloorName'));
+    assert.equal(label,romOffset(expectedPlace),'cursor starts on the expected room label');
+    assert.deepEqual(tiles.subarray(0,width*2),rom.subarray(title,title+width*2));
+    assert.deepEqual(tiles.subarray(width*16,width*18),rom.subarray(label,label+width*2));
+    const x=val('wFloorX');
+    press(move); run(18);
+    assert.notEqual(val('wFloorX'),x);
+    assert.equal(val('wLocation'),location,'cursor is not player movement');
+    assert.equal(val('wFacing'),facing);
+    assert.equal(val('wTimer'),timer);
+    const movedLabel=romOffset('FloorName'+val('wFloorName'));
+    assert.notEqual(movedLabel,label);
+    assert.deepEqual(Buffer.from(background().slice(width*16,width*18)),
+                     rom.subarray(movedLabel,movedLabel+width*2));
+    assert.equal(read(0xfe00+44+1),val('wFloorLeft')+val('wFloorX')*val('wFloorStep')+7);
+    shot('floor-map-'+region);
+    press(region ? 'select' : 'B'); run(36);
+    assert.equal(val('wFloorOpen'),0);
+    assert.equal(read(0xfe00+44),0,'no map cursor remains after closing');
+    verifyView();
+  };
+  checkFloor(0,'FloorTestHubStart');
+  setupGhost(0,37,2,2,245);
+  checkFloor(1,'FloorTestFirstGuest');
+
   // Button-driven room noise: LFSR seed 2 gives a hearing roll of 1;
   // seed 113 gives a miss. The warning leaves time to react even nearby.
   setupGhost(1,2,1,41,245);
