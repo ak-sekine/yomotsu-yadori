@@ -424,14 +424,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.deepEqual(tiles.subarray(r*width,r*width+18),
                        rom.subarray(title+r*width,title+r*width+18));
     }
-    const northMark=[[0,0x10,0x38,0x38,0x7c,0xfe,0x10,0x10],
-                     [0,0x44,0x64,0x54,0x4c,0x44,0,0]];
+    const northMark=[[0x22,0x32,0x2a,0x26,0x22,0,0x08,0x08],
+                     [0x18,0x28,0x28,0x48,0x7f,0x08,0x08,0x08]];
     for (const [r,bitmap] of northMark.entries()) {
       const northTile=tiles[r*width+18];
       const northAddr=(read(0xff40)&16) ? 0x8000+northTile*16
           : 0x9000+((northTile<<24)>>24)*16;
       for (const [y,row] of bitmap.entries()) {
-        assert.equal(read(northAddr+y*2),row,'north mark has an arrowhead above an N');
+        assert.equal(read(northAddr+y*2),row,'the map shows an N over the four-shaped north mark');
         assert.equal(read(northAddr+y*2+1),row);
       }
     }

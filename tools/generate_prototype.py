@@ -992,7 +992,9 @@ def floor_map_art(region,scroll_x=0,scroll_y=0):
 
     # Fixed north symbol uses the map's background tiles, rather than
     # taking space in the shared set used by in-game text and sprites.
-    north=(0,0x10,0x38,0x38,0x7c,0xfe,0x10,0x10,0,0x44,0x64,0x54,0x4c,0x44,0,0)
+    # Four-shaped north indicator, with N above its upper tip.
+    north=(0x22,0x32,0x2a,0x26,0x22,0,0x08,0x08,
+           0x18,0x28,0x28,0x48,0x7f,0x08,0x08,0x08)
     for y,row in enumerate(north):
         for x in range(8):
             if row & (128>>x):
