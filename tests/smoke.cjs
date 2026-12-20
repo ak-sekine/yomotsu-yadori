@@ -483,6 +483,28 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wStaminaWait',5);
   checkFloor(1,'FloorTestFirstGuest');
 
+  // On open, place the player at the center where possible and pin
+  // the window to the map edges otherwise. The cursor starts there too.
+  for (const hero of [80, 4,116,3, 319,176,8, 282,236,11, 321,294,317]) {
+    setupGhost(hero,hero,2,hero,245);
+    setVal('wGhostCount',0); setVal('wGhostMode',0);
+    press('select'); run(36);
+    assert.equal(val('wFloorOpen'),1);
+    for (const [axis,dimension,shown,origin,oamBias,oamOffset] of [
+        ['X','Width',19,'Left',8,1],
+        ['Y','Height',13,'Top',16,0]]) {
+      const coordinate=val('wFloorPlayer'+axis);
+      const maxScroll=Math.max(0,val('wFloor'+dimension)-shown);
+      const start=Math.max(0,Math.min(coordinate-Math.floor(shown/2),maxScroll));
+      assert.equal(val('wFloor'+axis),coordinate,'cursor starts at the player');
+      assert.equal(val('wFloorScroll'+axis),start,`initial map scroll ${hero}/${axis}`);
+      assert.equal(read(symbol('wFloorOAM')+oamOffset),val('wFloor'+origin)+(coordinate-start)*8+oamBias,
+                   'player arrow is drawn on the correct cell');
+    }
+    press('B'); run(36);
+    assert.equal(val('wFloorOpen'),0);
+  }
+
   // Sweep both the tall guest map and the wide kitchen map. A single
   // press pans one whole background cell at the edge, never the player.
   for (const [hero,enemy,goal,axis,minus,plus,shown] of [

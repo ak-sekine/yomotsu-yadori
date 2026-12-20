@@ -22,9 +22,36 @@ FloorInit:
     ld a,[hl]
     ld [wFloorPlayerY],a
     ld [wFloorY],a
-    xor a
+    ; Center the current location on open; cursor movement thereafter
+    ; only pans when it would leave the visible window.
+    ld hl,wFloorPlayerX
+    ld a,[wFloorWidth]
+    ld b,DEMO_FLOOR_COLS
+    call FloorCenteredScroll
     ld [wFloorScrollX],a
+    inc hl
+    ld a,[wFloorHeight]
+    ld b,DEMO_FLOOR_ROWS
+    call FloorCenteredScroll
     ld [wFloorScrollY],a
+    ret
+
+; A = map length, B = visible length, [HL] = player coordinate.
+; Return clamp(player - floor(visible/2), 0, map length - visible).
+FloorCenteredScroll:
+    sub b
+    jr c,.zero
+    ld c,a
+    srl b
+    ld a,[hl]
+    sub b
+    jr c,.zero
+    cp c
+    ret c
+    ld a,c
+    ret
+.zero:
+    xor a
     ret
 
 ; Table of 16-bit pointers, indexed by A.
@@ -36,7 +63,7 @@ FloorTableEntry:
     ld l,a
     ret
 
-; Clamp the viewport to the selected grid square before picking its
+; Keep the selected grid square visible before picking its
 ; pre-rendered background. Each possible edge scroll is one 8px cell.
 FloorView:
     ld hl,wFloorScrollX
