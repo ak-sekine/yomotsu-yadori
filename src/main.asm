@@ -362,6 +362,11 @@ ResetPrologue:
     jp Refresh
 
 Refresh:
+    ; While the map is up, simulation changes do not redraw its static art.
+    ld a,[wFloorOpen]
+    and a
+    ret nz
+RefreshFloor:
     ld a, 1
     ld [wDirty], a
     ret
@@ -424,8 +429,7 @@ UpdateDemo:
     ld a,[wState]
     cp ST_CLEAR
     jp z,ResetHeartbeatRange
-    call GhostTickAll
-    jp CrystalTick
+    jr TickWorld
 .hidden:
     xor a
     ld [wActionNoise],a
@@ -438,8 +442,11 @@ UpdateDemo:
     jp nz, RetryStage
     ret
 
+TickWorld:
+    call GhostTickAll
+    jp CrystalTick
+
 OpenFloor:
-    call ResetHeartbeatRange
     ld a,1
     ld [wFloorOpen],a
     ld a,BANK(FloorInit)
@@ -447,9 +454,18 @@ OpenFloor:
     call FloorInit
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
-    jp Refresh
+    call RefreshFloor
+    jr FloorTick
 
 FloorInput:
+    call FloorControls
+FloorTick:
+    xor a
+    ld [wActionNoise],a
+    call RecoverStamina
+    jp TickWorld
+
+FloorControls:
     ld a,[wJoyPressed]
     ld b,a
     and PAD_SELECT|PAD_B
@@ -475,13 +491,13 @@ FloorInput:
     and a
     ret z
     dec [hl]
-    jp Refresh
+    jp RefreshFloor
 .plus:
     dec a
     cp [hl]
     ret z
     inc [hl]
-    jp Refresh
+    jp RefreshFloor
 
 AdvanceIntro:
     ld a, [wJoyPressed]
@@ -2190,6 +2206,7 @@ PathStep: ; A = start, B = destination; preserves BC and DE.
 
 Caught:
     xor a
+    ld [wFloorOpen],a
     ld [wMenu], a
     ld a, ST_CAUGHT
     ld [wState], a

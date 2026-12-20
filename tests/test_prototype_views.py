@@ -136,6 +136,40 @@ class PrototypeViewTests(unittest.TestCase):
             for x,y in coords.values():
                 self.assertTrue(0<=x<width and 0<=y<height)
 
+    def test_floor_map_wall_lines_and_door_gaps_match_walkable_edges(self):
+        from stages import AT, DOORS, PORTALS, REGIONS, REGION_TURNS, ROOM_SPECS
+        types=set()
+        for region in range(5):
+            coords,(_,_,left,top,step)=MODEL['floor_map_layout'](region)
+            image=MODEL['floor_map_art'](region)
+            self.assertGreaterEqual(image.getbbox()[1],16)
+            for cell,(x,y) in coords.items():
+                l,t,r,b=MODEL['floor_map_box'](x,y,left,top,step)
+                self.assertTrue(0<=l<r<160 and 16<=t<b<128)
+                edges=((l,t,1,0),(r,t,0,1),(l,b,1,0),(l,t,0,1))
+                for heading,(sx,sy,mx,my) in enumerate(edges):
+                    local=(heading-REGION_TURNS[region])%4
+                    dx,dy=DIRS[local]
+                    cx,cy=CELLS[cell]
+                    dst=(cx+dx,cy+dy)
+                    other=AT.get(dst)
+                    if (cell,local) in PORTALS or frozenset((CELLS[cell],dst)) in DOORS:
+                        kind='door'
+                    elif other is not None and REGIONS[other]==region and not (
+                            cell in ROOM_SPECS or other in ROOM_SPECS):
+                        kind='open'
+                    else:
+                        kind='wall'
+                    types.add(kind)
+                    with self.subTest(region=region,cell=cell,heading=heading,kind=kind):
+                        edge=[image.getpixel((sx+i*mx,sy+i*my))==3 for i in range(1,step)]
+                        if kind=='door':
+                            self.assertTrue(edge[0] and edge[-1])
+                            self.assertFalse(edge[len(edge)//2])
+                        else:
+                            self.assertEqual(edge,[kind=='wall']*(step-1))
+        self.assertEqual(types,{'door','open','wall'})
+
     def test_all_room_inspection_subjects_are_centered(self):
         from PIL import ImageChops
         for room in MODEL['ROOM_SPECS']:

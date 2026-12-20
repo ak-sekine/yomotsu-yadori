@@ -929,30 +929,46 @@ def floor_map_names():
     return names
 
 
+def floor_map_box(x,y,px,py,step):
+    """Pixel bounds of a square cell. Adjacent cells share the same edge."""
+    left=px+x*step+2-step//2
+    top=py+y*step+2-step//2
+    return left,top,left+step,top+step
+
+
+def floor_map_edge(cell,heading):
+    """Classify a local game edge (not just geometric adjacency)."""
+    if (cell,heading) in PORTALS:
+        return 'door'
+    p=CELLS[cell]
+    if neighbor(p,heading)==NO_CELL:
+        return 'wall'
+    return 'door' if frozenset((p,offset(p,heading))) in DOORS else 'open'
+
+
 def floor_map_art(region):
     coords,(_,_,px,py,step)=floor_map_layout(region)
     img=Image.new('L',(VIEW_WIDTH,FLOOR_MAP_ROWS*8),0)
     draw=ImageDraw.Draw(img)
     for cell,(x,y) in coords.items():
-        a,b=px+x*step,py+y*step
-        for heading in range(4):
-            other=neighbor(CELLS[cell],heading)
-            if other not in coords:
-                continue
-            nx,ny=coords[other]
-            raw_edge=frozenset((CELLS[cell],CELLS[other]))
-            # Room entrances get a dark join distinct from the corridor.
-            draw.line((a+2,b+2,px+nx*step+2,py+ny*step+2),
-                      fill=3 if raw_edge in DOORS else 2)
+        l,t,r,b=floor_map_box(x,y,px,py,step)
+        # Alternate the two lightest shades so the walkable squares
+        # remain countable without drawing false walls between them.
+        if cell not in ROOM_SPECS and (x+y)%2==0:
+            draw.rectangle((l,t,r-1,b-1),fill=1)
     for cell,(x,y) in coords.items():
-        a,b=px+x*step,py+y*step
-        if (cell,0) in PORTALS or any((cell,d) in PORTALS for d in (1,2,3)):
-            draw.rectangle((a,b,a+4,b+4),fill=3)
-            draw.point((a+2,b+2),fill=0)
-        elif cell in ROOM_SPECS:
-            draw.rectangle((a,b,a+4,b+4),fill=1,outline=2)
-        else:
-            draw.rectangle((a+1,b+1,a+3,b+3),fill=2)
+        l,t,r,b=floor_map_box(x,y,px,py,step)
+        edges=((l,t,1,0),(r,t,0,1),(l,b,1,0),(l,t,0,1))
+        for world_heading,(sx,sy,dx,dy) in enumerate(edges):
+            kind=floor_map_edge(cell,(world_heading-REGION_TURNS[region])%4)
+            if kind=='open':
+                continue
+            # Erase only the middle of the edge for a fusuma or door.
+            # Paint segments rather than erasing pixels: wall corners can
+            # also belong to another cell and must stay connected.
+            for i in range(step+1):
+                if kind=='wall' or i < (step-1)//2 or i > (step+1)//2:
+                    draw.point((sx+i*dx,sy+i*dy),fill=3)
     return img
 
 
@@ -1109,7 +1125,7 @@ def generate(out):
     arrows=[tile(arrow.rotate(-90*d,center=(3.5,3.5)).tobytes()) for d in range(4)]
     frame=Image.new('L',(8,8),0)
     pen=ImageDraw.Draw(frame)
-    pen.rectangle((0,0,6,6),outline=3)
+    pen.rectangle((2,2,5,5),outline=2)
     frame_tile=tile(frame.tobytes())
     captions_used = {cursor,*figure_tiles,*compass,*stamina,*crystal_tiles,*arrows,frame_tile}.union(*map(set, captions.values()))
     assert len(captions_used)<=128

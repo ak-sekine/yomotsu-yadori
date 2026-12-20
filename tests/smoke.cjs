@@ -404,15 +404,18 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
-  // SELECT opens a floor map without consuming moves or running a
-  // pursuit timer. The cursor starts at the player but moves separately.
+  // SELECT opens a floor map without moving the player. The cursor
+  // moves independently while pursuit timers continue to run.
   const checkFloor = (region,expectedPlace,move='right') => {
     const location=val('wLocation'), facing=val('wFacing'), timer=val('wTimer');
+    const stamina=val('wStamina');
     press('select'); run(36);
     assert.equal(val('wFloorOpen'),1);
     assert.equal(val('wFloorX'),val('wFloorPlayerX'));
     assert.equal(val('wFloorY'),val('wFloorPlayerY'));
-    assert.equal(val('wTimer'),timer,'map stops the ghost timer');
+    assert.ok(!region || val('wTimer')<timer,'map keeps the ghost timer running');
+    assert.ok(!region || val('wStamina')>stamina,'map keeps stamina recovery running');
+    const cursorTimer=val('wTimer');
     const tiles=Buffer.from(background());
     const title=romOffset('FloorTitle'+region);
     const label=romOffset('FloorName'+val('wFloorName'));
@@ -424,7 +427,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.notEqual(val('wFloorX'),x);
     assert.equal(val('wLocation'),location,'cursor is not player movement');
     assert.equal(val('wFacing'),facing);
-    assert.equal(val('wTimer'),timer);
+    assert.ok(!region || val('wTimer')<cursorTimer,'cursor input does not stop the timer');
     const movedLabel=romOffset('FloorName'+val('wFloorName'));
     assert.notEqual(movedLabel,label);
     assert.deepEqual(Buffer.from(background().slice(width*16,width*18)),
@@ -438,7 +441,22 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   checkFloor(0,'FloorTestHubStart');
   setupGhost(0,37,2,2,245);
+  setVal('wStamina',8);
+  setVal('wStaminaWait',5);
   checkFloor(1,'FloorTestFirstGuest');
+
+  // A ghost can reach and capture the stationary player while the map
+  // is open; only the map input is modal, not the world simulation.
+  setupGhost(1,2,1,1,64,3);
+  press('select'); run(36);
+  assert.equal(val('wFloorOpen'),1);
+  assert.equal(val('wState'),2);
+  run(65);
+  assert.equal(val('wEnemy'),1,'the ghost moves while the map is open');
+  assert.equal(val('wState'),5,'capture still occurs while viewing the map');
+  assert.equal(val('wFloorOpen'),0,'capture dismisses the map');
+  assert.equal(val('wFloorRendering'),0,'the map overlay is no longer rendering');
+  press('A'); run(36); // Dismiss the capture screen and stop its sound.
 
   // Button-driven room noise: LFSR seed 2 gives a hearing roll of 1;
   // seed 113 gives a miss. The warning leaves time to react even nearby.
