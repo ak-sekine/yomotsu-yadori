@@ -146,6 +146,11 @@ for quest_room,swap_room in RELOCATED_ROOMS.items():
     ROOM_SPECS[quest_room],ROOM_SPECS[swap_room] = ROOM_SPECS[swap_room],ROOM_SPECS[quest_room]
     EXPANSION_CLOSETS[swap_room] = _opposite_door(swap_room)
 
+# Only Guest Room 1 has a locking wooden slider; the other guest-room
+# partitions keep their original construction and topology.
+GUEST_REFUGE_ROOM = 162
+ROOM_SPECS[GUEST_REFUGE_ROOM] = (ROOM_SPECS[GUEST_REFUGE_ROOM][0], 'lock-slider')
+
 # All three long annexes were authored with their outer parts extending
 # down the local drawing grid. Give each its own north-edge entrance,
 # then orient that grid as a whole in the inn's world. The final wing
@@ -219,7 +224,7 @@ RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1),
              HUB_GUEST_WEST: ('GuestHubHide',0), HUB_GUEST_EAST: ('GuestHubNoise',0)}
 ARRIVALS = [
     'きゃくしつ。','きゃくしつ。',
-    'ほんかんの ろうか。','せんたくべや。','どうぐべや。','おくの きゃくしつ。',
+    'ほんかんの ろうか。','せんたくべや。','どうぐべや。','きゃくしつ。',
     'ちゅうぼうの しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
     'なかいの へや。','きゅうかんの こべや。','きゅうかんの ろうか。',
     'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','きゃくしつ。','おくの ろうか。']
@@ -378,6 +383,6 @@ for room in tuple(CLOSETS):
         del CLOSETS[room]
 
 # One optional lockable refuge per wing. Keep required rooms unlocked.
-LOCKED_REFUGES = (162,189,249,315)
+LOCKED_REFUGES = (GUEST_REFUGE_ROOM,189,249,315)
 assert all(room in CLOSETS and REGIONS[room] == i
            for i,room in enumerate(LOCKED_REFUGES,1))

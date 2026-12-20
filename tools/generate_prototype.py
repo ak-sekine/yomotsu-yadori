@@ -223,7 +223,34 @@ PROP_BOX = {
     'matches': (30,21,101,46), 'key': (51,31,109,55),
 }
 
+@lru_cache(maxsize=2)
+def locked_slider(exterior=True):
+    # Transparent around the jamb so the original corridor wall continues
+    # at the same height. The cedar is sampled from the existing photo.
+    im = Image.new('L',(128,64),255 if exterior else 1)
+    d = ImageDraw.Draw(im)
+    d.rectangle((31,5,97,60),fill=3)
+    d.rectangle((33,8,95,58),outline=2)
+    texture=wooddoor((120,90)).crop((15,13,57,40))
+    texture=texture.resize((57,46),Image.Resampling.BOX).point([1,1,2,2]+[2]*252)
+    im.paste(texture,(36,11))
+    d.rectangle((35,10,94,57),outline=3)
+    # Left leaf slides along the track. The narrow right leaf and lock
+    # plate make the join and the lock readable in the DMG palette.
+    d.line((76,11,76,56),fill=3,width=2)
+    d.line((35,55,94,55),fill=3)
+    d.rounded_rectangle((64,32,73,44),radius=1,fill=0,outline=3)
+    if exterior:
+        d.ellipse((67,35,70,38),fill=3)
+        d.polygon(((68,37),(69,37),(70,41),(67,41)),fill=3)
+    else:
+        d.line((67,40,70,36),fill=3,width=2)
+    return im.load()
+
+
 def wall_art(kind):
+    if kind == 'lock-slider':
+        return locked_slider(False)
     im = Image.new('L',(128,64),1)
     d = ImageDraw.Draw(im)
     x0,y0,x1,y1 = PROP_BOX[kind]
@@ -362,7 +389,9 @@ for room,(entry,kind) in ROOM_SPECS.items():
     dr = DIRS.index((entry[0]-pos[0],entry[1]-pos[1]))
     for key in ((room,dr),(AT[entry],(dr+2)%4)):
         assert key not in ART
-        if kind == 'fusuma' and REGIONS[room] == 1 and key[0] not in ROOM_SPECS:
+        if kind == 'lock-slider':
+            DOOR_ART[key] = locked_slider(key[0] != room)
+        elif kind == 'fusuma' and REGIONS[room] == 1 and key[0] not in ROOM_SPECS:
             DOOR_ART[key] = photo_fusuma(key == NORTH_CORRIDOR_FUSUMA)
         else:
             DOOR_ART[key] = wall_art(kind)
@@ -483,7 +512,7 @@ def direction_room(cell, facing):
     for rel,kinds in visible.items():
         for i,kind in enumerate(kinds):
             art = room_fixture(kind)
-            large = kind in ('wooddoor','fusuma','closet')
+            large = kind in ('wooddoor','fusuma','closet','lock-slider')
             if rel == 0:
                 count = len(kinds)
                 center = 80+(i-(count-1)/2)*38
