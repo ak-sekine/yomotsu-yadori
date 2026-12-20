@@ -378,6 +378,6 @@ for room in tuple(CLOSETS):
         del CLOSETS[room]
 
 # One optional lockable refuge per wing. Keep required rooms unlocked.
-LOCKED_REFUGES = (129,189,249,315)
+LOCKED_REFUGES = (162,189,249,315)
 assert all(room in CLOSETS and REGIONS[room] == i
            for i,room in enumerate(LOCKED_REFUGES,1))

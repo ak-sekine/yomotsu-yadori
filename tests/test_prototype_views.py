@@ -789,6 +789,11 @@ class PrototypeViewTests(unittest.TestCase):
         from stages import LOCKED_REFUGES,CLOSETS,REGIONS,ROOM_SPECS
         from puzzles import ROOM_TARGETS,CLOSET_KEYS,EXCHANGES
         self.assertEqual([REGIONS[room] for room in LOCKED_REFUGES],[1,2,3,4])
+        names=MODEL['floor_map_names']()
+        self.assertEqual(LOCKED_REFUGES[0],162)
+        self.assertEqual(names[162],'きゃくしつ 1')
+        self.assertEqual(names[129],'きゃくしつ 13')
+        self.assertNotIn(129,LOCKED_REFUGES)
         self.assertEqual(len(set(CLOSET_KEYS)),4)
         for i,(room,trade) in enumerate(zip(LOCKED_REFUGES,EXCHANGES)):
             self.assertIn(room,CLOSETS)

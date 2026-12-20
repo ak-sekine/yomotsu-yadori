@@ -224,10 +224,10 @@ for _room,(_region,_section,_label) in EXPANSION_ROOMS.items():
 # offer route or apparatus hints without granting tools or changing state.
 from stages import ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, EXCHANGE_GUEST_ROOMS
 EXCHANGES = (
-    (126,127,'おにぎり','かくれべやの かぎ','wClosetKeys',0),
-    (216,10,'てぬぐい','かくれべやの かぎ','wClosetKeys',1),
-    (282,251,'まくら','かくれべやの かぎ','wClosetKeys',2),
-    (310,311,'おにぎり','かくれべやの かぎ','wClosetKeys',3),
+    (126,127,'おにぎり','へやの かぎ','wClosetKeys',0),
+    (216,10,'てぬぐい','へやの かぎ','wClosetKeys',1),
+    (282,251,'まくら','へやの かぎ','wClosetKeys',2),
+    (310,311,'おにぎり','へやの かぎ','wClosetKeys',3),
 )
 NEW_REWARDS = ('ひきだしの かぎ','しょうじの かぎ')
 TOOL_LABELS += tuple(e[2] for e in EXCHANGES) + NEW_REWARDS
@@ -254,10 +254,22 @@ for n,room in enumerate(ANNEX_GUEST_ROOMS):
 requests = (('はらが へった。','おにぎりが たべたい。'),
             ('ひとふろ あびたい。','てぬぐいが ほしい。'),
             ('ねむくて たまらない。','まくらが ほしい。'))
+# The exchange names the actual numbered room rather than its gameplay use.
+exchange_destinations = (
+    ('きゃくしつの いちばん','いちばんの きゃくしつ'),
+    ('ちゅうぼうの ものおき','じゅうにばんの ものおき'),
+    ('きゅうかんの きゃくしつ','さんばんの きゃくしつ'),
+    ('みおくりとうの こべや','いちばんの こべや'),
+)
 for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
     assert room == EXCHANGE_GUEST_ROOMS[i]
+    wing_room, number_room = exchange_destinations[i]
     CLUES[f'ExchangeAsk{i}'] = (*requests[i%3], f'{reward}と', 'こうかん しよう。')
-    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。','かくれべやの かぎを とった。','そこには おしいれが ある。')
+    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。', f'{wing_room}。',
+                                   f'{number_room}の かぎだ。', 'おしいれが あるよ。')
+    if i == 0:
+        CLUES['ExchangeThanks0'] = ('ありがとう。','いちばんの きゃくしつの',
+                                    'かぎだよ。','おしいれが あるよ。')
     CLUES[f'ExchangeDone{i}'] = ('たすかったよ。','もう だいじょうぶだ。')
     CLUES[f'ExchangeFound{i}'] = (f'{item}が あった。',f'{item}を とった。')
     CLUES[f'ExchangeEmpty{i}'] = ('もう なにも ない。',)
@@ -281,13 +293,13 @@ CLUES.update({
 
 # The separate, optional keys match the wing-specific refuge doors.
 from stages import CLOSETS, LOCKED_REFUGES
-CLOSET_KEYS = ('きゃくしつとうの へやのかぎ','ちゅうぼうとうの へやのかぎ',
+CLOSET_KEYS = ('きゃくしつ いちばんの かぎ','ちゅうぼうとうの へやのかぎ',
                'きゅうかんの へやのかぎ','みおくりとうの へやのかぎ')
 TOOL_LABELS += CLOSET_KEYS + ('すいしょうだま',)
 CLUES.update({
-    'RefugeDoor': ('かくれべやの とびら',),
-    'RefugeOpened': ('かくれべやの かぎを あけた。',),
-    'RefugeLocked': ('かぎが かかっている。','かくれべやと かいてある。'),
+    'RefugeDoor': ('へやの とびら',),
+    'RefugeOpened': ('へやの かぎを あけた。',),
+    'RefugeLocked': ('とびらに かぎが','かかっている。'),
     'DrawerKeyFound': ('つくえの なかに かぎが ある。','ひきだしの かぎを とった。'),
     'ShutterKeyFound': ('たなに かぎが ある。','しょうじの かぎを とった。'),
     'EssentialKeyGone': ('かぎは もう とった。',),

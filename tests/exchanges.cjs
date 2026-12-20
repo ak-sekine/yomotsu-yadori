@@ -67,8 +67,8 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const done=i=>(get('wExchangeDone',i>>3)>>(i&7))&1;
  const trade=(i,c)=>{assert.equal(held(i),1);inspect(c,0);use(c,11+i,2);assert.equal(held(i),1,'wrong target preserves amenity');use(c,11+i,0);assert.equal(held(i),0);assert.equal(done(i),1);inspect(c,0)};
  const verifyClosets=process.argv.includes('--closets');
- const lorePanel=(global,target,name)=>{
-  if(verifyClosets)return;
+ const lorePanel=(global,target,name,includeOptional=false)=>{
+  if(verifyClosets&&!includeOptional)return;
   const inventory=get('wInventory'),returned=get('wReturned'),exchange=get('wExchangeDone');
   inspect(localId(global),target);
   const read=a=>emu._emulator_read_mem(e,a);
@@ -85,7 +85,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  for(const [target,name] of ['Desk','Screen','Cup','Scroll'].entries())lorePanel(80,target,name);
  lorePanel(81,1,'Desk');lorePanel(81,3,'HubCloset');
 
- const checkRefuge=(i,global,source,sourceTarget,guest,gate,direction,required)=>{
+ const checkRefuge=(i,global,source,sourceTarget,guest,gate,direction,required,closetTarget=0)=>{
   const cell=localId(global), mask=1<<i;
   const [exit,door]=neighbors(cell).entries().find(([,n])=>n!==255);
   const tryEnter=()=>{place(door);advance(exit^2);};
@@ -104,7 +104,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   use(door,17+i,0);assert.equal(get('wLocation'),door,'unlocking does not teleport');
   tryEnter();assert.equal(get('wLocation'),cell,'applying the key opens the room');
   assert.equal(get('wClosetKeys')&mask,0);assert.equal(get('wClosetOpened')&mask,mask);
-  inspect(cell,0);assert.equal(get('wState'),3,'refuge closet works');press('A');run(20);
+  inspect(cell,closetTarget);assert.equal(get('wState'),3,'refuge closet works');press('A');run(20);
   retry();enter(i+1,gate,direction,required);
   assert.equal(get('wClosetOpened')&mask,mask,'unlocked room survives retry');
   assert.equal(done(i),1,'trade survives retry');
@@ -112,8 +112,13 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   tryEnter();assert.equal(get('wLocation'),cell,'unlocked room remains accessible');
  };
  enter(1,82,0,0);
- lorePanel(133,1,'LoreRelics');lorePanel(159,1,'LoreInn');lorePanel(156,0,'AnnexGuestTalk1');lorePanel(156,2,'LoreOldHint1');lorePanel(162,2,'LoreMeal');lorePanel(162,3,'LoreMatchRelic');
- checkRefuge(0,129,127,1,126,82,0,0);
+ lorePanel(133,1,'LoreRelics');lorePanel(159,1,'LoreInn');lorePanel(156,0,'AnnexGuestTalk1');lorePanel(156,2,'LoreOldHint1');
+ place(localId(129)); // room 13 must be accessible without the reward
+ checkRefuge(0,162,127,1,126,82,0,0,1);
+ if(verifyClosets){
+  lorePanel(162,2,'LoreMeal',true);
+  lorePanel(162,3,'LoreMatchRelic',true);
+ }
  inspect(3,3);
  use(1,15,1);puzzle(1,1,0);puzzle(1,1,1);
  use(5,9,0);puzzle(5,0,0,2,1);inspect(5,0);use(4,4,0);assert.equal(get('wInventory'),1);
