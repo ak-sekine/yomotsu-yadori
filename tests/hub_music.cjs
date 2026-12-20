@@ -21,8 +21,13 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
 
  run(30);assert.equal(get('wState'),7);active(0,0);
  press('A');assert.equal(get('wState'),4);active(0,0);
- seq('A','A','A','A','A');assert.equal(get('wState'),0);active(1,1);
+ press('A');assert.equal(get('wState'),4);assert.equal(get('wIntroPage'),1);active(1,1);
  assert.ok((ra(0xff12)>>4)<(ra(0xff17)>>4),'lead stays quieter than accompaniment');
+ const firstNote=get('wHubLead',1)+(get('wHubLead',2)<<8);
+ seq('A','A','A','A');assert.equal(get('wState'),0);active(1,1);
+ assert.notEqual(get('wHubLead',1)+(get('wHubLead',2)<<8),firstNote,'intro-to-exploration transition does not restart the loop');
+ press('start');active(0,0);
+ press('start');active(1,1);
  // Both parts wrap to the first event and stay synchronized past one loop.
  const at=(name)=>get(name,1)+(get(name,2)<<8);
  assert.equal(at('wHubLead'),addr('HubLeadScore')+3);

@@ -9,9 +9,15 @@ HubMusicTick:
     and a
     jr nz,.notHub
     ld a,[wState]
-    and a ; only ST_EXPLORE (including menus and the floor map)
+    and a ; ST_EXPLORE (including menus and the floor map)
+    jr z,.hub
+    cp ST_INTRO
     jr nz,.notHub
-    inc a
+    ld a,[wIntroPage]
+    and a ; the opening wake-up panel is quiet until the innkeeper speaks
+    jr z,.notHub
+.hub:
+    ld a,1
     ld [wHubWanted],a
     ld a,[wHubHost]
     and a
