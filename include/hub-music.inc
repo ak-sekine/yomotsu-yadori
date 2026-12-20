@@ -11,11 +11,8 @@ HubMusicTick:
     ld a,[wState]
     and a ; ST_EXPLORE (including menus and the floor map)
     jr z,.hub
-    cp ST_INTRO
+    cp ST_INTRO ; start on the first wake-up panel, not on the title
     jr nz,.notHub
-    ld a,[wIntroPage]
-    and a ; the opening wake-up panel is quiet until the innkeeper speaks
-    jr z,.notHub
 .hub:
     ld a,1
     ld [wHubWanted],a
