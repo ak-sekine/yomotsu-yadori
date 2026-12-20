@@ -45,36 +45,24 @@ class PrototypeViewTests(unittest.TestCase):
                     self.assertTrue(line.strip())
                     self.assertNotRegex(line, r'^\s*A\s*[:：]')
 
-    def test_intro_host_is_centred_from_head_to_tatami_and_hides_the_futon(self):
+    def test_intro_keeps_the_playable_room_and_only_overlays_the_host(self):
         from PIL import Image, ImageChops
-        from unittest.mock import patch
         from stages import HUB_START
-        room = MODEL['room_scene']
-        host,mask = MODEL['seated_character']('host',34)
-        self.assertEqual(set(host.tobytes()),{0,1,2,3})
-        self.assertEqual(mask.getbbox()[1::2],(0,34))
-
-        kinds = []
-        def record(kind):
-            kinds.append(kind)
-            return MODEL['wall_art'](kind)
-
-        with patch.dict(room.__globals__, {'seated_character': lambda kind,height:
-                         (host,Image.new('L',mask.size)), 'wall_art':record}):
-            blank = room(HUB_START,opening_host=True)
-            self.assertNotIn('futa',kinds)
-            starting = room(HUB_START)
-            self.assertNotIn('futa',kinds)
-        self.assertEqual(starting.tobytes(),blank.tobytes())
-
-        scene = room(HUB_START,opening_host=True)
-        left,top,right,bottom = ImageChops.difference(blank,scene).getbbox()
+        heading=(MODEL['doorway_heading'](HUB_START)+2)%4
+        playable=MODEL['direction_room'](HUB_START,heading)
+        blank=MODEL['intro_room_scene'](False)
+        scene=MODEL['intro_room_scene'](True)
+        self.assertEqual(blank.tobytes(),playable.tobytes())
+        host,mask=MODEL['seated_character']('host',34)
+        silhouette=Image.new('L',scene.size)
+        silhouette.paste(mask,((scene.width-host.width)//2,56-host.height))
+        difference=ImageChops.difference(blank,scene)
+        self.assertIsNone(ImageChops.multiply(difference,ImageChops.invert(silhouette)).getbbox())
+        left,top,right,bottom=difference.getbbox()
         self.assertLessEqual(abs(left+right-160),2)
         self.assertGreaterEqual(top,22)
         self.assertLessEqual(top,24)
         self.assertEqual(bottom,56)
-        self.assertEqual(scene.crop((110,16,155,61)).tobytes(),
-                         starting.crop((110,16,155,61)).tobytes())
 
     def test_teacup_photo_has_four_tones_and_transparent_edges(self):
         from photo_art import teacup_photo

@@ -319,8 +319,10 @@ ResetPrologue:
     xor a
     ld [wMapRegion],a
     call LoadActiveMap
+    call RoomExitDirection
+    xor 2
+    ld [wFacing],a
     xor a
-    ld [wFacing], a
     ld [wIntroPage], a
     ld [wHasCrystal],a
     ld [wCrystalFrame],a

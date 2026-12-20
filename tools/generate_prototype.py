@@ -505,6 +505,16 @@ def direction_room(cell, facing):
     return im
 
 
+def intro_room_scene(show_host):
+    # Render the same room, fixtures and viewing direction as SpawnSafe.
+    # The innkeeper is the only image layer added during the conversation.
+    im=direction_room(HUB_START,(doorway_heading(HUB_START)+2)%4)
+    if show_host:
+        figure,mask=seated_character('host',34)
+        im.paste(figure,((VIEW_WIDTH-figure.width)//2,56-figure.height),mask)
+    return im
+
+
 def room_subjects(cell):
     return [art for _,_,art in ROOM_TARGETS.get(cell, ())]
 
@@ -1066,7 +1076,7 @@ def generate(out):
     scenes = [scene_tiles(direction_room(p,d) if p in ROOM_SPECS else view(p,d))
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in
-                  (closet_dark(), mountain(), room_scene(HUB_START,opening_host=True), room_scene(HUB_START)))
+                  (closet_dark(), mountain(), intro_room_scene(True), intro_room_scene(False)))
     # Render the existing spirit as an OAM cutout. Its feet use the
     # same projection as the corridor floor, not a fixed row of BG tiles.
     # Determine the horizon from the actual unobstructed sight edges.

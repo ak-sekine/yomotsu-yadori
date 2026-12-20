@@ -366,7 +366,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal']) {
     press('A'); run(24); panelShows(name);
     assert.equal(val('wLocation'),80,'dialogue stays in the hub guest room');
-    assert.equal(val('wFacing'),0,'dialogue keeps the same internal orientation');
+    assert.equal(val('wFacing'),(roomExit(80)+2)%4,'dialogue uses the exploration orientation');
     verifyView();
     if (name==='IntroHost') shot('intro-host');
   }
