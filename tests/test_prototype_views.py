@@ -608,7 +608,7 @@ class PrototypeViewTests(unittest.TestCase):
         hub={(room,action) for room,targets in ROOM_TARGETS.items() if REGIONS[room]==0
              for _,action,_ in targets}
         self.assertFalse(any(action.startswith('Lore') for _,action in hub))
-        self.assertTrue({(80,'Desk'),(80,'Screen'),(80,'Cup'),(80,'Scroll'),
+        self.assertTrue({(80,'InspectDiary'),(80,'Screen'),(80,'Cup'),(80,'Scroll'),
                          (81,'InspectHost'),(81,'HubMapFound'),(102,'HubCrystalClue'),
                          (103,'HubNoiseClue')} <= hub)
         for note in ('LoreInn','LoreNewGhosts','LorePurification','LoreBody','LoreRelics'):
