@@ -62,7 +62,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const inspect=(cell,target)=>{place(cell);assert.equal(get('wMenu'),0);seq('A','A');for(let i=0;i<target;i++)press('down');press('A');run(20)};
  const option=i=>{for(let j=0;j<i;j++)press('down');press('A');run(20)};
  const puzzle=(c,t,...options)=>options.forEach(i=>{inspect(c,t);option(i)});
- const use=(cell,tool,target)=>{place(cell);assert.equal(get('wMenu'),0);seq('A','down','A');const list=Array.from({length:get('wToolCount')},(_,i)=>get('wToolList',i)); const index=list.indexOf(tool);assert.notEqual(index,-1,'missing tool '+tool+' '+list);for(let i=0;i<index;i++)press('down');press('A');for(let i=0;i<target;i++)press('down');press('A');run(20)};
+ const use=(cell,tool,target,beforeConfirm=()=>{})=>{place(cell);assert.equal(get('wMenu'),0);seq('A','down','A');const list=Array.from({length:get('wToolCount')},(_,i)=>get('wToolList',i)); const index=list.indexOf(tool);assert.notEqual(index,-1,'missing tool '+tool+' '+list);for(let i=0;i<index;i++)press('down');press('A');for(let i=0;i<target;i++)press('down');beforeConfirm();press('A');run(20)};
  const held=i=>(get('wExchangeHeld',i>>3)>>(i&7))&1;
  const done=i=>(get('wExchangeDone',i>>3)>>(i&7))&1;
  const trade=(i,c)=>{assert.equal(held(i),1);inspect(c,0);use(c,11+i,2);assert.equal(held(i),1,'wrong target preserves amenity');use(c,11+i,0);assert.equal(held(i),0);assert.equal(done(i),1);inspect(c,0)};
@@ -101,7 +101,19 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   retry();enter(i+1,gate,direction,required);
   assert.equal(get('wClosetKeys')&mask,mask,'unspent key survives retry');
   tryEnter();assert.equal(get('wLocation'),door,'key is not applied automatically');
-  use(door,17+i,0);assert.equal(get('wLocation'),door,'unlocking does not teleport');
+  use(door,17+i,0,()=>{
+   const read=a=>emu._emulator_read_mem(e,a);
+   for(let guard=0;read(0xff44)<148||read(0xff44)>151;guard++){
+    assert.ok(guard<310,'LCD reaches mid-VBlank');
+    emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
+   }
+   const map=(read(0xff40)&8)?0x9c00:0x9800;
+   // The unlock message starts with the same three characters (へやの).
+   const expected=romOffset('DemoTextRefugeOpened')+2*20+1;
+   const actual=map+10*32+2;
+   for(let c=0;c<3;c++)assert.equal(read(actual+c),rom[expected+c],
+                                  'door target keeps its full label after the cursor');
+  });assert.equal(get('wLocation'),door,'unlocking does not teleport');
   tryEnter();assert.equal(get('wLocation'),cell,'applying the key opens the room');
   assert.equal(get('wClosetKeys')&mask,0);assert.equal(get('wClosetOpened')&mask,mask);
   inspect(cell,closetTarget);assert.equal(get('wState'),3,'refuge closet works');press('A');run(20);

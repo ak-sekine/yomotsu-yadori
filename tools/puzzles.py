@@ -297,7 +297,7 @@ CLOSET_KEYS = ('きゃくしつ いちばんの かぎ','ちゅうぼうとう�
                'きゅうかんの へやのかぎ','みおくりとうの へやのかぎ')
 TOOL_LABELS += CLOSET_KEYS + ('すいしょうだま',)
 CLUES.update({
-    'RefugeDoor': ('へやの とびら',),
+    'RefugeDoor': (' へやの とびら',), # first tile is reserved for the menu cursor
     'RefugeOpened': ('へやの かぎを あけた。',),
     'RefugeLocked': ('とびらに かぎが','かかっている。'),
     'DrawerKeyFound': ('つくえの なかに かぎが ある。','ひきだしの かぎを とった。'),
