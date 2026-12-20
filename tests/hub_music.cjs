@@ -21,7 +21,8 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
 
  run(30);assert.equal(get('wState'),7);active(0,0);
  press('A');assert.equal(get('wState'),4);assert.equal(get('wIntroPage'),0);active(1,1);
- assert.ok((ra(0xff12)>>4)<(ra(0xff17)>>4),'lead stays quieter than accompaniment');
+ assert.equal(ra(0xff12),0x32,'lead uses a lighter, quicker-decay envelope');
+ assert.equal(ra(0xff17),0x75,'accompaniment envelope stays unchanged');
  const firstNote=get('wHubLead',1)+(get('wHubLead',2)<<8);
  press('A');assert.equal(get('wState'),4);assert.equal(get('wIntroPage'),1);active(1,1);
  seq('A','A','A','A');assert.equal(get('wState'),0);active(1,1);

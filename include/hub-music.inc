@@ -47,7 +47,7 @@ HubMusicTick:
     ld [MBC5_ROM_BANK_LO],a
     ld hl,wHubLead
     ld de,HubLeadScore
-    ld bc,$4312 ; CH1: lower volume/decay and NR12
+    ld bc,$3212 ; CH1: lighter melody and quicker decay (NR12)
     call HubMusicVoice
     ld hl,wHubBass
     ld de,HubBassScore

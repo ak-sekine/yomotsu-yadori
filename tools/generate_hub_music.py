@@ -12,8 +12,10 @@ import wave
 BEAT = 2 / 3  # 90 BPM
 RATE = 44100
 DMG_FPS = 4194304 / 70224
-LEAD = .115
+LEAD = .104
 BED = .215
+# Keep the approved accompaniment at exactly the same gain when changing the lead.
+MIX_GAIN = 1.8650755189129948
 a = [(69,.5),(69,.5),(74,.5),(76,.5),(77,.5),(76,.5),(74,1)]
 z = [(70,.5),(67,.5),(69,.75),(69,.25),(62,1),(None,1)]
 BARS = [a,[(70,.5),(70,.5),(69,.5),(68,.5),(69,1),(None,1)],a,z,
@@ -34,7 +36,7 @@ def parts():
         pos = 4 * bar
         for note, dur in events:
             if note is not None:
-                lead.append((note-3,pos,dur*.92))  # return to B minor
+                lead.append((note-3,pos,dur*.81))  # return to B minor
             pos += dur
         assert pos == 4*(bar+1)
     for bar, events in enumerate(BASS):
@@ -68,8 +70,8 @@ def write_asm(path):
 
 def stem(notes, soft, length):
     result=[0.0]*length
-    weights=(.88,.38,.11) if soft else (1,.26,.118,0,.035)
-    attack,release,decay=(.037,.15,2.9) if soft else (.014,.060,2.3)
+    weights=(.88,.38,.11) if soft else (1,.11,.036)
+    attack,release,decay=(.037,.15,2.9) if soft else (.009,.085,6.2)
     for note,start,dur in notes:
         begin=round(start*BEAT*RATE)
         audible=dur*BEAT
@@ -81,7 +83,8 @@ def stem(notes, soft, length):
             body=sum(w*sin((j+1)*phi) for j,w in enumerate(weights) if w)
             rise=sin(pi/2*min(1,t/attack))**2
             fall=sin(pi/2*min(1,max(0,(audible-t)/release)))**2
-            result[begin+i]+=body*rise*fall*(.38+.62*exp(-decay*t))
+            envelope=(.38+.62*exp(-decay*t)) if soft else (.21+.79*exp(-decay*t))
+            result[begin+i]+=body*rise*fall*envelope
     return result
 
 
@@ -89,8 +92,7 @@ def write_wave(path):
     length=round(LOOP*BEAT*RATE)
     lead,bass=parts()
     mel,acc=stem(lead,False,length),stem(bass,True,length)
-    gain=.62/max(abs(.225*m+.103*b) for m,b in zip(mel,acc))
-    pcm=array('h',(round((LEAD*m+BED*b)*gain*32767) for m,b in zip(mel,acc)))
+    pcm=array('h',(round((LEAD*m+BED*b)*MIX_GAIN*32767) for m,b in zip(mel,acc)))
     assert pcm[0]==pcm[-1]==0
     if sys.byteorder!='little':
         pcm.byteswap()
