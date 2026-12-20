@@ -322,37 +322,37 @@ def corridor_concept():
         return luminance.point([levels.get(tone,0) for tone in range(256)])
 
 
-def photo_fusuma():
-    concept = corridor_concept()
-    im = Image.new('L',(128,64),1)
+@lru_cache(maxsize=2)
+def photo_fusuma(painted=True):
+    # Only the wood frame, paper leaves, and (on the landmark) lantern
+    # cover the wall. The corridor's continuous plaster and wainscot are
+    # rendered by panel_wall at the same depth on both sides of the jamb.
+    im = Image.new('L',(128,64),255)
     d = ImageDraw.Draw(im)
-    d.rectangle((0,0,127,5),fill=3)
-    d.line((0,7,127,7),fill=2)
-    d.rectangle((0,44,127,62),fill=2)
-    d.line((0,43,127,43),fill=3)
-    d.line((0,46,127,46),fill=1)
-    for x in range(0,128,7):
-        d.line((x,48,x,60),fill=3)
-    # Keep the painted paper, mountains and seam. For overlapping sliding
-    # leaves, move each pull from the meeting seam to the edge by its jamb.
-    leaves = concept.crop((60,25,100,51))
-    for x,outer in ((16,4),(21,33)):
-        patch = leaves.crop((x,12,x+3,15))
-        leaves.paste(0,(x,12,x+3,15))
-        leaves.paste(patch,(outer,12))
-    # Pin the rectangular frame to the visible one-cell wall plane.
-    d.rectangle((31,6,97,61),fill=3)
-    d.rectangle((33,8,95,59),outline=2)
-    im.paste(leaves.resize((59,48),Image.Resampling.NEAREST),(35,10))
-    # Keep the paper lantern on the post beside the doorway, rather than
-    # inventing a second side wall to hang it on.
-    d.rectangle((23,14,30,40),fill=3)
-    d.line((24,15,24,39),fill=2)
-    d.rectangle((22,19,30,32),fill=3)
-    d.rectangle((23,20,29,31),fill=0)
-    d.line((26,20,26,31),fill=2)
-    d.line((23,24,29,24),fill=2)
-    d.line((23,28,29,28),fill=2)
+    d.rectangle((31,5,97,60),fill=3)
+    d.rectangle((33,8,95,58),outline=2)
+    if painted:
+        # Keep the mountains and move the two pulls out toward the jambs.
+        leaves = corridor_concept().crop((60,25,100,51))
+        for x,outer in ((16,4),(21,33)):
+            patch = leaves.crop((x,12,x+3,15))
+            leaves.paste(0,(x,12,x+3,15))
+            leaves.paste(patch,(outer,12))
+        leaves = leaves.resize((59,48),Image.Resampling.NEAREST)
+    else:
+        leaves = photo('fusuma',(59,48)).point([0,0,1,2]+[2]*252)
+        ImageDraw.Draw(leaves).line((29,0,29,47),fill=3)
+    im.paste(leaves,(35,10))
+    if painted:
+        # The small lantern hangs from a bracket on the existing wall.
+        # Do not replace the plaster around it with a painted-on post.
+        d.line((26,14,31,14),fill=3)
+        d.line((26,14,26,19),fill=3)
+        d.rectangle((22,19,29,32),fill=3)
+        d.rectangle((23,20,28,31),fill=0)
+        d.line((26,20,26,31),fill=2)
+        d.line((23,24,28,24),fill=2)
+        d.line((23,28,28,28),fill=2)
     return im.load()
 
 
@@ -362,7 +362,10 @@ for room,(entry,kind) in ROOM_SPECS.items():
     dr = DIRS.index((entry[0]-pos[0],entry[1]-pos[1]))
     for key in ((room,dr),(AT[entry],(dr+2)%4)):
         assert key not in ART
-        DOOR_ART[key] = photo_fusuma() if key == NORTH_CORRIDOR_FUSUMA else wall_art(kind)
+        if kind == 'fusuma' and REGIONS[room] == 1 and key[0] not in ROOM_SPECS:
+            DOOR_ART[key] = photo_fusuma(key == NORTH_CORRIDOR_FUSUMA)
+        else:
+            DOOR_ART[key] = wall_art(kind)
 # Portals are drawn on a solid boundary, but aren't ordinary neighbors:
 # only deliberate player movement can transfer between maps.
 for cell,heading in PORTALS:
@@ -808,9 +811,8 @@ def view(pos, direction):
             shoji = (cell,heading) in SHOJI_WALLS
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 v=(py-top)*64//(2*height)
-                if has_prop and 14<=u<=115:
-                    tone=art[u,v]
-                else:
+                tone=art[u,v] if has_prop and 14<=u<=115 else 255
+                if tone==255:
                     tone=panel_wall(wall_mats,shoji,u,v,height,
                                     WAIST_Y if REGIONS[cell]==1 or shoji else 45)
                 im.putpixel((column,py),tone)

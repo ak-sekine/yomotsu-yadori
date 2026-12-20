@@ -406,6 +406,31 @@ class PrototypeViewTests(unittest.TestCase):
             hit=TRACE(tuple(WALLS(pos,heading)),79)
             self.assertGreater(hit[2],1)
 
+    def test_guest_fusuma_keep_the_surrounding_wall_and_align_the_rails(self):
+        from unittest.mock import patch
+        arts=MODEL['ART']
+        for key,art in MODEL['DOOR_ART'].items():
+            cell,facing=key
+            if MODEL['REGIONS'][cell]!=1 or cell in MODEL['ROOM_SPECS']:
+                continue
+            if art is not MODEL['photo_fusuma'](key==MODEL['NORTH_CORRIDOR_FUSUMA']):
+                continue
+            self.assertEqual([art[64,y] for y in (4,5,60,61)],[255,3,3,255])
+            edges=tuple(WALLS(cell,facing))
+            with patch.dict(RENDER.__globals__,{'ART':{k:v for k,v in arts.items() if k!=key}}):
+                plain=RENDER(cell,facing)
+            fitted=RENDER(cell,facing)
+            self.assertNotEqual(fitted.tobytes(),plain.tobytes())
+            for x in range(160):
+                hit=TRACE(edges,x)
+                if hit[:2]!=key:
+                    continue
+                u=min(127,int(hit[-1]*128))
+                for y in range(7,57):
+                    v=(y-6)*64//52
+                    if art[u,v]==255:
+                        self.assertEqual(fitted.getpixel((x,y)),plain.getpixel((x,y)),(key,x,y))
+
     def test_corridor_surfaces_use_full_photo_tones(self):
         from unittest.mock import patch
         from PIL import Image
