@@ -1309,7 +1309,11 @@ def generate(out):
     for name in floor_panels:
         aliases = [f'FloorTest{tag}:' for cell,tag in ((HUB_START,'HubStart'),(0,'FirstGuest'))
                    if name==f'FloorName{floor_name_ids[floor_names[cell]]}']
-        parts.extend([*aliases,f'{name}:',db([shared[t] for t in captions[name][cols:3*cols]])])
+        # These two text rows are used without the normal dialogue frame.
+        panel=captions[name][cols:3*cols]
+        for row in (0,cols):
+            panel[row]=panel[row+cols-1]=blank
+        parts.extend([*aliases,f'{name}:',db([shared[t] for t in panel])])
     parts.append('INCLUDE "floor-map.inc"')
     print(f'{len(dictionary)} reused private tiles stored once')
     # The view metadata is banked: expanded maps have far more than

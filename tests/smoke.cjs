@@ -422,6 +422,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(label,romOffset(expectedPlace),'cursor starts on the expected room label');
     assert.deepEqual(tiles.subarray(0,width*2),rom.subarray(title,title+width*2));
     assert.deepEqual(tiles.subarray(width*16,width*18),rom.subarray(label,label+width*2));
+    // The map captions have no dialogue-frame fragments at the edges.
+    const mapBlank=tiles[width*2];
+    for (const row of [0,1,16,17]) {
+      assert.equal(tiles[row*width],mapBlank,'blank left caption margin');
+      assert.equal(tiles[row*width+width-1],mapBlank,'blank right caption margin');
+    }
     const x=val('wFloorX');
     press(move); run(18);
     assert.notEqual(val('wFloorX'),x);
