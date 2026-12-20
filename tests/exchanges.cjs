@@ -19,7 +19,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const press=key=>{emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12)};
  const seq=(...s)=>s.forEach(press);
  run(20);
- for(let i=0;i<5;i++)press('A');
+ for(let i=0;i<6;i++)press('A');
  assert.equal(get('wState'),0);
  // This deterministic route deliberately disables the pursuing ghosts.
  // A region entry can already have switched to chase before the fixture
@@ -82,7 +82,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   assert.deepEqual(actual,rom.subarray(offset,offset+200),name+' displayed after the real inspection');
   assert.deepEqual([get('wInventory'),get('wReturned'),get('wExchangeDone')],[inventory,returned,exchange],'lore is informational only');
  };
- for(const [target,name] of ['Desk','Screen','Cup','Scroll'].entries())lorePanel(80,target,name);
+ for(const [target,name] of [[1,'Screen'],[2,'Cup'],[3,'Scroll']])lorePanel(80,target,name);
  lorePanel(81,1,'Desk');lorePanel(81,3,'HubCloset');
 
  const checkRefuge=(i,global,source,sourceTarget,guest,gate,direction,required,closetTarget=0)=>{
@@ -98,6 +98,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   assert.equal(get('wClosetKeys')&mask,mask,'exchange gives the refuge key');
   assert.equal(get('wExchangeRewards'),0,'exchange grants no essential key');
   assert.equal(get('wSupplies')&9,0,'exchange grants no filter cloth or storehouse key');
+  returnHub(localId(318+i),0,required);inspect(80,0);option(0);
   retry();enter(i+1,gate,direction,required);
   assert.equal(get('wClosetKeys')&mask,mask,'unspent key survives retry');
   tryEnter();assert.equal(get('wLocation'),door,'key is not applied automatically');
@@ -117,6 +118,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   tryEnter();assert.equal(get('wLocation'),cell,'applying the key opens the room');
   assert.equal(get('wClosetKeys')&mask,0);assert.equal(get('wClosetOpened')&mask,mask);
   inspect(cell,closetTarget);assert.equal(get('wState'),3,'refuge closet works');press('A');run(20);
+  returnHub(localId(318+i),0,required);inspect(80,0);option(0);
   retry();enter(i+1,gate,direction,required);
   assert.equal(get('wClosetOpened')&mask,mask,'unlocked room survives retry');
   assert.equal(done(i),1,'trade survives retry');
@@ -149,20 +151,20 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   }
  }
  use(5,9,0);puzzle(5,0,0,2,1);inspect(5,0);use(4,4,0);assert.equal(get('wInventory'),1);
- retry();enter(1,82,0,0);inspect(4,0);assert.equal(get('wInventory'),1,'unreturned match is recoverable');
+
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
  lorePanel(188,2,'LoreNewGhosts');lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
  checkRefuge(1,189,10,3,216,84,1,1);
  inspect(9,0);use(10,5,2);inspect(7,3);
  puzzle(8,0,2);use(8,7,0);puzzle(8,0,1);inspect(8,0);use(8,5,0);assert.equal(get('wInventory'),3);
- retry();assert.equal(get('wBottle'),1,'empty reusable bottle survives loss of unreturned oil');enter(2,84,1,1);use(8,5,0);assert.equal(get('wInventory'),3,'unreturned oil is recoverable');
+
  returnHub(localId(319),0,3);enter(3,85,3,3);
  lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,0,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
  checkRefuge(2,249,251,3,282,85,3,3);
  inspect(24,1);puzzle(13,0,0,1);use(13,8,0);inspect(13,0);
  puzzle(14,0,1);inspect(14,0);
  use(15,10,2);puzzle(15,0,2);use(15,6,0);assert.equal(get('wInventory'),7);
- retry();enter(3,85,3,3);inspect(15,0);assert.equal(get('wInventory'),7,'unreturned lantern is recoverable');
+
  returnHub(localId(320),0,7);enter(4,86,2,7);
  lorePanel(312,0,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');
  checkRefuge(3,315,311,1,310,86,2,7);

@@ -1,0 +1,73 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..');
+const rom=fs.readFileSync(path.join(root,'build/yomotsu-yadori.gb'));
+const sym=fs.readFileSync(path.join(root,'obj/yomotsu-yadori.sym'),'utf8');
+const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$','m'))[1],16);
+(async()=>{
+ const vendor=path.join(root,'web/vendor');
+ const emu=await require(path.join(vendor,'binjgb.js'))({locateFile:()=> 'data:application/wasm;base64,'+fs.readFileSync(path.join(vendor,'binjgb.wasm')).toString('base64')});
+ let e,pad;
+ const withSram=(fn)=>{
+  const f=emu._ext_ram_file_data_new(e);
+  try{return fn(f,emu.HEAPU8.subarray(emu._get_file_data_ptr(f),emu._get_file_data_ptr(f)+8192));}
+  finally{emu._file_data_delete(f);emu._free(f)}
+ };
+ const readSram=()=>withSram((f,bytes)=>{emu._emulator_write_ext_ram(e,f);return Buffer.from(bytes)});
+ const run=n=>{const end=emu._emulator_get_ticks_f64(e)+n*70224;for(let i=0;emu._emulator_get_ticks_f64(e)<end;i++){assert.ok(i<n*5+30);emu._emulator_run_until_f64(e,end)}};
+ const boot=(saved)=>{
+  if(e){emu._emulator_delete(e);emu._joypad_delete(pad)}
+  const p=emu._malloc(rom.length);emu.HEAPU8.set(rom,p);
+  e=emu._emulator_new_simple(p,rom.length,48000,4096,2);
+  assert.ok(e);pad=emu._joypad_new();emu._emulator_set_default_joypad_callback(e,pad);
+  if(saved)withSram((f,bytes)=>{bytes.set(saved);emu._emulator_read_ext_ram(e,f)});
+  run(30);
+ };
+ const read=a=>emu._emulator_read_mem(e,a);
+ const get=(name)=>read(addr(name));
+ const set=(name,value)=>emu._emulator_write_mem(e,addr(name),value);
+ const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(29)};
+ const seq=(...s)=>s.forEach(press);
+ const diary=()=>seq('A','A','A');
+ const payload=()=>Buffer.from(Array.from({length:addr('wProgressEnd')-addr('wPuzzleBits')},(_,i)=>read(addr('wPuzzleBits')+i)));
+ boot();
+ assert.equal(get('wState'),7);
+ seq('down','A');
+ assert.equal(get('wState'),7,'continue is unavailable without a diary record');
+ assert.equal(get('wTitleMessage'),1);
+ seq('up','A');assert.equal(get('wState'),4);
+ for(let i=0;i<5;i++)press('A');
+ assert.equal(get('wState'),0);assert.equal(get('wLocation'),80);
+ // Without saving, a defeat restarts the prologue and clears progress.
+ set('wInventory',1);set('wState',5);press('A');
+ assert.equal(get('wState'),4);assert.equal(get('wInventory'),0);
+ for(let i=0;i<5;i++)press('A');
+ diary();seq('down','A');
+ assert.equal(get('wUseExistingSave'),0,'cancel does not write');
+ // Capture the kind of permanent state mutated by trips to the wings.
+ for(const [key,v] of Object.entries({wInventory:1,wReturned:1,wPuzzleBits:5,wClosetOpened:1,wSupplies:2,wExchangeDone:1,wFacing:3}))set(key,v);
+ const first=payload();
+ diary();press('A');assert.equal(get('wUseExistingSave'),1);
+ const save1=readSram();
+ assert.equal(save1[0],0x59);
+ for(const [key,v] of Object.entries({wInventory:7,wReturned:3,wPuzzleBits:99,wClosetOpened:0,wSupplies:4,wExchangeDone:2,wFacing:1,wState:5}))set(key,v);
+ press('A');assert.equal(get('wState'),0);assert.equal(get('wLocation'),80);
+ assert.deepEqual(payload(),first,'capture rolls back every persisted progression byte');
+ assert.equal(get('wFacing'),3,'capture restores the recorded facing');
+ boot(save1);seq('down','A');
+ assert.equal(get('wLocation'),80);assert.equal(get('wState'),0);
+ assert.deepEqual(payload(),first,'Continue loads SRAM in a new emulator');
+ assert.equal(get('wFacing'),3);
+ set('wInventory',3);set('wReturned',3);set('wFacing',1);
+ const second=payload();
+ diary();press('A');
+ const save2=readSram();
+ assert.equal(save2[0x40],0x59,'second record uses the alternate SRAM slot');
+ boot(save2);seq('down','A');assert.deepEqual(payload(),second,'latest save wins');
+ save2[0x44]^=0xff;
+ boot(save2);seq('down','A');assert.deepEqual(payload(),first,'damaged latest save falls back to the other slot');
+ boot(save1);press('A');for(let i=0;i<5;i++)press('A');
+ set('wState',5);press('A');assert.equal(get('wState'),4,'new game does not restore an older playthrough on defeat');
+ boot(readSram());seq('down','A');assert.deepEqual(payload(),first,'starting again does not erase previous data before recording');
+ console.log('Title, diary, capture rollback, cold Continue, latest save and corrupted-slot fallback passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

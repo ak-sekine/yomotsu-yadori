@@ -1058,6 +1058,25 @@ FLOOR_DIGITS = (
 )
 
 
+def title_scene():
+    # Use the same old mountain photograph and four DMG shades as the
+    # game. A large tile-font title stays legible on a real LCD.
+    image=mountain()
+    draw=ImageDraw.Draw(image)
+    draw.rectangle((18,14,141,50),fill=3,outline=1,width=2)
+    draw.rectangle((22,18,137,46),outline=2)
+    word='よもつやどり'
+    for i,ch in enumerate(word):
+        base=unicodedata.normalize('NFD',ch)
+        for y,row in enumerate(GLYPHS[base[0]]):
+            for x in range(8):
+                if row&(128>>x):
+                    draw.rectangle((32+16*i+x*2,25+y*2,33+16*i+x*2,26+y*2),fill=0)
+        if len(base)>1:
+            draw.line((44+16*i,22,45+16*i,23),fill=0,width=2)
+            draw.line((48+16*i,21,49+16*i,22),fill=0,width=2)
+    return image
+
 def generate(out):
     tw = {}
     def tile(pixels):
@@ -1268,6 +1287,8 @@ def generate(out):
             hidden_pairs[frames] = len(scenes)
             scenes.extend(frames)
         hidden_views[cell] = hidden_pairs[frames]
+    title_view=len(scenes)
+    scenes.append(scene_tiles(title_scene()))
     floor_view_bases=[]
     for region in range(len(FLOOR_MAP_TITLES)):
         floor_view_bases.append(len(scenes))
@@ -1293,6 +1314,7 @@ def generate(out):
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
            f'DEF DEMO_CAPTURE_VIEW EQU {capture_view}',
+           f'DEF DEMO_TITLE_VIEW EQU {title_view}',
            f'DEF DEMO_FLOOR_COLS EQU {FLOOR_COLS}',
            f'DEF DEMO_FLOOR_ROWS EQU {FLOOR_ROWS}',
            f'DEF DEMO_SPIRIT_RANGE EQU {spirit_range}',
@@ -1526,7 +1548,9 @@ def generate(out):
         index += 1
     parts += [f'DEF MENU_REFUGE_DOOR EQU {index}',
               '    menu_record DemoTextRefugeDoor, 1, HintRefugeLocked, 0, 0',
-              f'DEF MENU_PUZZLE_START EQU {index+1}']
+              f'DEF MENU_DIARY EQU {index+1}',
+              '    menu_record DemoTextDiary, 2, SaveDiary, CancelDiary, 0',
+              f'DEF MENU_PUZZLE_START EQU {index+2}']
     for i,(_,options,_,_) in enumerate(PUZZLES):
         actions = [f'PuzzleChoice{j}' for j in range(len(options))]
         parts += [f'    menu_record DemoTextPuzzleChoices{i}, {len(options)}, '+', '.join(actions+['0']*(4-len(actions)))]

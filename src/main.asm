@@ -18,6 +18,7 @@ DEF ST_HIDE EQU 3
 DEF ST_INTRO EQU 4
 DEF ST_CAUGHT EQU 5
 DEF ST_CLEAR EQU 6
+DEF ST_TITLE EQU 7
 DEF MENU_COMMAND EQU 1
 DEF MENU_EMPTY EQU 2
 DEF MENU_HIDE_CLOSET EQU 3
@@ -98,6 +99,10 @@ wMapRegion:: ds 1 ; current chapter, IDs are chapter-local
 wFacing:: ds 1
 wState:: ds 1
 wIntroPage:: ds 1
+wTitleMessage:: ds 1
+wUseExistingSave:: ds 1
+wSaveSlot:: ds 1
+wSaveSeq:: ds 1
 wPaused:: ds 1
 wFloorOpen:: ds 1
 wFloorRendering:: ds 1
@@ -131,7 +136,14 @@ wExchangeDone:: ds 2 ; successful one-time trades, preserved on retry
 wExchangeRewards:: ds 1 ; physical apparatus tools in hand
 wExchangeUnlocked:: ds 1 ; tools fitted / locks opened
 wClosetKeys:: ds 1 ; optional closet keys currently held
-wClosetOpened:: ds 1 ; optional refuges unlocked, retained on retry
+wClosetOpened:: ds 1 ; optional refuges unlocked
+wProgressEnd::
+DEF SAVE_PROGRESS_SIZE EQU wProgressEnd-wPuzzleBits
+DEF SAVE_POSE_SIZE EQU 3
+DEF SAVE_PAYLOAD_SIZE EQU SAVE_POSE_SIZE+SAVE_PROGRESS_SIZE
+DEF SAVE_SLOT_SIZE EQU $40
+DEF SAVE_VERSION EQU 1
+ASSERT 5+SAVE_PAYLOAD_SIZE <= SAVE_SLOT_SIZE
 wUseTool:: ds 1 ; selected tool id, or 0 when inspecting
 wToolCursor:: ds 1
 wPuzzleTool:: ds 1 ; restore item targeting if an apparatus sub-menu is cancelled
@@ -261,6 +273,11 @@ Main:
     ld [wImageTileMode],a
     call Input_Init
     call ResetPrologue
+    xor a
+    ld [wUseExistingSave],a
+    ld [wTitleMessage],a
+    ld a,ST_TITLE
+    ld [wState],a
     call SoundInit
     ld a,BANK(DemoCommon)
     ld [MBC5_ROM_BANK_LO],a
@@ -344,6 +361,11 @@ ResetPrologue:
     ld [wPuzzleBits+1],a
     ld [wPuzzleBits+2],a
     ld [wPuzzleStep],a
+    ld [wPuzzleId],a
+    ld [wPuzzleTarget],a
+    ld [wPuzzleTool],a
+    ld [wCursor],a
+    ld [wCommand],a
     ld [wBolt], a
     ld [wBottle], a
     ld [wSupplies],a
@@ -388,6 +410,9 @@ WaitVBlank:
     ret
 
 UpdateDemo:
+    ld a,[wState]
+    cp ST_TITLE
+    jp z,TitleInput
     ld a,[wFloorOpen]
     and a
     jp nz,FloorInput
@@ -518,23 +543,208 @@ BeginExplore:
     ld a,1
     ld [wHasCrystal],a
     ld a,HUB_START
-    jr SpawnSafe
+    jp SpawnSafe
 RetryStage:
     call StopCaughtSound
-    ; The unreturned oil is lost, but its reusable empty vessel is not.
-    ; This permits a fresh fill without losing a one-time exchange reward.
-    ld a,[wInventory]
-    bit 1,a
-    jr z,.restore
-    ld a,[wReturned]
-    bit 1,a
-    jr nz,.restore
+    ld a,[wUseExistingSave]
+    and a
+    jr z,.restart
+    call RestoreDiary
+    jp c,Refresh
+.restart:
+    xor a
+    ld [wUseExistingSave],a
+    jp ResetPrologue
+
+TitleInput:
+    ld a,[wJoyPressed]
+    ld b,a
+    and PAD_UP|PAD_DOWN
+    jr z,.confirm
+    ld a,[wCursor]
+    xor 1
+    ld [wCursor],a
+    xor a
+    ld [wTitleMessage],a
+    jp Refresh
+.confirm:
+    ld a,b
+    and PAD_A|PAD_START
+    ret z
+    ld a,[wCursor]
+    and a
+    jr z,.newGame
+    call RestoreDiary
+    jp c,Refresh
     ld a,1
-    ld [wBottle],a
-.restore:
-    ld a,[wReturned]
-    ld [wInventory],a
-    ld a,HUB_HOST
+    ld [wTitleMessage],a
+    jp Refresh
+.newGame:
+    xor a
+    ld [wUseExistingSave],a
+    jp ResetPrologue
+
+InspectDiary:
+    ld a,MENU_DIARY
+    ld [wMenu],a
+    xor a
+    ld [wCursor],a
+    jp Refresh
+CancelDiary:
+    xor a
+    ld [wRoomSubject],a
+    ld [wHint],a
+    ld [wHint+1],a
+    jp Refresh
+
+; Two alternating records in MBC5 RAM bank zero. A record is committed by
+; writing its first byte last. If a write is interrupted, use the other
+; slot. Version and checksum prevent loading uninitialized/partial data.
+EnableDiaryRAM:
+    xor a
+    ld [MBC5_RAM_BANK],a
+    ld a,$0a
+    ld [MBC5_RAM_ENABLE],a
+    ret
+
+DiaryAddress:
+    ; A is 0 or 1.
+    and 1
+    jr z,.first
+    ld hl,$a000+SAVE_SLOT_SIZE
+    ret
+.first:
+    ld hl,$a000
+    ret
+
+FindDiary:
+    ld a,$ff
+    ld [wSaveSlot],a
+    xor a
+    ld [wSaveSeq],a
+    ld c,0
+    call .consider
+    ld c,1
+.consider:
+    ld a,c
+    call DiaryAddress
+    ld a,[hli]
+    cp $59
+    ret nz
+    ld a,[hli]
+    cp $44
+    ret nz
+    ld a,[hli]
+    cp SAVE_VERSION
+    ret nz
+    ld a,[hli]
+    ld e,a ; sequence, included in checksum
+    ld b,SAVE_PAYLOAD_SIZE
+.sum:
+    xor [hl]
+    inc hl
+    dec b
+    jr nz,.sum
+    cp [hl]
+    ret nz
+    ld a,[wSaveSlot]
+    cp $ff
+    jr z,.take
+    ld a,[wSaveSeq]
+    ld b,a
+    ld a,e
+    sub b
+    ret z
+    bit 7,a
+    ret nz ; sequence order wraps from 255 to 0
+.take:
+    ld a,e
+    ld [wSaveSeq],a
+    ld a,c
+    ld [wSaveSlot],a
+    ret
+
+SaveDiary:
+    call EnableDiaryRAM
+    call FindDiary
+    ld a,[wSaveSlot]
+    xor 1
+    call DiaryAddress
+    push hl
+    xor a
+    ld [hli],a
+    ld a,$44
+    ld [hli],a
+    ld a,SAVE_VERSION
+    ld [hli],a
+    ld a,[wSaveSeq]
+    inc a
+    ld [hli],a
+    ld b,a
+    ld a,[wFacing]
+    ld [hli],a
+    xor b
+    ld b,a
+    ld a,[wStamina]
+    ld [hli],a
+    xor b
+    ld b,a
+    ld a,[wStaminaWait]
+    ld [hli],a
+    xor b
+    ld de,wPuzzleBits
+    ld b,SAVE_PROGRESS_SIZE
+.progress:
+    ld c,a
+    ld a,[de]
+    inc de
+    ld [hli],a
+    xor c
+    dec b
+    jr nz,.progress
+    ld [hl],a
+    pop hl
+    ld [hl],$59
+    xor a
+    ld [MBC5_RAM_ENABLE],a
+    inc a
+    ld [wUseExistingSave],a
+    jp HintDiarySaved
+
+RestoreDiary:
+    call EnableDiaryRAM
+    call FindDiary
+    ld a,[wSaveSlot]
+    cp $ff
+    jr z,.missing
+    call ResetPrologue
+    call ResetZone
+    ld a,[wSaveSlot]
+    call DiaryAddress
+    ld de,4
+    add hl,de
+    ld a,[hli]
+    and 3
+    ld [wFacing],a
+    ld a,[hli]
+    ld [wStamina],a
+    ld a,[hli]
+    ld [wStaminaWait],a
+    ld de,wPuzzleBits
+    ld bc,SAVE_PROGRESS_SIZE
+    call CopyRAM
+    xor a
+    ld [MBC5_RAM_ENABLE],a
+    inc a
+    ld [wHasCrystal],a
+    ld [wUseExistingSave],a
+    scf
+    ret
+.missing:
+    xor a
+    ld [MBC5_RAM_ENABLE],a
+    ret
+
 SpawnSafe:
     ld [wLocation],a
     xor a
@@ -2559,6 +2769,8 @@ BuildImage:
     ld a, [wState]
     cp ST_HIDE
     jp z, .dark
+    cp ST_TITLE
+    jr z,.title
     cp ST_CLEAR
     jp z,.ending
     cp ST_CAUGHT
@@ -2570,6 +2782,9 @@ BuildImage:
     and a
     jp nz,.view
     inc hl ; same room before the innkeeper speaks
+    jp .view
+.title:
+    ld hl,DEMO_TITLE_VIEW
     jp .view
 .pose:
     ld a,[wPaused]
@@ -2762,6 +2977,9 @@ BuildImage:
     call CopyRAM
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
+    ld a,[wState]
+    cp ST_TITLE
+    jr z,.titleCursor
     call DrawSpirit
     call DrawCompass
     ld a, [wPaused]
@@ -2785,6 +3003,8 @@ BuildImage:
     cp MENU_EMPTY
     jr z,.hud
     ld a,[wMenu]
+    cp MENU_DIARY
+    jr z,.drawerCursor
     cp MENU_PUZZLE_START
     jr z,.drawerCursor
     cp MENU_PUZZLE_START+12
@@ -2806,6 +3026,16 @@ BuildImage:
     jr nz,.cursorFull
     and 3
     jr .cursorFull
+.titleCursor:
+    ld a,[wCursor]
+    and a
+    ld hl,wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+2)+1
+    jr z,.titleMark
+    ld de,DEMO_ROW_WIDTH*2
+    add hl,de
+.titleMark:
+    ld [hl],DEMO_MENU_CURSOR
+    ret
 .drawerCursor:
     ld a,[wCursor]
     inc a ; line 1 is a non-selectable inspection description
@@ -3366,6 +3596,18 @@ DrawSpirit:
     ret
 
 TextPointer:
+    ld a,[wState]
+    cp ST_TITLE
+    jr nz,.notTitle
+    ld hl,DemoTextTitle
+    ld b,BANK(DemoTextTitle)
+    ld a,[wTitleMessage]
+    and a
+    jr z,.selectBank
+    ld hl,DemoTextTitleNoSave
+    ld b,BANK(DemoTextTitleNoSave)
+    jr .selectBank
+.notTitle:
     ld a, [wPaused]
     and a
     ld hl, DemoTextPaused
@@ -3380,8 +3622,15 @@ TextPointer:
     cp ST_INTRO
     jr z, .intro
     cp ST_CAUGHT
-    ld hl, DemoTextCaught
-    ret z
+    jr nz,.notCaught
+    ld hl,DemoTextCaught
+    ld a,[wUseExistingSave]
+    and a
+    ret nz
+    ld hl,DemoTextCaughtNoSave
+    ld b,BANK(DemoTextCaughtNoSave)
+    jr .selectBank
+.notCaught:
     ld a, [wMenu]
     and a
     jr z, .hint
@@ -3395,6 +3644,10 @@ TextPointer:
     ld a, [hli]
     ld h, [hl]
     ld l, a
+    ret
+.selectBank:
+    ld a,b
+    ld [MBC5_ROM_BANK_LO],a
     ret
 .hint:
     ld hl,wHint

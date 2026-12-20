@@ -32,6 +32,7 @@ test: web
 	$(NODE) tests/smoke.cjs
 	$(NODE) tests/exchanges.cjs
 	$(NODE) tests/optional_closets.cjs
+	$(NODE) tests/diary.cjs
 	$(PYTHON) tests/test_convert_bg.py
 	$(PYTHON) tests/test_prototype_views.py
 

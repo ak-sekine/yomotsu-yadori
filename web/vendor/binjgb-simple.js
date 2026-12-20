@@ -76,6 +76,7 @@ const startEl = $('#controller_start');
 const bEl = $('#controller_b');
 const aEl = $('#controller_a');
 const startupHintEl = $('#startup-hint');
+const saveWarningEl = $('#save-warning');
 const canvasEl = $('#mainCanvas');
 const audioRetryEl = $('#audio-retry');
 const audioDiagnosticsEl = $('#audio-diagnostics');
@@ -91,7 +92,6 @@ const binjgbPromise = Binjgb();
 class VM {
   constructor() {
     this.ticks = 0;
-    this.extRamUpdated = false;
     this.paused_ = false;
     this.volume = 0.5;
     this.palIdx = DEFAULT_PALETTE_IDX;
@@ -99,12 +99,6 @@ class VM {
       minTicks: 0,
       maxTicks: 0,
     };
-    setInterval(() => {
-      if (this.extRamUpdated) {
-        this.updateExtRam();
-        this.extRamUpdated = false;
-      }
-    }, 1000);
   }
 
   get paused() { return this.paused_; }
@@ -129,8 +123,14 @@ class VM {
 
   updateExtRam() {
     if (!emulator) return;
-    const extram = emulator.getExtRam();
-    localStorage.setItem('yomotsu-yadori:extram', JSON.stringify(Array.from(extram)));
+    try {
+      const extram = emulator.getExtRam();
+      localStorage.setItem('yomotsu-yadori:extram', JSON.stringify(Array.from(extram)));
+      saveWarningEl.hidden = true;
+    } catch (error) {
+      saveWarningEl.textContent = 'このブラウザーでは記録を保存できません。ページを閉じると記録は消えます。';
+      saveWarningEl.hidden = false;
+    }
   }
 };
 
@@ -193,7 +193,14 @@ canvasEl.addEventListener('keydown', (event) => {
     let response = await fetch(ROM_FILENAME + ROM_CACHE_KEY);
     if (!response.ok) throw new Error(`ROM HTTP ${response.status}`);
     let romBuffer = await response.arrayBuffer();
-    const extRam = new Uint8Array(JSON.parse(localStorage.getItem('yomotsu-yadori:extram')));
+    let extRam = new Uint8Array(0);
+    try {
+      const stored = JSON.parse(localStorage.getItem('yomotsu-yadori:extram'));
+      if (Array.isArray(stored) && stored.length === 8192) extRam = Uint8Array.from(stored);
+    } catch (error) {
+      saveWarningEl.textContent = 'ブラウザーの記録を読み込めませんでした。';
+      saveWarningEl.hidden = false;
+    }
     const module = await binjgbPromise;
     startupResources = { module, romBuffer, extRam };
     window.__yomotsuYadoriStartup.state = 'waiting-for-user';
@@ -439,7 +446,7 @@ class Emulator {
       }
     }
     if (this.module._emulator_was_ext_ram_updated(this.e)) {
-      vm.extRamUpdated = true;
+      vm.updateExtRam();
     }
   }
 

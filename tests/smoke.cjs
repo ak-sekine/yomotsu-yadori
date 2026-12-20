@@ -60,6 +60,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(12);
   assert.equal(read(0xff40) & 0x80, 0x80);
   assert.equal(read(0xff47), 0xe4);
+  emu._emulator_write_mem(e,symbol("wState"),6); // isolate raw input from title actions
   for (const [index, key] of ['right','left','up','down','A','B','select','start'].entries()) {
     const set = emu['_set_joyp_' + key];
     set(e, 1);
@@ -120,7 +121,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(read(0xa000), 0x5a, 'saved SRAM reloads in a new emulator instance');
   assert.equal(read(0xbfff), 0xa5);
   ramEnable(false);
-  assert.equal(val('wState'), 4); // intro
+  assert.equal(val('wState'), 7); // title
   assert.equal(val('wLocation'), 80); // first guest room in the hub
   const map = () => (read(0xff40) & 8) ? 0x9c00 : 0x9800;
   const background = () => {
@@ -362,6 +363,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     verifyCrystal();
   };
   assert.equal(val('wHasCrystal'),0);
+  panelShows('Title',0); shot('title');
+  keys('down','A'); run(24); panelShows('TitleNoSave',1);
+  keys('up','A'); run(24);
   panelShows('IntroWake'); verifyView(); shot('intro-empty-room');
   for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal']) {
     press('A'); run(24); panelShows(name);
@@ -381,6 +385,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   assert.equal(val('wFacing'),2);
   assert.equal(val('wGhostMode'),0,'the hub starts safe');
+  inspect(0); run(24); panelShows('Diary',1);
+  press('A'); run(24); panelShows('DiarySaved');
   for (const [target,text] of [[1,'Screen'],[3,'Scroll']]) {
     check(80,target); panelShows(text); verifyView();
     const active=read(symbol('wViewActive'))+(read(symbol('wViewActive')+1)<<8);
@@ -648,9 +654,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   background();
   assert.deepEqual(spiritOam(),Buffer.alloc(24),'all ghost sprites are actually cleared before the capture screen is committed');
   press('A'); run(30);
-  assert.equal(val('wLocation'),81,'the capture is followed by a normal retry');
+  assert.equal(val('wLocation'),80,'capture restores the diary in the first guest room');
   assert.equal(read(0xff26)&0x0b,0,'native capture cue is cut off on retry');
-  panelShows('Arrival81');
+  panelShows('Arrival80');
   background();
   assert.deepEqual(spiritOam(),Buffer.alloc(24),'retry leaves no stale ghost for the next crystal-ball view');
 
@@ -1163,8 +1169,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   panelShows('Caught');
   verifyView(); verifyCrystal(); shot('caught-corridor-closeup');
   setVal('wReturned',1); setVal('wInventory',3); press('A');
-  assert.equal(val('wLocation'),81);
-  assert.equal(val('wInventory'),1,'retry preserves only items already returned to the hub');
+  assert.equal(val('wLocation'),80);
+  assert.equal(val('wInventory'),0,'retry restores the inventory from the diary');
+  assert.equal(val('wReturned'),0,'post-save chapter returns are also undone');
   assert.equal(val('wGhostMode'),0);
   assert.equal(val('wHasCrystal'),1,'the crystal is kept on retry');
 
@@ -1173,7 +1180,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wReturned',0); setVal('wInventory',0);
   setVal('wMechanisms',0); setVal('wBolt',0); setVal('wBottle',0);
   setVal('wPuzzleBits',0); emu._emulator_write_mem(e,symbol('wPuzzleBits')+1,0);
-  run(35); panelShows('Arrival81'); verifyView();
+  route(85,83,84,81); run(35); panelShows('Arrival81'); verifyView();
   assert.equal(val('wRoomSubject'),0,'the host is not drawn on arrival');
   shot('hub-host-before-inspection');
   keys('A','A'); run(24); panelShows('Inspect81',0); verifyView();
