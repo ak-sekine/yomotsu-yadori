@@ -1065,16 +1065,11 @@ def title_scene():
     draw=ImageDraw.Draw(image)
     draw.rectangle((18,14,141,50),fill=3,outline=1,width=2)
     draw.rectangle((22,18,137,46),outline=2)
-    word='よもつやどり'
-    for i,ch in enumerate(word):
-        base=unicodedata.normalize('NFD',ch)
-        for y,row in enumerate(GLYPHS[base[0]]):
-            for x in range(8):
-                if row&(128>>x):
-                    draw.rectangle((32+16*i+x*2,25+y*2,33+16*i+x*2,26+y*2),fill=0)
-        if len(base)>1:
-            draw.line((44+16*i,22,45+16*i,23),fill=0,width=2)
-            draw.line((48+16*i,21,49+16*i,22),fill=0,width=2)
+    # Four-tone prerendered wordmark: 黄泉津宿り (Noto Serif CJK JP Bold).
+    # The asset keeps the build independent of installed system fonts.
+    with Image.open(ROOT / 'assets' / 'views' / 'title-yomotsu-yadori.png') as mark:
+        ink = mark.convert('L').point([3-v//85 for v in range(256)])
+        image.paste(ink,((VIEW_WIDTH-ink.width)//2,20))
     return image
 
 def generate(out):
