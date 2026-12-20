@@ -940,7 +940,10 @@ def floor_map_names():
                 key='きゃくしつ' if 'きゃくしつ' in name else name
                 numbers[key]+=1
                 name=f'{name} {numbers[key]}'
-            names[c]='かくれべや' if c in LOCKED_REFUGES else name
+            if c in LOCKED_REFUGES:
+                name = ('かくれべや きゃくしつ ' + name.split()[-1]
+                        if 'きゃくしつ' in name else 'かくれべや')
+            names[c]=name
     return names
 
 

@@ -1385,5 +1385,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('A'); hostTick();
   setVal('wCaughtHostEnabled',0);
 
-  console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the mandatory exchange/ritual route runs in exchanges.cjs.');
+  console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the ritual route without exchanges runs in exchanges.cjs.');
 })().catch(err => { console.error(err); process.exitCode=1; });
