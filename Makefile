@@ -22,7 +22,7 @@ $(ROM): $(OBJECTS) Makefile
 	$(RGBLINK) -m obj/$(PROJECT).map -n obj/$(PROJECT).sym -o $@ $(OBJECTS)
 	$(RGBFIX) -v -p 0xFF -t YOMOTSUYADORI -m 0x1B -r 0x02 $@
 
-web: $(ROM)
+web: $(ROM) build/web/hub-bgm.wav
 	mkdir -p build/web/rom
 	cp -R web/. build/web/
 	cp $(ROM) build/web/rom/$(PROJECT).gb
@@ -33,10 +33,17 @@ test: web
 	$(NODE) tests/exchanges.cjs
 	$(NODE) tests/optional_closets.cjs
 	$(NODE) tests/diary.cjs
+	$(NODE) tests/hub_music.cjs
 	$(PYTHON) tests/test_convert_bg.py
 	$(PYTHON) tests/test_prototype_views.py
 
-obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc
+obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc include/hub-music.inc obj/hub_music_data.inc
+
+obj/hub_music_data.inc: tools/generate_hub_music.py
+	$(PYTHON) tools/generate_hub_music.py asm $@
+
+build/web/hub-bgm.wav: tools/generate_hub_music.py
+	$(PYTHON) tools/generate_hub_music.py wave $@
 
 obj/heartbeat.inc: tools/generate_heartbeat.py
 	$(PYTHON) tools/generate_heartbeat.py $@

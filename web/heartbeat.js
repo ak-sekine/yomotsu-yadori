@@ -4,6 +4,8 @@
   const MAGIC = 0x48;
   const HEART_GAIN = 2;
   const HEART_CEILING = 0.94;
+  const HUB_VERSION = typeof document === 'undefined' ? '' :
+    new URL(document.currentScript.src).search;
   class GameHeartbeat {
     constructor(module, emulator) {
       this.module = module;
@@ -19,6 +21,9 @@
       this.captureSerial = null;
       this.captureSource = null;
       this.capturePlays = 0;
+      this.hubContext = null;
+      this.hubBuffer = null;
+      this.hubSource = null;
     }
 
     read(offset) {
@@ -42,6 +47,60 @@
     stopAll() {
       this.stop();
       this.stopCapture();
+      this.stopHub();
+    }
+
+    stopHub() {
+      if (this.hubSource) {
+        const source = this.hubSource;
+        this.hubSource = null;
+        source.stop();
+        source.disconnect();
+      }
+    }
+
+    setHubHost(on) {
+      if (this.read(7) !== on) {
+        this.module._emulator_write_mem(this.emulator, BASE + 7, on);
+      }
+    }
+
+    stepHub(context, output) {
+      if (!context || context.state !== 'running') {
+        this.stopHub();
+        this.setHubHost(0);
+        return;
+      }
+      if (this.hubContext !== context) {
+        this.stopHub();
+        this.setHubHost(0);
+        this.hubBuffer = null;
+        this.hubContext = context;
+        if (typeof fetch !== "function") return;
+        fetch('./hub-bgm.wav' + HUB_VERSION)
+          .then(response => {
+            if (!response.ok) throw new Error('Hub music asset unavailable');
+            return response.arrayBuffer();
+          })
+          .then(bytes => context.decodeAudioData(bytes))
+          .then(buffer => {
+            if (this.hubContext === context) this.hubBuffer = buffer;
+          })
+          .catch(() => {}); // native Game Boy audio continues if unavailable
+      }
+      if (!this.hubBuffer) return;
+      this.setHubHost(1);
+      if (!this.read(8)) {
+        this.stopHub();
+        return;
+      }
+      if (this.hubSource || this.read(9)) return; // wait until native music is silent
+      const source = context.createBufferSource();
+      source.buffer = this.hubBuffer;
+      source.loop = true;
+      source.connect(output || context.destination);
+      source.start();
+      this.hubSource = source;
     }
 
     decode(context, encoded, rate) {
@@ -142,6 +201,7 @@
       if (typeof this.module._emulator_read_mem !== 'function' ||
           typeof this.module._emulator_write_mem !== 'function' ||
           this.read(0) !== MAGIC) return;
+      this.stepHub(context, output);
       this.stepCapture(context, output);
       const serial = this.read(2);
       const cue = this.read(3);

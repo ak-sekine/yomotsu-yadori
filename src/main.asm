@@ -101,6 +101,8 @@ wState:: ds 1
 wIntroPage:: ds 1
 wTitleMessage:: ds 1
 wUseExistingSave:: ds 1
+wHubLead:: ds 3
+wHubBass:: ds 3
 wSaveSlot:: ds 1
 wSaveSeq:: ds 1
 wPaused:: ds 1
@@ -219,6 +221,9 @@ wHeartHostCue:: ds 1 ; 0 = stop, 1 and 2 = the two recorded sounds
 wCaughtHostEnabled:: ds 1
 wCaughtHostSerial:: ds 1
 wCaughtHostActive:: ds 1
+wHubHost:: ds 1
+wHubWanted:: ds 1
+wHubNative:: ds 1
 
 ; Decode outside VBlank into a 2 KiB staging buffer. The map uses
 ; WRAMX; this buffer and the Web audio mailbox remain independent.
@@ -320,6 +325,7 @@ Main:
     ei
     call Input_Update
     call UpdateDemo
+    call HubMusicTick
     call DecodeArtChunk
     ; Do not replace a back buffer currently being streamed to VRAM.
     ld a, [wDrawRow]
@@ -2568,6 +2574,9 @@ SoundInit:
     ld [wCaughtHostEnabled],a
     ld [wCaughtHostSerial],a
     ld [wCaughtHostActive],a
+    ld [wHubHost],a
+    ld [wHubWanted],a
+    ld [wHubNative],a
     ld a,$48
     ld [wHeartHostMagic],a
     xor a
@@ -3962,3 +3971,5 @@ CopyRows:
     ret
 
 INCLUDE "prototype.inc"
+
+INCLUDE "hub-music.inc"
