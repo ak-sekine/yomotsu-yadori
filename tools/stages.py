@@ -311,7 +311,7 @@ TEXT = {
     'RiteMissing': ('おくりびの どうぐが','まだ そろっていない。',),
     'RoomNote': (' はこの ふだ',),
     'ReadRoom': ('たなに メモが おいてある。','「おくの どうぐべやに',' マッチの しまの はこ。',' むじの はこは から」',),
-    'ReadLaundry': ('つくえの なかに メモが ある。','「どうぐべやの はこの かぎは',' いちばん おくの きゃくしつに」',),
+    'ReadLaundry': ('つくえの なかに メモが ある。','「ひきだしの かぎは かごへ。',' はこの かぎは おくの',' きゃくしつの かぎばこへ」',),
     'MatchKey': (' はこの かぎ',),
     'GotMatchKey': ('はこの かぎを ひろった。',),
     'MatchKeyUsed': ('はこの かぎは もう つかった。',),
@@ -370,11 +370,14 @@ for i,room in enumerate(ANNEX_GUEST_ROOMS):
     TEXT[f'Arrival{room}'] = (ARRIVALS[room],)
 GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)
 
-# Optional shortcut refuges: unlike the ordinary closets, these four
-# were previously absent. A key is discovered in another room of the
-# same wing; neither doors nor the chapter objectives depend on them.
-# (closet room, key source room)
-LOCKED_CLOSETS = ((4,129),(8,189),(13,249),(99,315))
-for room,source in LOCKED_CLOSETS:
-    assert room not in CLOSETS and REGIONS[room] == REGIONS[source]
-    CLOSETS[room] = _opposite_door(room)
+# Only these guest-wing rooms have a usable closet. Distribute them
+# across the original corridor and both annex loops, not every doorway.
+GUEST_WING_CLOSETS = frozenset((0,5,18,19,129,131,132,156,159,160,162,163))
+for room in tuple(CLOSETS):
+    if REGIONS[room] == 1 and room not in GUEST_WING_CLOSETS:
+        del CLOSETS[room]
+
+# One optional lockable refuge per wing. Keep required rooms unlocked.
+LOCKED_REFUGES = (129,189,249,315)
+assert all(room in CLOSETS and REGIONS[room] == i
+           for i,room in enumerate(LOCKED_REFUGES,1))

@@ -726,7 +726,7 @@ Navigation:
 .turn:
     and 3
     ld [wFacing], a
-    jr .changed
+    jp .changed
 .notRight:
     bit 3, b ; down turns around, even in a room
     jr z,.notBack
@@ -775,6 +775,9 @@ Navigation:
     ld a,[hl]
     and a
     jr z,.exhausted
+    ld a,b
+    call LockedRefugeMask
+    jp nz,HintRefugeLocked
     dec [hl]
     ld a,STAMINA_REST_FRAMES
     ld [wStaminaWait],a
@@ -941,10 +944,14 @@ OpenTargets:
     cp 1
     jp z,OpenToolList
 OpenLocalTargets:
+    call FacingLockedRefuge
+    ld a,MENU_REFUGE_DOOR
+    jr nz,.store
     ld a,[wLocation]
     ld hl,MapLocationTargets
     call OffsetHL
     ld a,[hl]
+.store:
     ld [wMenu],a
     xor a
     ld [wCursor],a
@@ -1172,14 +1179,40 @@ ToolTargets:
     db 16
     dw Puzzle7,ExchangeUnlock1
     db 17
-    dw InspectLockedCloset0,UnlockCloset0
+    dw HintRefugeLocked,UnlockRefuge
     db 18
-    dw InspectLockedCloset1,UnlockCloset1
+    dw HintRefugeLocked,UnlockRefuge
     db 19
-    dw InspectLockedCloset2,UnlockCloset2
+    dw HintRefugeLocked,UnlockRefuge
     db 20
-    dw InspectLockedCloset3,UnlockCloset3
+    dw HintRefugeLocked,UnlockRefuge
     db 0
+
+UnlockRefuge:
+    ld a,[wMapRegion]
+    add 16
+    ld b,a
+    ld a,[wPuzzleTool]
+    cp b
+    jr nz,.wrong
+    call FacingLockedRefuge
+    jr z,.wrong
+    ld hl,wClosetKeys
+    and [hl]
+    jr z,.wrong
+    ld c,a
+    cpl
+    and [hl]
+    ld [hl],a
+    ld hl,wClosetOpened
+    ld a,c
+    or [hl]
+    ld [hl],a
+    jp HintRefugeOpened
+.wrong:
+    ld a,2
+    ld [wActionNoise],a
+    jp HintWrongTool
 
 MenuDefinition:
     ; 16-byte record: panel, count, four action pointers, panel bank.
@@ -1469,7 +1502,11 @@ OpenBolt:
     ld a,[wBolt]
     and a
     jp nz,HintStoreKeyUsed
-    jp ExchangePickup2
+    ld hl,wSupplies
+    bit 3,[hl]
+    jp nz,HintHaveItem
+    set 3,[hl]
+    jp HintGotStoreKey
 
 UseWeight:
     ld a,[wPuzzleBits]
@@ -1509,6 +1546,34 @@ InspectStarLantern:
     and a
     jp z,LanternBehindDoor
     jp HintWrongLantern
+TakeDrawerKey:
+    ld b,0
+    ld hl,DemoTextDrawerKeyFound
+    ld c,BANK(DemoTextDrawerKeyFound)
+    jr TakeEssentialKey
+TakeShutterKey:
+    ld b,1
+    ld hl,DemoTextShutterKeyFound
+    ld c,BANK(DemoTextShutterKeyFound)
+TakeEssentialKey:
+    ld a,1
+    bit 0,b
+    jr z,.check
+    add a
+.check:
+    ld d,a
+    ld a,[wExchangeUnlocked]
+    ld e,a
+    ld a,[wExchangeRewards]
+    or e
+    and d
+    jp nz,HintEssentialKeyGone
+    ld a,[wExchangeRewards]
+    or d
+    ld [wExchangeRewards],a
+    ld b,c
+    jp ShowBankedHint
+
 TakeCloth:
     ld a,[wPuzzleBits]
     bit 4,a
@@ -2047,6 +2112,44 @@ GhostTickAll:
     ld [wState],a
     jp Refresh
 
+FacingLockedRefuge:
+    call PoseIndex
+    ld de,MapNeighbors
+    add hl,de
+    ld a,[hl]
+    ; Fall through; $ff cannot match any refuge.
+
+LockedRefugeMask:
+    push bc
+    push hl
+    ld c,a
+    ld a,[wMapRegion]
+    and a
+    jr z,.open
+    dec a
+    ld b,a
+    ld hl,DemoRefugeCells
+    call OffsetHL
+    ld a,[hl]
+    cp c
+    jr nz,.open
+    ld hl,RefugeRoomMasks
+    ld a,b
+    call OffsetHL
+    ld c,[hl]
+    ld a,[wClosetOpened]
+    cpl
+    and c
+    jr .done
+.open:
+    xor a
+.done:
+    pop hl
+    pop bc
+    ret
+RefugeRoomMasks:
+    db 1,2,4,8
+
 GhostTick:
     ld a,[wGhostMode]
     and a
@@ -2078,6 +2181,8 @@ GhostTick:
     cp $ff
     jp z,NewPatrolGoal
     ld c,a
+    call LockedRefugeMask
+    jr nz,.blockedRefuge
     ; Face the direction actually travelled, not the bearing to the goal.
     ld a,[wEnemy]
     ld l,a
@@ -2123,6 +2228,11 @@ GhostTick:
     ld a,NOISE_LISTEN_WAIT_FRAMES
     ld [wTimer],a
     jp Refresh
+.blockedRefuge:
+    ld a,[wGhostMode]
+    cp GHOST_SEARCH
+    jp z,NextGhostSearch
+    jp NewPatrolGoal
 
 GhostContact:
     ld a,[wState]

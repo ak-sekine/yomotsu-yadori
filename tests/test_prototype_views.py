@@ -786,18 +786,21 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(REGIONS[guest],REGIONS[source])
 
     def test_optional_closets_are_local_distinct_refuges(self):
-        from stages import LOCKED_CLOSETS,CLOSETS,REGIONS
-        from puzzles import ROOM_TARGETS,CLOSET_KEYS
-        self.assertEqual({REGIONS[room] for room,_ in LOCKED_CLOSETS},{1,2,3,4})
-        self.assertEqual(len(LOCKED_CLOSETS),4)
+        from stages import LOCKED_REFUGES,CLOSETS,REGIONS,ROOM_SPECS
+        from puzzles import ROOM_TARGETS,CLOSET_KEYS,EXCHANGES
+        self.assertEqual([REGIONS[room] for room in LOCKED_REFUGES],[1,2,3,4])
         self.assertEqual(len(set(CLOSET_KEYS)),4)
-        for index,(room,source) in enumerate(LOCKED_CLOSETS):
-            self.assertNotEqual(room,source)
-            self.assertEqual(REGIONS[room],REGIONS[source])
+        for i,(room,trade) in enumerate(zip(LOCKED_REFUGES,EXCHANGES)):
             self.assertIn(room,CLOSETS)
-            self.assertEqual(ROOM_TARGETS[room][3][1],f'InspectLockedCloset{index}')
-            self.assertTrue(any(action==f'FindClosetKey{index}' for _,action,_ in ROOM_TARGETS[source]))
-            self.assertNotIn('HideInCloset',[action for _,action,_ in ROOM_TARGETS[room]])
+            self.assertNotIn(room,trade[:2])
+            self.assertEqual(trade[4:],('wClosetKeys',i))
+            self.assertIn('HideInCloset',[action for _,action,_ in ROOM_TARGETS[room]])
+        guest_rooms=[room for room in ROOM_SPECS if REGIONS[room]==1]
+        self.assertEqual(sum(room not in CLOSETS for room in guest_rooms),11)
+        for room in guest_rooms:
+            actions=[action for _,action,_ in ROOM_TARGETS[room]]
+            self.assertEqual('HideInCloset' in actions, room in CLOSETS)
+            self.assertEqual(len(set(label for label,_,_ in ROOM_TARGETS[room])),4)
 
     def test_private_view_compression_round_trips_with_overlap(self):
         cases=(bytes(2048),bytes(range(256))*8,bytes((i*17+i//7)%256 for i in range(2048)),

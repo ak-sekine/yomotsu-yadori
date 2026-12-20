@@ -5,7 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_CLOSETS
+from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_REFUGES
 from stages import REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -940,7 +940,7 @@ def floor_map_names():
                 key='きゃくしつ' if 'きゃくしつ' in name else name
                 numbers[key]+=1
                 name=f'{name} {numbers[key]}'
-            names[c]=name
+            names[c]='かくれべや' if c in LOCKED_REFUGES else name
     return names
 
 
@@ -1480,7 +1480,9 @@ def generate(out):
                   f'    menu_record DemoTextInspect{c}, 4, '+', '.join(
                       ('Hint'+action if action in CLUES else action) for _,action,_ in targets)]
         index += 1
-    parts += [f'DEF MENU_PUZZLE_START EQU {index}']
+    parts += [f'DEF MENU_REFUGE_DOOR EQU {index}',
+              '    menu_record DemoTextRefugeDoor, 1, HintRefugeLocked, 0, 0',
+              f'DEF MENU_PUZZLE_START EQU {index+1}']
     for i,(_,options,_,_) in enumerate(PUZZLES):
         actions = [f'PuzzleChoice{j}' for j in range(len(options))]
         parts += [f'    menu_record DemoTextPuzzleChoices{i}, {len(options)}, '+', '.join(actions+['0']*(4-len(actions)))]
@@ -1495,14 +1497,7 @@ def generate(out):
                   f'ExchangeGive{i}:',f'    ld hl,wExchangeDone+{byte}',f'    bit {bit},[hl]',f'    jp nz,HintExchangeDone{i}',
                   f'    ld hl,wExchangeHeld+{byte}',f'    bit {bit},[hl]','    jp z,HintWrongTool',f'    res {bit},[hl]',
                   f'    ld hl,wExchangeDone+{byte}',f'    set {bit},[hl]',f'    ld hl,{reward_addr}',f'    set {reward_bit},[hl]',f'    jp HintExchangeThanks{i}']
-    for i in range(len(LOCKED_CLOSETS)):
-        parts += [f'FindClosetKey{i}:','    ld hl,wClosetOpened',f'    bit {i},[hl]',f'    jp nz,HintClosetKeyGone{i}',
-                  '    ld hl,wClosetKeys',f'    bit {i},[hl]',f'    jp nz,HintClosetKeyGone{i}',
-                  f'    set {i},[hl]',f'    jp HintClosetKeyFound{i}',
-                  f'InspectLockedCloset{i}:','    ld hl,wClosetOpened',f'    bit {i},[hl]',f'    jp z,HintClosetLocked{i}',
-                  '    jp HideInCloset',
-                  f'UnlockCloset{i}:','    ld hl,wClosetKeys',f'    bit {i},[hl]','    jp z,HintWrongTool',f'    res {i},[hl]',
-                  '    ld hl,wClosetOpened',f'    set {i},[hl]',f'    jp HintClosetOpened{i}']
+    parts += ['DemoRefugeCells:',db([local_id(room) for room in LOCKED_REFUGES])]
     for i in range(len(NEW_REWARDS)):
         parts += [f'ExchangeUnlock{i}:','    ld hl,wExchangeRewards',f'    bit {i},[hl]','    jp z,HintWrongTool',f'    res {i},[hl]',
                   '    ld hl,wExchangeUnlocked',f'    set {i},[hl]',f'    jp HintExchangeUnlocked{i}']

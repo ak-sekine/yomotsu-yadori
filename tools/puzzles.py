@@ -158,7 +158,7 @@ ROOM_TARGETS = {
 
 
 # Annex rooms preserve the established four-object interaction model.
-# Furniture and notes are familiar to players, and each room is a usable
+# Furniture and notes are familiar to players. Rooms can serve as a
 # refuge. Records are grouped by wing, so notes never refer to another
 # chapter's unseen mechanism. Main object locations stay unchanged.
 from stages import EXPANSION_ROOMS
@@ -224,10 +224,10 @@ for _room,(_region,_section,_label) in EXPANSION_ROOMS.items():
 # offer route or apparatus hints without granting tools or changing state.
 from stages import ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, EXCHANGE_GUEST_ROOMS
 EXCHANGES = (
-    (126,127,'おにぎり','ひきだしの かぎ','wExchangeRewards',0),
-    (216,10,'てぬぐい','あぶらを こす ぬの','wSupplies',0),
-    (282,13,'まくら','くらの かぎ','wSupplies',3),
-    (310,311,'おにぎり','しょうじの かぎ','wExchangeRewards',1),
+    (126,127,'おにぎり','かくれべやの かぎ','wClosetKeys',0),
+    (216,10,'てぬぐい','かくれべやの かぎ','wClosetKeys',1),
+    (282,251,'まくら','かくれべやの かぎ','wClosetKeys',2),
+    (310,311,'おにぎり','かくれべやの かぎ','wClosetKeys',3),
 )
 NEW_REWARDS = ('ひきだしの かぎ','しょうじの かぎ')
 TOOL_LABELS += tuple(e[2] for e in EXCHANGES) + NEW_REWARDS
@@ -257,11 +257,14 @@ requests = (('はらが へった。','おにぎりが たべたい。'),
 for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
     assert room == EXCHANGE_GUEST_ROOMS[i]
     CLUES[f'ExchangeAsk{i}'] = (*requests[i%3], f'{reward}と', 'こうかん しよう。')
-    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。',f'{reward}を うけとった。')
+    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。','かくれべやの かぎを とった。','そこには おしいれが ある。')
     CLUES[f'ExchangeDone{i}'] = ('たすかったよ。','もう だいじょうぶだ。')
     CLUES[f'ExchangeFound{i}'] = (f'{item}が あった。',f'{item}を とった。')
     CLUES[f'ExchangeEmpty{i}'] = ('もう なにも ない。',)
-    if i == 2: # weighted cupboard yields the pillow
+    if i == 2: # pillow is on a shelf, independent of the weighted cupboard
+        targets=list(ROOM_TARGETS[source])
+        targets[3]=t('たな','ExchangePickup2','shelf')
+        ROOM_TARGETS[source]=tuple(targets)
         continue
     if i == 1: # kitchen linen basket contains the bath towel
         ROOM_TARGETS[source] = tuple(t(label,'ExchangePickup1',art) if label=='かご' else (label,action,art)
@@ -276,35 +279,19 @@ CLUES.update({
     'ExchangeUnlocked1': ('しょうじの かぎを あけた。',),
 })
 
-# The key is an optional route resource only. Each key opens just one
-# newly added closet; all previous HideInCloset actions remain unchanged.
-from stages import LOCKED_CLOSETS
-CLOSET_KEYS = ('きゃくしつとう おしいれの かぎ','ちゅうぼうとう おしいれの かぎ',
-               'きゅうかん おしいれの かぎ','みおくりとう おしいれの かぎ')
+# The separate, optional keys match the wing-specific refuge doors.
+from stages import CLOSETS, LOCKED_REFUGES
+CLOSET_KEYS = ('きゃくしつとうの へやのかぎ','ちゅうぼうとうの へやのかぎ',
+               'きゅうかんの へやのかぎ','みおくりとうの へやのかぎ')
 TOOL_LABELS += CLOSET_KEYS + ('すいしょうだま',)
-for i,(room,source) in enumerate(LOCKED_CLOSETS):
-    slot=3 # replace only secondary furnishings, never real puzzles
-    assert ROOM_TARGETS[room][slot][1] in ('Shelf','Lamp','Tray')
-    targets=list(ROOM_TARGETS[room])
-    targets[slot]=t('おしいれ',f'InspectLockedCloset{i}','closet')
-    ROOM_TARGETS[room]=tuple(targets)
-    slot=2 if i==3 else 1
-    targets=list(ROOM_TARGETS[source])
-    label,action,_=targets[slot]
-    assert action in ('Desk','Cup')
-    targets[slot]=t(label,f'FindClosetKey{i}','note-cup' if i==3 else 'note-desk')
-    ROOM_TARGETS[source]=tuple(targets)
-    furniture='ゆのみの したに' if i==3 else 'つくえの なかに'
-    destination=('どうぐべや','あぶらの そうこ','かわぞいの どうぐべや',
-                 'かぜとおしの へや')[i]
-    CLUES[f'ClosetKeyFound{i}']=(f'{furniture} かぎが', 'あった。かぎを とった。',
-                                f'「{destination}の',' おしいれ」と ふだが ある。')
-    CLUES[f'ClosetKeyGone{i}']=(f'{destination}の','おしいれの かぎは もう とった。')
-    CLUES[f'ClosetLocked{i}']=('おしいれに かぎが','かかっている。',
-                               'あければ かくれられそうだ。')
-    CLUES[f'ClosetOpened{i}']=('おしいれの かぎを あけた。',
-                               'これで かくれられそうだ。')
-
+CLUES.update({
+    'RefugeDoor': ('かくれべやの とびら',),
+    'RefugeOpened': ('かくれべやの かぎを あけた。',),
+    'RefugeLocked': ('かぎが かかっている。','かくれべやと かいてある。'),
+    'DrawerKeyFound': ('つくえの なかに かぎが ある。','ひきだしの かぎを とった。'),
+    'ShutterKeyFound': ('たなに かぎが ある。','しょうじの かぎを とった。'),
+    'EssentialKeyGone': ('かぎは もう とった。',),
+})
 
 # The inn's customs are learned through ordinary guests and furniture.
 # Preserve every earlier puzzle hint by moving the replaced dialogue to
@@ -394,3 +381,15 @@ targets=list(ROOM_TARGETS[277])
 assert targets[1]==SHELF
 targets[1]=t('たな','LoreWickRoute','note-shelf')
 ROOM_TARGETS[277]=tuple(targets)
+
+
+# Store compulsory tools in usable furniture outside the locked refuges.
+ROOM_TARGETS[3] = (*ROOM_TARGETS[3][:3], t('かご','TakeDrawerKey','linen-basket'))
+CLUES['DrawerKeyFound'] = ('かごの なかに かぎが ある。','ひきだしの かぎを とった。')
+ROOM_TARGETS[7] = (*ROOM_TARGETS[7][:3], t('かご','TakeCloth','linen-basket'))
+ROOM_TARGETS[101] = (*ROOM_TARGETS[101][:2], t('たな','TakeShutterKey','shelf'),ROOM_TARGETS[101][3])
+for room, targets in ROOM_TARGETS.items():
+    if room not in CLOSETS and CLOSET in targets:
+        used={item[0] for item in targets}
+        extra=next(item for item in (SHELF,LAMP,SCROLL,BASIN,TRAY,CUP,SCREEN) if item[0] not in used)
+        ROOM_TARGETS[room] = tuple(extra if item == CLOSET else item for item in targets)
