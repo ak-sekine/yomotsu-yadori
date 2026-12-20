@@ -81,8 +81,14 @@ FloorCompose:
     ld a,[wMapRegion]
     ld hl,DemoFloorTitles
     call FloorTableEntry
+    ; Keep the background's fixed north mark in column 18.
     ld de,wImage
-    ld bc,DEMO_ROW_WIDTH*2
+    ld bc,18
+    call CopyRAM
+    inc hl
+    inc hl
+    ld de,wImage+DEMO_ROW_WIDTH
+    ld bc,18
     call CopyRAM
     ld a,[wMapRegion]
     ld hl,DemoFloorCells

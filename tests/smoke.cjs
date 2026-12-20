@@ -420,7 +420,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const title=romOffset('FloorTitle'+region);
     const label=romOffset('FloorName'+val('wFloorName'));
     assert.equal(label,romOffset(expectedPlace),'cursor starts on the expected room label');
-    assert.deepEqual(tiles.subarray(0,width*2),rom.subarray(title,title+width*2));
+    for (const r of [0,1]) {
+      assert.deepEqual(tiles.subarray(r*width,r*width+18),
+                       rom.subarray(title+r*width,title+r*width+18));
+    }
     const northMark=[[0,0x10,0x38,0x38,0x7c,0xfe,0x10,0x10],
                      [0,0x44,0x64,0x54,0x4c,0x44,0,0]];
     for (const [r,bitmap] of northMark.entries()) {

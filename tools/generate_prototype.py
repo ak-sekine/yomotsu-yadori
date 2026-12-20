@@ -980,6 +980,13 @@ def floor_map_art(region,scroll_x=0,scroll_y=0):
                 continue
             draw.point((sx+i*dx,sy+i*dy),fill=1 if kind=='open' else 3)
 
+    # Fixed north symbol uses the map's background tiles, rather than
+    # taking space in the shared set used by in-game text and sprites.
+    north=(0,0x10,0x38,0x38,0x7c,0xfe,0x10,0x10,0,0x44,0x64,0x54,0x4c,0x44,0,0)
+    for y,row in enumerate(north):
+        for x in range(8):
+            if row & (128>>x):
+                draw.point((18*8+x,y),fill=3)
     return img
 
 
@@ -1022,10 +1029,6 @@ def generate(out):
     floor_panels = {f'FloorName{i}':(label,) for i,label in enumerate(floor_labels)}
     floor_titles={f'FloorTitle{i}':(title,) for i,title in enumerate(FLOOR_MAP_TITLES)}
     floor_panels.update(floor_titles)
-    # A fixed cartographic north mark: solid arrowhead and N, separate
-    # from the sprite that tracks the player's facing.
-    map_north=(glyph((0,0x10,0x38,0x38,0x7c,0xfe,0x10,0x10)),
-               glyph((0,0x44,0x64,0x54,0x4c,0x44,0,0)))
     game_text = {**CLUES, **choices}
     for i,(_,options,sequence,success) in enumerate(PUZZLES):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
@@ -1055,8 +1058,6 @@ def generate(out):
                     raise ValueError(f'{name}: line too long: {line}')
                 mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
                 i+=1
-        if name in floor_titles:
-            mat[1][18],mat[2][18]=map_north
         captions[name]=sum(mat,[])
     def scene_tiles(im):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())

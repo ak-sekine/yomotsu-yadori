@@ -170,7 +170,7 @@ class PrototypeViewTests(unittest.TestCase):
             seen=set()
             for sx,sy in MODEL['floor_map_windows'](width,height):
                 image=MODEL['floor_map_art'](region,sx,sy)
-                self.assertGreaterEqual(image.getbbox()[1],16)
+                self.assertIsNotNone(image.crop((0,16,160,128)).getbbox())
                 for cell,(x,y) in coords.items():
                     x,y=x-sx,y-sy
                     if not (0<=x<19 and 0<=y<13):
