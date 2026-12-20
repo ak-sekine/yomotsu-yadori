@@ -811,6 +811,17 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual('HideInCloset' in actions, room in CLOSETS)
             self.assertEqual(len(set(label for label,_,_ in ROOM_TARGETS[room])),4)
 
+    def test_locked_guest_room_is_empty_and_only_has_flavor(self):
+        from stages import GUEST_REFUGE_ROOM, LOCKED_REFUGES, RESIDENTS
+        from puzzles import ROOM_TARGETS
+        self.assertNotIn(GUEST_REFUGE_ROOM,RESIDENTS)
+        self.assertNotIn(GUEST_REFUGE_ROOM,MODEL['ROOM_CHARACTERS'])
+        self.assertEqual(MODEL['floor_map_names']()[161],'きゃくしつ 2')
+        self.assertIn(161,RESIDENTS)
+        self.assertNotIn(161,LOCKED_REFUGES)
+        self.assertEqual([action for _,action,_ in ROOM_TARGETS[GUEST_REFUGE_ROOM]],
+                         ['LockedGuestScroll','HideInCloset','LockedGuestDesk','LockedGuestCup'])
+
     def test_guest_room_one_uses_a_wooden_slider_with_a_keyhole(self):
         from stages import AT, GUEST_REFUGE_ROOM, ROOM_SPECS
         door=MODEL['doorway_heading'](GUEST_REFUGE_ROOM)

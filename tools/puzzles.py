@@ -321,7 +321,7 @@ LORE_GUESTS = {
     10: ('「みっつの けがれを はらい',' ししゃの くにへ ゆく。',' それが このやどの やくめ」'),
 }
 LORE_MEMOS = {
-    162: ('LoreMeal', ('つくえの なかに メモが ある。','「しょくじは からだの うちの',' けがれを はらう したくだ。',' ししゃの ための たべもの」')),
+    161: ('LoreMeal', ('つくえの なかに メモが ある。','「しょくじは からだの うちの',' けがれを はらう したくだ。',' ししゃの ための たべもの」')),
     222: ('LoreBath', ('つくえの なかに メモが ある。','「ゆあみは からだの そとの',' けがれを おとす したくだ。',' このよの ほこりを ながす」')),
     276: ('LoreSleep', ('つくえの なかに メモが ある。','「ねむりは たましいの うちの',' けがれを はらう したくだ。',' あのよへ ゆく まえに」')),
     316: ('LoreFarewell', ('つくえの なかに メモが ある。','「しょくじ、ゆあみ、ねむり。',' したくを おえた ししゃは',' ふねに のり あのよへ ゆく」')),
@@ -371,7 +371,7 @@ CLUES.update({
     'LoreLanternRelic': ('ゆのみの したに メモが ある。','「つきの とうろうは',' このよへ みちびく ひを やどす。',' ふつうの とうろうとは ちがう」'),
     'LoreRelicsReason': ('ゆのみの したに メモが ある。','「ししゃは あのよへ おくられる。',' このよへ さそう ひは きんじる。',' みっつは おくに ふういんした」'),
 })
-for room,clue,slot in ((162,'LoreMatchRelic',3),
+for room,clue,slot in ((161,'LoreMatchRelic',3),
                         (222,'LoreOilRelic',3),(276,'LoreLanternRelic',3),
                         (316,'LoreRelicsReason',3)):
     targets=list(ROOM_TARGETS[room])
@@ -399,6 +399,16 @@ targets=list(ROOM_TARGETS[277])
 assert targets[1]==SHELF
 targets[1]=t('たな','LoreWickRoute','note-shelf')
 ROOM_TARGETS[277]=tuple(targets)
+
+
+# The locked room is an unoccupied refuge, not a puzzle or quest stop.
+CLUES.update({
+    'LockedGuestScroll': ('かけじくには つきが ある。','すみで かいた やまが','うすい きりに かすんでいる。'),
+    'LockedGuestDesk': ('つくえは きれいに ふかれている。','だれも いないのに','まだ ひとを むかえる ようだ。'),
+    'LockedGuestCup': ('からの ゆのみが ひとつ。','ふちに うすい ほこりが ある。'),
+})
+ROOM_TARGETS[162]=(t('かけじく','LockedGuestScroll','notice'),CLOSET,
+                   t('つくえ','LockedGuestDesk','desk'),t('ゆのみ','LockedGuestCup','teacup'))
 
 
 # Store compulsory tools in usable furniture outside the locked refuges.

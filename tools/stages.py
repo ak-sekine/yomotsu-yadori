@@ -364,7 +364,7 @@ TEXT['SpottedWarning'] = ('','','','あくりょうに みつかった！')
 
 # Three stationary residents per exploration wing. One has a trade,
 # and the other two explain nearby mechanisms or local routes.
-ANNEX_GUEST_ROOMS = (126,156,162,186,216,222,246,276,282,310,312,316)
+ANNEX_GUEST_ROOMS = (126,156,161,186,216,222,246,276,282,310,312,316)
 EXCHANGE_GUEST_ROOMS = (126,216,282,310)
 ANNEX_GUEST_ART = ('laundry_guest','staff_guest','old_guest')
 for i,room in enumerate(ANNEX_GUEST_ROOMS):

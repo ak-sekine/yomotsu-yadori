@@ -127,11 +127,14 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  };
  enter(1,82,0,0);
  lorePanel(133,1,'LoreRelics');lorePanel(159,1,'LoreInn');lorePanel(156,0,'AnnexGuestTalk1');lorePanel(156,2,'LoreOldHint1');
+ lorePanel(161,2,'LoreMeal');
+ lorePanel(161,3,'LoreMatchRelic');
  place(localId(129)); // room 13 must be accessible without the reward
  checkRefuge(0,162,127,1,126,82,0,0,1);
  if(verifyClosets){
-  lorePanel(162,2,'LoreMeal',true);
-  lorePanel(162,3,'LoreMatchRelic',true);
+  lorePanel(162,0,'LockedGuestScroll',true);
+  lorePanel(162,2,'LockedGuestDesk',true);
+  lorePanel(162,3,'LockedGuestCup',true);
  }
  inspect(3,3);
  use(1,15,1);puzzle(1,1,0);puzzle(1,1,1);
