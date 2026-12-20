@@ -1020,7 +1020,7 @@ def generate(out):
     floor_labels=list(dict.fromkeys(('',*floor_names.values())))
     floor_name_ids={label:i for i,label in enumerate(floor_labels)}
     floor_panels = {f'FloorName{i}':(label,) for i,label in enumerate(floor_labels)}
-    floor_panels.update({f'FloorTitle{i}':(title.ljust(16)+'きた',) for i,title in enumerate(FLOOR_MAP_TITLES)})
+    floor_panels.update({f'FloorTitle{i}':(title.ljust(15)+'↑きた',) for i,title in enumerate(FLOOR_MAP_TITLES)})
     game_text = {**CLUES, **choices}
     for i,(_,options,sequence,success) in enumerate(PUZZLES):
         assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
