@@ -952,10 +952,15 @@ def floor_map_edge(cell,heading):
 
 
 def floor_map_art(region,scroll_x=0,scroll_y=0):
-    coords,(_,_,px,py,_)=floor_map_layout(region)
+    coords,(width,height,px,py,_)=floor_map_layout(region)
     step=FLOOR_CELL
     img=Image.new('L',(VIEW_WIDTH,FLOOR_MAP_ROWS*8),0)
     draw=ImageDraw.Draw(img)
+    cols=min(width-scroll_x,FLOOR_COLS)
+    rows=min(height-scroll_y,FLOOR_ROWS)
+    # Paint the grid's footprint dark gray, then cut out the walkable
+    # squares in white. Leave the margins and caption area untouched.
+    draw.rectangle((px,py,px+cols*step-1,py+rows*step-1),fill=2)
     # Draw shared edges in two passes so a light grid line can never
     # overwrite a wall or door jamb at a corner.
     edges=[]
@@ -965,6 +970,7 @@ def floor_map_art(region,scroll_x=0,scroll_y=0):
             continue
         l,t=px+x*step,py+y*step
         r,b=l+step,t+step
+        draw.rectangle((l,t,r,b),fill=0)
         for world_heading,(sx,sy,dx,dy) in enumerate(((l,t,1,0),(r,t,0,1),(l,b,1,0),(l,t,0,1))):
             kind=floor_map_edge(cell,(world_heading-REGION_TURNS[region])%4)
             edges.append((kind,sx,sy,dx,dy))

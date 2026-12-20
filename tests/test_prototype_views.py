@@ -147,6 +147,21 @@ class PrototypeViewTests(unittest.TestCase):
             for x,y in coords.values():
                 self.assertTrue(0<=x<width and 0<=y<height)
 
+    def test_floor_map_fills_only_non_walkable_cells_dark_gray(self):
+        for region in range(5):
+            coords,(width,height,left,top,_)=MODEL['floor_map_layout'](region)
+            present=set(coords.values())
+            for sx,sy in MODEL['floor_map_windows'](width,height):
+                image=MODEL['floor_map_art'](region,sx,sy)
+                self.assertEqual(image.getpixel((left-1,top)),0)
+                self.assertEqual(image.getpixel((left,top-1)),0)
+                for y in range(min(13,height-sy)):
+                    for x in range(min(19,width-sx)):
+                        l,t=left+x*8,top+y*8
+                        tone=0 if (x+sx,y+sy) in present else 2
+                        self.assertEqual(image.crop((l+1,t+1,l+8,t+8)).getextrema(),
+                                         (tone,tone),(region,sx,sy,x,y))
+
     def test_floor_map_wall_lines_and_door_gaps_match_walkable_edges(self):
         from stages import AT, DOORS, PORTALS, REGIONS, REGION_TURNS, ROOM_SPECS
         types=set()
