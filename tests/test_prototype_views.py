@@ -801,7 +801,11 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(trade[4:],('wClosetKeys',i))
             self.assertIn('HideInCloset',[action for _,action,_ in ROOM_TARGETS[room]])
         guest_rooms=[room for room in ROOM_SPECS if REGIONS[room]==1]
-        self.assertEqual(sum(room not in CLOSETS for room in guest_rooms),11)
+        self.assertEqual(sum(room not in CLOSETS for room in guest_rooms),12)
+        self.assertEqual(names[5],'おくの きゃくしつ 3')
+        self.assertNotIn(5,CLOSETS)
+        self.assertNotIn('closet', [kind for _,kind in MODEL['room_fixtures'](5)])
+        self.assertEqual(ROOM_TARGETS[5][0][1],'InspectKeyBox')
         for room in guest_rooms:
             actions=[action for _,action,_ in ROOM_TARGETS[room]]
             self.assertEqual('HideInCloset' in actions, room in CLOSETS)

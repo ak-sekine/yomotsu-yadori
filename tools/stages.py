@@ -372,7 +372,7 @@ GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)
 
 # Only these guest-wing rooms have a usable closet. Distribute them
 # across the original corridor and both annex loops, not every doorway.
-GUEST_WING_CLOSETS = frozenset((0,5,18,19,129,131,132,156,159,160,162,163))
+GUEST_WING_CLOSETS = frozenset((0,18,19,129,131,132,156,159,160,162,163))
 for room in tuple(CLOSETS):
     if REGIONS[room] == 1 and room not in GUEST_WING_CLOSETS:
         del CLOSETS[room]
