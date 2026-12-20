@@ -105,13 +105,15 @@ wFloorWidth:: ds 1
 wFloorHeight:: ds 1
 wFloorLeft:: ds 1
 wFloorTop:: ds 1
-wFloorStep:: ds 1
+wFloorSpanX:: ds 1
+wFloorScrollX:: ds 1
+wFloorScrollY:: ds 1
 wFloorPlayerX:: ds 1
 wFloorPlayerY:: ds 1
 wFloorX:: ds 1
 wFloorY:: ds 1
 wFloorName:: ds 1
-wFloorOAM:: ds 8
+wFloorOAM:: ds 20
 wHint:: ds 2
 wHintBank:: ds 1
 wPuzzleBits:: ds 3
@@ -2435,9 +2437,11 @@ BuildImage:
     ld [wFloorRendering],a
     and a
     jr z,.level
-    ld a,[wMapRegion]
-    ld hl,DEMO_FLOOR_VIEW
-    call OffsetHL
+    ld a,BANK(FloorView)
+    ld [MBC5_ROM_BANK_LO],a
+    call FloorView
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
     jp .view
 .level:
     ld a, [wState]
@@ -3086,14 +3090,15 @@ CommitSceneSprites:
     ld a,[wFloorRendering]
     and a
     jr nz,.floor
-    ld [OAM_BASE+40],a
-    ld [OAM_BASE+44],a
+    FOR I,5
+        ld [OAM_BASE+40+4*I],a
+    ENDR
     ld a,b
     ret
 .floor:
     ld hl,wFloorOAM
     ld de,OAM_BASE+40
-    REPT 8
+    REPT 20
         ld a,[hli]
         ld [de],a
         inc de

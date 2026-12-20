@@ -22,6 +22,9 @@ FloorInit:
     ld a,[hl]
     ld [wFloorPlayerY],a
     ld [wFloorY],a
+    xor a
+    ld [wFloorScrollX],a
+    ld [wFloorScrollY],a
     ret
 
 ; Table of 16-bit pointers, indexed by A.
@@ -31,6 +34,47 @@ FloorTableEntry:
     ld a,[hli]
     ld h,[hl]
     ld l,a
+    ret
+
+; Clamp the viewport to the selected grid square before picking its
+; pre-rendered background. Each possible edge scroll is one 8px cell.
+FloorView:
+    ld hl,wFloorScrollX
+    ld a,[wFloorX]
+    ld b,DEMO_FLOOR_COLS
+    call .follow
+    inc hl
+    ld a,[wFloorY]
+    ld b,DEMO_FLOOR_ROWS
+    call .follow
+    ld a,[wMapRegion]
+    ld hl,DemoFloorViewBases
+    call FloorTableEntry
+    ld a,[wFloorScrollY]
+    ld b,a
+    ld a,[wFloorSpanX]
+    ld c,a
+    ld a,[wFloorScrollX]
+    inc b
+    jr .nextRow
+.row:
+    add c
+.nextRow:
+    dec b
+    jr nz,.row
+    jp OffsetHL
+.follow:
+    ld c,a
+    cp [hl]
+    jr c,.set
+    sub [hl]
+    cp b
+    ret c
+    dec b
+    ld a,c
+    sub b
+.set:
+    ld [hl],a
     ret
 
 FloorCompose:
@@ -66,6 +110,11 @@ FloorCompose:
     ld hl,wFloorPlayerX
     ld de,wFloorOAM
     call .coords
+    jr nc,.playerVisible
+    ld a,0
+    ld [de],a
+.playerVisible:
+    ld de,wFloorOAM+2
     ld a,[wMapRegion]
     ld hl,DemoRegionTurns
     call OffsetHL
@@ -82,45 +131,84 @@ FloorCompose:
     inc de
     ld hl,wFloorX
     call .coords
+    ; Four sprites give a bracket outside the selected 8x8 square.
+    ld a,[wFloorOAM+4]
+    sub 4
+    ld b,a
+    ld a,[wFloorOAM+5]
+    sub 4
+    ld c,a
+    ld de,wFloorOAM+4
+    ld h,0
+    call .corner
+    ld a,c
+    add 8
+    ld c,a
+    ld h,$20 ; horizontal flip
+    call .corner
+    ld a,b
+    add 8
+    ld b,a
+    ; Store bottom-left before bottom-right, matching cursor test order.
+    ld a,c
+    sub 8
+    ld c,a
+    ld h,$40
+    call .corner
+    ld a,c
+    add 8
+    ld c,a
+    ld h,$60
+.corner:
+    ld a,b
+    ld [de],a
+    inc de
+    ld a,c
+    ld [de],a
+    inc de
     ld a,DEMO_FLOOR_CURSOR
     ld [de],a
     inc de
-    xor a
+    ld a,h
     ld [de],a
+    inc de
     ret
 .coords:
-    ; Hardware OAM origin is 8/16 pixels offscreen. The frame starts
-    ; one pixel before the cell on both axes.
+    ld a,[wFloorScrollX]
+    ld c,a
     ld a,[hli]
-    call .scale
+    sub c
+    ret c
+    cp DEMO_FLOOR_COLS
+    jr nc,.out
+    add a
+    add a
+    add a
     ld c,a
     ld a,[wFloorLeft]
     add c
-    add 7
+    add 8
     ld b,a
+    ld a,[wFloorScrollY]
+    ld c,a
     ld a,[hl]
-    call .scale
+    sub c
+    ret c
+    cp DEMO_FLOOR_ROWS
+    jr nc,.out
+    add a
+    add a
+    add a
     ld c,a
     ld a,[wFloorTop]
     add c
-    add 15
+    add 16
     ld [de],a
     inc de
     ld a,b
     ld [de],a
-    inc de
-    ret
-.scale:
     and a
-    ret z
-    push bc
-    ld c,a
-    ld a,[wFloorStep]
-    ld b,a
-    xor a
-.times:
-    add b
-    dec c
-    jr nz,.times
-    pop bc
+    ret
+.out:
+    scf
     ret

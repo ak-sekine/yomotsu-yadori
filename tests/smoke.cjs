@@ -432,7 +432,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.notEqual(movedLabel,label);
     assert.deepEqual(Buffer.from(background().slice(width*16,width*18)),
                      rom.subarray(movedLabel,movedLabel+width*2));
-    assert.equal(read(0xfe00+44+1),val('wFloorLeft')+val('wFloorX')*val('wFloorStep')+7);
+    const cursorX=val('wFloorLeft')+(val('wFloorX')-val('wFloorScrollX'))*8+4;
+    const cursorY=val('wFloorTop')+(val('wFloorY')-val('wFloorScrollY'))*8+12;
+    for (const [i,dx,dy,flip] of [[0,0,0,0],[1,8,0,0x20],[2,0,8,0x40],[3,8,8,0x60]]) {
+      assert.equal(read(0xfe00+44+4*i),cursorY+dy);
+      assert.equal(read(0xfe00+45+4*i),cursorX+dx);
+      assert.equal(read(0xfe00+47+4*i),flip);
+    }
     shot('floor-map-'+region);
     press(region ? 'select' : 'B'); run(36);
     assert.equal(val('wFloorOpen'),0);
@@ -444,6 +450,34 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wStamina',8);
   setVal('wStaminaWait',5);
   checkFloor(1,'FloorTestFirstGuest');
+
+  // Sweep both the tall guest map and the wide kitchen map. A single
+  // press pans one whole background cell at the edge, never the player.
+  for (const [hero,enemy,goal,axis,minus,plus,shown] of [
+      [0,37,2,'Y','up','down',13], [6,10,10,'X','left','right',19]]) {
+    setupGhost(hero,enemy,2,goal,245);
+    setVal('wGhostCount',0); setVal('wGhostMode',0);
+    const location=val('wLocation');
+    press('select'); run(36);
+    const max=val('wFloor'+(axis==='Y'?'Height':'Width'))-1;
+    assert.ok(max>=shown);
+    const cursorStart=val('wFloor'+axis);
+    for (let n=0;n<cursorStart;n++) press(minus);
+    run(36);
+    assert.equal(val('wFloorScroll'+axis),0);
+    const startView=val('wViewActive');
+    for (let n=0;n<max;n++) {
+      press(plus);
+      assert.equal(val('wFloor'+axis),n+1);
+    }
+    run(48);
+    assert.equal(val('wFloorScroll'+axis),max-shown+1);
+    assert.notEqual(val('wViewActive'),startView,'scroll loads a different viewport');
+    assert.equal(val('wLocation'),location);
+    shot('floor-pan-'+axis);
+    press('B'); run(36);
+    assert.equal(val('wFloorOpen'),0);
+  }
 
   // A ghost can reach and capture the stationary player while the map
   // is open; only the map input is modal, not the world simulation.

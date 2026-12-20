@@ -893,6 +893,7 @@ def limit_local_tiles(scene, shared, pixels, limit=128):
 
 
 FLOOR_MAP_ROWS = 16
+FLOOR_COLS, FLOOR_ROWS, FLOOR_CELL = 19, 13, 8
 FLOOR_MAP_TITLES = ('おもやの ちず','きゃくしつとうの ちず','ちゅうぼうとうの ちず',
                     'きゅうかんの ちず','みおくりとうの ちず')
 
@@ -903,11 +904,15 @@ def floor_map_layout(region):
     coords={c:(WORLD_CELLS[c][0]-left,WORLD_CELLS[c][1]-top) for c in members}
     width=max(x for x,y in coords.values())+1
     height=max(y for x,y in coords.values())+1
-    step=min(10,(VIEW_WIDTH-4)//width,(FLOOR_MAP_ROWS*8-20)//height)
-    px=(VIEW_WIDTH-(width-1)*step-5)//2
-    py=16+(FLOOR_MAP_ROWS*8-16-(height-1)*step-5)//2
-    assert width<=21 and height<=21 and px>=1 and py>=17
-    return coords,(width,height,px,py,step)
+    cols,rows=min(FLOOR_COLS,width),min(FLOOR_ROWS,height)
+    px=(VIEW_WIDTH-cols*FLOOR_CELL-1)//2
+    py=16+(FLOOR_MAP_ROWS*8-16-rows*FLOOR_CELL-1)//2
+    return coords,(width,height,px,py,width-cols+1)
+
+
+def floor_map_windows(width,height):
+    return ((x,y) for y in range(max(1,height-FLOOR_ROWS+1))
+            for x in range(max(1,width-FLOOR_COLS+1)))
 
 
 def floor_map_names():
@@ -946,29 +951,29 @@ def floor_map_edge(cell,heading):
     return 'door' if frozenset((p,offset(p,heading))) in DOORS else 'open'
 
 
-def floor_map_art(region):
-    coords,(_,_,px,py,step)=floor_map_layout(region)
+def floor_map_art(region,scroll_x=0,scroll_y=0):
+    coords,(_,_,px,py,_)=floor_map_layout(region)
+    step=FLOOR_CELL
     img=Image.new('L',(VIEW_WIDTH,FLOOR_MAP_ROWS*8),0)
     draw=ImageDraw.Draw(img)
+    # Draw shared edges in two passes so a light grid line can never
+    # overwrite a wall or door jamb at a corner.
+    edges=[]
     for cell,(x,y) in coords.items():
-        l,t,r,b=floor_map_box(x,y,px,py,step)
-        # Alternate the two lightest shades so the walkable squares
-        # remain countable without drawing false walls between them.
-        if cell not in ROOM_SPECS and (x+y)%2==0:
-            draw.rectangle((l,t,r-1,b-1),fill=1)
-    for cell,(x,y) in coords.items():
-        l,t,r,b=floor_map_box(x,y,px,py,step)
-        edges=((l,t,1,0),(r,t,0,1),(l,b,1,0),(l,t,0,1))
-        for world_heading,(sx,sy,dx,dy) in enumerate(edges):
+        x,y=x-scroll_x,y-scroll_y
+        if not (0<=x<FLOOR_COLS and 0<=y<FLOOR_ROWS):
+            continue
+        l,t=px+x*step,py+y*step
+        r,b=l+step,t+step
+        for world_heading,(sx,sy,dx,dy) in enumerate(((l,t,1,0),(r,t,0,1),(l,b,1,0),(l,t,0,1))):
             kind=floor_map_edge(cell,(world_heading-REGION_TURNS[region])%4)
-            if kind=='open':
+            edges.append((kind,sx,sy,dx,dy))
+    for kind,sx,sy,dx,dy in sorted(edges,key=lambda edge:edge[0]!='open'):
+        for i in range(step+1):
+            if kind=='door' and 3<=i<=5:
                 continue
-            # Erase only the middle of the edge for a fusuma or door.
-            # Paint segments rather than erasing pixels: wall corners can
-            # also belong to another cell and must stay connected.
-            for i in range(step+1):
-                if kind=='wall' or i < (step-1)//2 or i > (step+1)//2:
-                    draw.point((sx+i*dx,sy+i*dy),fill=3)
+            draw.point((sx+i*dx,sy+i*dy),fill=1 if kind=='open' else 3)
+
     return img
 
 
@@ -1121,11 +1126,12 @@ def generate(out):
 
     arrow=Image.new('L',(8,8),0)
     pen=ImageDraw.Draw(arrow)
-    pen.polygon(((3,1),(1,4),(2,4),(2,5),(4,5),(4,4),(5,4)),fill=3)
-    arrows=[tile(arrow.rotate(-90*d,center=(3.5,3.5)).tobytes()) for d in range(4)]
+    for y,(l,r) in enumerate(((3,4),(2,5),(1,6),(3,4),(3,4),(3,4)),1):
+        pen.line((l,y,r,y),fill=3)
+    arrows=[tile(arrow.rotate(-90*d).tobytes()) for d in range(4)]
     frame=Image.new('L',(8,8),0)
     pen=ImageDraw.Draw(frame)
-    pen.rectangle((2,2,5,5),outline=2)
+    pen.line(((2,5),(2,2),(5,2)),fill=3)
     frame_tile=tile(frame.tobytes())
     captions_used = {cursor,*figure_tiles,*compass,*stamina,*crystal_tiles,*arrows,frame_tile}.union(*map(set, captions.values()))
     assert len(captions_used)<=128
@@ -1166,9 +1172,12 @@ def generate(out):
             hidden_pairs[frames] = len(scenes)
             scenes.extend(frames)
         hidden_views[cell] = hidden_pairs[frames]
-    floor_view_base=len(scenes)
+    floor_view_bases=[]
     for region in range(len(FLOOR_MAP_TITLES)):
-        scenes.append(scene_tiles(floor_map_art(region)))
+        floor_view_bases.append(len(scenes))
+        _,(w,h,*_)=floor_map_layout(region)
+        for x,y in floor_map_windows(w,h):
+            scenes.append(scene_tiles(floor_map_art(region,x,y)))
     pixels=list(tw)
 
     def encode(indices):
@@ -1185,7 +1194,8 @@ def generate(out):
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
            f'DEF DEMO_CAPTURE_VIEW EQU {capture_view}',
-           f'DEF DEMO_FLOOR_VIEW EQU {floor_view_base}',
+           f'DEF DEMO_FLOOR_COLS EQU {FLOOR_COLS}',
+           f'DEF DEMO_FLOOR_ROWS EQU {FLOOR_ROWS}',
            f'DEF DEMO_SPIRIT_RANGE EQU {spirit_range}',
            'SECTION "Shared artwork", ROMX',
            'DemoCommon:',db(encode(common)),'DemoCommonEnd:',
@@ -1269,6 +1279,7 @@ def generate(out):
                   db([owners[k] for k in scene]),stream_db(compress_view(local))]
     parts += ['SECTION "Floor map data", ROMX', 'DemoFloorDescriptions:',
               db([v for r in range(5) for v in floor_map_layout(r)[1]]),
+              'DemoFloorViewBases:',dw([str(n) for n in floor_view_bases]),
               'DemoFloorArrows:',db([shared[t] for t in arrows]),
               f'DEF DEMO_FLOOR_CURSOR EQU ${shared[frame_tile]:02x}',
               'DemoFloorTitles:',dw([f'FloorTitle{i}' for i in range(5)]),

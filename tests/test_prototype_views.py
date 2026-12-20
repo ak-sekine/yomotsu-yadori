@@ -128,11 +128,12 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(len(names),len(CELLS))
         self.assertEqual(names[81],'ちょうば')
         for region in range(5):
-            coords,(width,height,left,top,step)=MODEL['floor_map_layout'](region)
+            coords,(width,height,left,top,span_x)=MODEL['floor_map_layout'](region)
             self.assertEqual(set(coords),{c for c,r in enumerate(MODEL['REGIONS']) if r==region})
             self.assertEqual(len(coords),len(set(coords.values())))
-            self.assertLess(left+(width-1)*step+6,160)
-            self.assertLess(top+(height-1)*step+6,128)
+            self.assertEqual(span_x,max(1,width-19+1))
+            self.assertLess(left+min(width,19)*8,160)
+            self.assertLess(top+min(height,13)*8,128)
             for x,y in coords.values():
                 self.assertTrue(0<=x<width and 0<=y<height)
 
@@ -140,34 +141,41 @@ class PrototypeViewTests(unittest.TestCase):
         from stages import AT, DOORS, PORTALS, REGIONS, REGION_TURNS, ROOM_SPECS
         types=set()
         for region in range(5):
-            coords,(_,_,left,top,step)=MODEL['floor_map_layout'](region)
-            image=MODEL['floor_map_art'](region)
-            self.assertGreaterEqual(image.getbbox()[1],16)
-            for cell,(x,y) in coords.items():
-                l,t,r,b=MODEL['floor_map_box'](x,y,left,top,step)
-                self.assertTrue(0<=l<r<160 and 16<=t<b<128)
-                edges=((l,t,1,0),(r,t,0,1),(l,b,1,0),(l,t,0,1))
-                for heading,(sx,sy,mx,my) in enumerate(edges):
-                    local=(heading-REGION_TURNS[region])%4
-                    dx,dy=DIRS[local]
-                    cx,cy=CELLS[cell]
-                    dst=(cx+dx,cy+dy)
-                    other=AT.get(dst)
-                    if (cell,local) in PORTALS or frozenset((CELLS[cell],dst)) in DOORS:
-                        kind='door'
-                    elif other is not None and REGIONS[other]==region and not (
-                            cell in ROOM_SPECS or other in ROOM_SPECS):
-                        kind='open'
-                    else:
-                        kind='wall'
-                    types.add(kind)
-                    with self.subTest(region=region,cell=cell,heading=heading,kind=kind):
-                        edge=[image.getpixel((sx+i*mx,sy+i*my))==3 for i in range(1,step)]
-                        if kind=='door':
-                            self.assertTrue(edge[0] and edge[-1])
-                            self.assertFalse(edge[len(edge)//2])
+            coords,(width,height,left,top,_)=MODEL['floor_map_layout'](region)
+            seen=set()
+            for sx,sy in MODEL['floor_map_windows'](width,height):
+                image=MODEL['floor_map_art'](region,sx,sy)
+                self.assertGreaterEqual(image.getbbox()[1],16)
+                for cell,(x,y) in coords.items():
+                    x,y=x-sx,y-sy
+                    if not (0<=x<19 and 0<=y<13):
+                        continue
+                    seen.add(cell)
+                    l,t=left+x*8,top+y*8
+                    r,b=l+8,t+8
+                    self.assertTrue(0<=l<r<160 and 16<=t<b<128)
+                    self.assertEqual(set(image.crop((l+1,t+1,r,b)).getdata()),{0},
+                                     'uniform white inside every cell')
+                    edges=((l,t,1,0),(r,t,0,1),(l,b,1,0),(l,t,0,1))
+                    for heading,(ex,ey,mx,my) in enumerate(edges):
+                        local=(heading-REGION_TURNS[region])%4
+                        dx,dy=DIRS[local]
+                        cx,cy=CELLS[cell]
+                        dst=(cx+dx,cy+dy)
+                        other=AT.get(dst)
+                        if (cell,local) in PORTALS or frozenset((CELLS[cell],dst)) in DOORS:
+                            kind='door'
+                        elif other is not None and REGIONS[other]==region and not (
+                                cell in ROOM_SPECS or other in ROOM_SPECS):
+                            kind='open'
                         else:
-                            self.assertEqual(edge,[kind=='wall']*(step-1))
+                            kind='wall'
+                        types.add(kind)
+                        with self.subTest(region=region,cell=cell,heading=heading,kind=kind):
+                            edge=[image.getpixel((ex+i*mx,ey+i*my)) for i in range(1,8)]
+                            self.assertEqual(edge,{'door':[3,3,0,0,0,3,3],
+                                                   'open':[1]*7,'wall':[3]*7}[kind])
+            self.assertEqual(seen,set(coords))
         self.assertEqual(types,{'door','open','wall'})
 
     def test_all_room_inspection_subjects_are_centered(self):
