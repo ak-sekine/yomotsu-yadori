@@ -122,7 +122,7 @@ def _annex(region, x0, y0, width, height, entries, section, kind, room_label):
 # Guest, kitchen, and old wings each gain two complete loop corridors.
 # Do not obscure existing doors, shoji, ornaments or chapter thresholds.
 for region,x0,entries,kind,room_label in (
-        (1,0,((3,4),(5,4)),'fusuma','はなれの きゃくしつ。'),
+        (1,0,((3,4),(5,4)),'fusuma','きゃくしつ。'),
         (2,7,((9,4),(12,4)),'wooddoor','ちゅうぼうの ものおき。'),
         (3,14,((14,4),(17,4)),'fusuma','きゅうかんの きゃくしつ。')):
     _annex(region,x0,7,6,5,entries,1,kind,room_label)
@@ -222,7 +222,7 @@ ARRIVALS = [
     'ほんかんの ろうか。','せんたくべや。','どうぐべや。','おくの きゃくしつ。',
     'ちゅうぼうの しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
     'なかいの へや。','きゅうかんの こべや。','きゅうかんの ろうか。',
-    'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','はなれの きゃくしつ。','おくの ろうか。']
+    'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','きゃくしつ。','おくの ろうか。']
 # For corridor steps describe the branch, rather than naming every square a room.
 for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     if i in {82,84,85,86,*STAGE_GATES}:
@@ -366,7 +366,7 @@ for i,room in enumerate(ANNEX_GUEST_ROOMS):
     dialogue = (f'ExchangeAsk{EXCHANGE_GUEST_ROOMS.index(room)}'
                 if room in EXCHANGE_GUEST_ROOMS else f'AnnexGuestTalk{i}')
     RESIDENTS[room] = (dialogue,_opposite_door(room))
-    ARRIVALS[room] = 'きゃくの いる へや。'
+    ARRIVALS[room] = 'きゃくしつ。'
     TEXT[f'Arrival{room}'] = (ARRIVALS[room],)
 GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)
 

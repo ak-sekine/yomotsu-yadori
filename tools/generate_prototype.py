@@ -934,12 +934,10 @@ def floor_map_names():
         numbers=Counter()
         for c in sorted(coords,key=lambda c:coords[c][::-1]):
             name=raw[c]
-            if c in ROOM_SPECS and room_names[name]>1:
-                numbers[name]+=1
-                suffix=('','いち','に','さん','よん','ご','ろく','なな','はち','きゅう',
-                        'じゅう','じゅういち','じゅうに','じゅうさん','じゅうよん',
-                        'じゅうご','じゅうろく','じゅうなな','じゅうはち','じゅうきゅう')
-                name=f'{name} {suffix[numbers[name]]}'
+            if c in ROOM_SPECS and ('きゃくしつ' in name or room_names[name]>1):
+                key='きゃくしつ' if 'きゃくしつ' in name else name
+                numbers[key]+=1
+                name=f'{name} {numbers[key]}'
             names[c]=name
     return names
 
@@ -1013,6 +1011,22 @@ def floor_map_arrows():
         yield sprite
 
 
+# Map-only 5×7 digits, placed in fixed private tiles so they do not
+# compete with the shared glyph/sprite budget used during exploration.
+FLOOR_DIGITS = (
+    (0x38,0x44,0x4c,0x54,0x64,0x44,0x38,0),
+    (0x10,0x30,0x10,0x10,0x10,0x10,0x38,0),
+    (0x38,0x44,0x04,0x08,0x10,0x20,0x7c,0),
+    (0x78,0x04,0x04,0x38,0x04,0x04,0x78,0),
+    (0x08,0x18,0x28,0x48,0x7c,0x08,0x08,0),
+    (0x7c,0x40,0x40,0x78,0x04,0x04,0x78,0),
+    (0x38,0x40,0x40,0x78,0x44,0x44,0x38,0),
+    (0x7c,0x04,0x08,0x10,0x20,0x20,0x20,0),
+    (0x38,0x44,0x44,0x38,0x44,0x44,0x38,0),
+    (0x38,0x44,0x44,0x3c,0x04,0x04,0x38,0),
+)
+
+
 def generate(out):
     tw = {}
     def tile(pixels):
@@ -1029,6 +1043,8 @@ def generate(out):
         if arrow: d.polygon([(2,2),(5,2),(3,5)],fill=3)
         return tile(im.tobytes())
     blank=solid(0)
+    digit_tiles=[glyph(rows) for rows in FLOOR_DIGITS]
+    digit_slot={tile_id:i for i,tile_id in enumerate(digit_tiles)}
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
     assert set(ROOM_TARGETS) == set(ROOM_SPECS)
@@ -1068,7 +1084,10 @@ def generate(out):
                     continue
                 if i>18:
                     raise ValueError(f'{name}: line too long: {line}')
-                mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
+                if name.startswith('FloorName') and '0'<=ch<='9':
+                    mat[r*2+2][i]=digit_tiles[int(ch)]
+                else:
+                    mat[r*2+2][i]=blank if ch==' ' else glyph(GLYPHS[ch])
                 i+=1
         captions[name]=sum(mat,[])
     def scene_tiles(im):
@@ -1167,10 +1186,11 @@ def generate(out):
     pen.line(((2,5),(2,2),(5,2)),fill=3)
     frame_tile=tile(frame.tobytes())
     captions_used = {cursor,*figure_tiles,*compass,*stamina,*crystal_tiles,*arrows,frame_tile}.union(*map(set, captions.values()))
+    captions_used.difference_update(digit_tiles)
     assert len(captions_used)<=128
     freq=Counter(t for scene in scenes if scene is not None for t in set(scene))
     common=sorted(captions_used)
-    common.extend(t for t,_ in freq.most_common() if t not in captions_used)
+    common.extend(t for t,_ in freq.most_common() if t not in captions_used and t not in digit_slot)
     common=common[:128]
     shared={t:128+i for i,t in enumerate(common)}
     # Do not change the shared palette/tile choices for the normal room views.
@@ -1210,7 +1230,10 @@ def generate(out):
         floor_view_bases.append(len(scenes))
         _,(w,h,*_)=floor_map_layout(region)
         for x,y in floor_map_windows(w,h):
-            scenes.append(scene_tiles(floor_map_art(region,x,y)))
+            scene=scene_tiles(floor_map_art(region,x,y))
+            # The title replaces these tiles before the background is displayed.
+            scene[:10]=digit_tiles
+            scenes.append(scene)
     pixels=list(tw)
 
     def encode(indices):
@@ -1270,6 +1293,9 @@ def generate(out):
         except ValueError as error:
             raise ValueError(f"View {idx}: {error}") from error
         local=sorted(set(scene)-shared.keys())
+        if idx>=floor_view_bases[0]:
+            assert set(digit_tiles).issubset(local)
+            local=digit_tiles+[t for t in local if t not in digit_slot]
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))
         view_data.setdefault(tuple(scene), (idx, local, []))[2].append(f'DemoView{idx}:')
@@ -1333,7 +1359,7 @@ def generate(out):
         panel=captions[name][cols:3*cols]
         for row in (0,cols):
             panel[row]=panel[row+cols-1]=blank
-        parts.extend([*aliases,f'{name}:',db([shared[t] for t in panel])])
+        parts.extend([*aliases,f'{name}:',db([digit_slot[t] if t in digit_slot else shared[t] for t in panel])])
     parts.append('INCLUDE "floor-map.inc"')
     print(f'{len(dictionary)} reused private tiles stored once')
     # The view metadata is banked: expanded maps have far more than

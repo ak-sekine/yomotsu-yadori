@@ -121,6 +121,21 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual([arrow.getpixel((x+i*dx,y+i*dy)) for i in range(-3,4)],
                              [0,0,0,3,0,0,0])
 
+    def test_floor_guest_room_numbers_are_decimal_and_unique_per_wing(self):
+        from stages import REGIONS, ROOM_SPECS
+        names=MODEL['floor_map_names']()
+        for region in range(5):
+            rooms=[name for c,name in names.items()
+                   if REGIONS[c]==region and c in ROOM_SPECS and 'きゃくしつ' in name]
+            numbers=[]
+            for name in rooms:
+                self.assertRegex(name,r' [0-9]+$')
+                self.assertNotIn('はなれの',name)
+                numbers.append(int(name.split()[-1]))
+            self.assertEqual(sorted(numbers),list(range(1,len(rooms)+1)))
+        self.assertNotIn('きゃくの いる へや',names[216])
+        self.assertTrue(names[216].startswith('きゃくしつ '))
+
     def test_floor_maps_cover_the_inn_and_fit_the_display(self):
         names=MODEL['floor_map_names']()
         self.assertEqual(len(names),len(CELLS))

@@ -420,6 +420,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const title=romOffset('FloorTitle'+region);
     const label=romOffset('FloorName'+val('wFloorName'));
     assert.equal(label,romOffset(expectedPlace),'cursor starts on the expected room label');
+    const roomDigits=[...tiles.subarray(width*17,width*18)].filter(t=>t<10);
+    assert.ok(roomDigits.length,'a guest room label contains an Arabic number');
+    for (const digit of roomDigits) {
+      const artAddr=(read(0xff40)&16 ? 0x8000 : 0x9000)+digit*16;
+      assert.notEqual(read(artAddr),0,'visible numeral uses a loaded map glyph');
+    }
     for (const r of [0,1]) {
       assert.deepEqual(tiles.subarray(r*width,r*width+18),
                        rom.subarray(title+r*width,title+r*width+18));
