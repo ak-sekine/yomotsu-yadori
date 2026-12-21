@@ -374,14 +374,20 @@ for i,room in enumerate(ANNEX_GUEST_ROOMS):
     TEXT[f'Arrival{room}'] = (ARRIVALS[room],)
 GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)
 
-# Only these guest-wing rooms have a usable closet. Distribute them
-# across the original corridor and both annex loops, not every doorway.
-GUEST_WING_CLOSETS = frozenset((0,18,19,129,131,132,156,159,160,162,163))
+# Keep shelter below half the room count in each exploration wing. Spread
+# unlocked closets along both loops and keep them close enough to reach
+# from the noisy objectives. Preserve one optional, keyed refuge per wing.
+WING_CLOSETS = {
+    1: frozenset((0,18,19,129,131,132,156,159,160,162,163)),
+    2: frozenset((9,20,186,188,189,190,191,216,218,220,223)),
+    3: frozenset((14,16,22,23,24,246,248,249,277,278,279,283)),
+    4: frozenset((97,311,312,313,315,317)),
+}
 for room in tuple(CLOSETS):
-    if REGIONS[room] == 1 and room not in GUEST_WING_CLOSETS:
+    wing = REGIONS[room]
+    if wing and room not in WING_CLOSETS[wing]:
         del CLOSETS[room]
 
-# One optional lockable refuge per wing. Keep required rooms unlocked.
 LOCKED_REFUGES = (GUEST_REFUGE_ROOM,189,249,315)
 assert all(room in CLOSETS and REGIONS[room] == i
            for i,room in enumerate(LOCKED_REFUGES,1))

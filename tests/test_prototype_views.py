@@ -805,6 +805,26 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(trade[4:],('wClosetKeys',i))
             self.assertIn('HideInCloset',[action for _,action,_ in ROOM_TARGETS[room]])
         guest_rooms=[room for room in ROOM_SPECS if REGIONS[room]==1]
+        # The keyed room counts toward the half, even when not opened.
+        for wing, expected in enumerate((11,11,12,6),1):
+            rooms={room for room in ROOM_SPECS if REGIONS[room]==wing}
+            self.assertEqual(len(rooms.intersection(CLOSETS)),expected)
+            self.assertLessEqual(2*expected,len(rooms))
+        # In the larger wings an unlocked refuge remains reachable
+        # within five movement steps of any corridor, without its trade.
+        from collections import deque
+        for wing in (2,3,4):
+            refuge = set(CLOSETS).difference(LOCKED_REFUGES)
+            distance = {room:0 for room in refuge if REGIONS[room]==wing}
+            queue = deque(distance)
+            while queue:
+                cell = queue.popleft()
+                for d in range(4):
+                    neighbor=MODEL['neighbor'](CELLS[cell],d)
+                    if neighbor != MODEL['NO_CELL'] and REGIONS[neighbor]==wing and neighbor not in distance:
+                        distance[neighbor]=distance[cell]+1
+                        queue.append(neighbor)
+            self.assertLessEqual(max(distance[cell] for cell in distance if cell not in ROOM_SPECS),5)
         self.assertEqual(sum(room not in CLOSETS for room in guest_rooms),12)
         self.assertEqual(names[5],'きゃくしつ 3')
         self.assertNotIn(5,CLOSETS)
