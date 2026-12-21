@@ -19,8 +19,8 @@ def main():
     # At 256 envelope steps per second: reach the body in ~12 ms,
     # then lose energy quickly so the oscillator is heard as a hit.
     for name, hz, levels in (
-        ("First", 116, [0, 2, 5, 7, 7, 7, 7, 7, 7, 7, 6, 5, 4, 3, 2, 2, 1, 1, 0, 0]),
-        ("Second", 106, [0, 2, 5, 7, 7, 7, 7, 7, 6, 5, 4, 3, 2, 1, 1, 0, 0]),
+        ("First", 116, [0, 4, 6, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6, 5, 4, 3, 2, 1, 0, 0]),
+        ("Second", 106, [0, 4, 6, 7, 7, 7, 7, 7, 7, 6, 5, 4, 3, 2, 1, 0, 0]),
     ):
         period = 2048 - round(65536 / hz)
         out.append(f"HeartbeatCurve{name}:")

@@ -31,3 +31,5 @@ impact and detuned strings, not part of the licensed heartbeat recording.
 The standalone DMG ROM uses a corresponding two-pulse dissonance and a short
 noise-channel impact with hardware envelopes. No heartbeat is mixed into either
 capture variant.
+
+Web版の心音は、録音のピークを抑えながら本体を増幅する。BGM、捕縛音、心音の距離条件と再生間隔は音量調整の対象外。

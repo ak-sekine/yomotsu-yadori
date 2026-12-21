@@ -549,6 +549,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.ok(next===cue+3 || next===cue+6,name+' triggered');
     assert.ok(val('wMoveSoundFrames')>0);
     assert.ok(read(0xff26)&8,'CH4 is producing the movement cue');
+    assert.ok((read(0xff21)>>4)>=5,'movement effects use the louder envelope');
     assert.equal(val('wActionNoise'),0);
     if(region===0) assert.equal(val('wHubNative'),1,'BGM continues during a movement cue');
     emu._set_joyp_up(e,0); run(16);
@@ -859,7 +860,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),1);
   assert.equal(shots.length,1,'first cue plays exactly once');
-  assert.equal(shots[0].outputGain,2,'heartbeat uses the increased playback gain');
+  assert.equal(shots[0].outputGain,4,'heartbeat uses the increased playback gain');
   const assertHeartVolume = (shot, cue) => {
     const old = Buffer.from(audioEnv.window.YOMOTSU_HEART_SAMPLES.pcm[cue],'base64');
     const samples = shot.buffer.samples;
@@ -873,6 +874,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.ok(!original || Math.sign(played)===Math.sign(original),'limiting preserves waveform polarity');
     }
     assert.ok(Math.sqrt(newSquares/oldSquares)>1.4,'each beat gains at least 40% RMS amplitude');
+    // RMS of the previously deployed, already-limited playback.
+    const previousRms=[0.46523,0.27382][cue];
+    assert.ok(Math.sqrt(newSquares/samples.length)>previousRms*1.15,'beat is louder than the prior Web mix');
     assert.ok(peak<=0.941,'boosted heartbeat has headroom and no digital clipping');
   };
   assertHeartVolume(shots[0],0);
@@ -883,7 +887,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),2);
   assert.equal(shots.length,2,'second cue plays once, on the original game clock');
-  assert.equal(shots[1].outputGain,2);
+  assert.equal(shots[1].outputGain,4);
   assertHeartVolume(shots[1],1);
   assert.notEqual(shots[0].buffer,shots[1].buffer,'beats have separate sample data');
   setVal('wEnemy',0); // sqrt(41) at this player location, still inside the orb range

@@ -68,10 +68,10 @@ StopMoveSound:
 ; latch and creak for a hinged door; diffuse paper and a soft wooden
 ; stop for a fusuma; more weight on the wooden slider's track.
 FootstepSound:
-    db 2,$54,$51, 4,$65,$31, 0
+    db 2,$54,$a1, 4,$65,$61, 0
 WoodDoorSound:
-    db 2,$33,$52, 5,$56,$42, 4,$66,$32, 0
+    db 2,$33,$a2, 5,$56,$82, 4,$66,$62, 0
 FusumaSound:
-    db 3,$43,$22, 5,$44,$32, 3,$55,$21, 0
+    db 3,$43,$52, 5,$44,$72, 3,$55,$51, 0
 WoodSliderSound:
-    db 3,$54,$42, 6,$55,$42, 4,$65,$32, 0
+    db 3,$54,$92, 6,$55,$92, 4,$65,$72, 0
