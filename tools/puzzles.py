@@ -8,20 +8,22 @@ PUZZLES = (
     ('ひきだし', ('うえ','まんなか','した'), (1,), ('まんなかの ひきだしに','まるの ふだが あった。')),
     ('ふだうけ', ('まる','さんかく','しかく'), (0,), ('まるの ふだを さした。','かぎばこの おおいが はずれた。')),
     ('かぎばこの つまみ', ('ひだり','まんなか','みぎ'), (0,2,1), ('かぎばこの ふたが あいた。',)),
-    ('そそぎぐちの ふた', ('ふたを おす','ふたを ひく','ふたを まわす'), (2,), ('そそぎぐちの ふたを','まわして はずした。')),
+    ('そそぎぐちの ふた', ('ふたを はずす',), (0,), ('ねじの ふたを はずした。','ぬのを はさめそうだ。')),
     ('あぶらの こしき', ('ぬの','いた','かみ'), (0,), ('ぬのを こしきに しいた。',)),
-    ('とだなの ひも', ('しろい ひも','くろい ひも','はいいろの ひも'), (0,1), ('ひもを ひいた。','おもりの わが あらわれた。')),
-    ('しんを きる', ('はんゆびに きる','ひとゆびに きる','ふたゆびに きる'), (1,), ('しんを ひとゆびの','ながさに きりそろえた。',)),
-    ('しょうじを あける', ('きた','ひがし','みなみ','にし'), (1,), ('ひがしの しょうじを あけた。','かぜが にしへ ぬけていく。')),
-    ('かざよけ', ('きた','ひがし','みなみ','にし'), (1,), ('ひがしに かざよけを たてた。',)),
+    ('おもい とだな', ('もちあげる',), (0,), ('とだなを もちあげた。','なかに かぎが みえる。')),
+    ('しんを きる', ('ながさを そろえる',), (0,), ('しんを きりそろえた。',)),
+    ('しょうじを あける', ('ひらく',), (0,), ('ひがしの しょうじを あけた。','かぜが にしへ ぬけていく。')),
+    ('かざよけ', ('ひがしに たてる','にしに たてる'), (0,), ('ひがしに かざよけを たてた。',)),
     ('かねを ならす', ('おおきい かね','ちいさい かね'), (1,0,1), ('かねの おとが とおざかる。','おふだが かすかに ゆれた。')),
     ('とうろうの おきば', ('きた','ひがし','みなみ','にし'), (3,), ('にしの だいに','とうろうを おいた。')),
     ('あぶらを いれる', ('したの せん','まんなかの せん','うえの せん'), (1,), ('まんなかの せんまで','あぶらを いれた。',)),
     ('ひきだしの とめぐ', ('おす','ひく','まわす'), (0,), ('とめぐを おした。','ひきだしが うごくようになった。',)),
     ('びんを すすぐ', ('みず','あぶら','はい'), (0,), ('みずで びんを すすぎ、','ふせて みずを きった。',)),
-    ('くうきの せん', ('せんを おす','せんを ひく','せんを まわす'), (1,), ('せんを ひいて','あぶらの かめに くうきを いれた。',)),
-    ('くらの おもり', ('ちいさい','おおきい'), (1,), ('おもりを かけた。','とだなの とびらが かるくなった。',)),
-    ('つきの とうろうの ふた', ('ふたを おす','ふたを ひく','ふたを まわす'), (2,), ('ふたを まわして あけた。','しんを いれられそうだ。',)),
+    ('あぶらの せん', ('せんを ひらく',), (0,), ('がたんと おとが した。','びんに あぶらを くめそうだ。')),
+    ('くらの おもり', ('おもりを かける',), (0,), ('とだなが すこし あがった。','ごとんと おとが した。')),
+    ('つきの とうろうの ふた', ('ふたを あける',), (0,), ('ねじの ふたを はずした。','しんを いれられそうだ。')),
+    ('おもい たな', ('たなを ずらす',), (0,), ('たなを すこし ずらした。','しまの はこが みえる。','もう ひとおしで とれそうだ。')),
+    ('おもい たな', ('もういちど ずらす',), (0,), ('たなを もうすこし ずらした。','しまの はこに てが とどく。')),
 )
 TOOL_LABELS = ('マッチ', 'とうゆ', 'とうろう', 'はこの かぎ', 'あきびん',
                'とうろうの しん', 'あぶらを こす ぬの', 'おおきい おもり', 'まるの ふだ', 'くらの かぎ')
@@ -66,8 +68,8 @@ CLUES = {
     'LidClue': ('つくえの なかに メモが ある。','「つきの とうろうには','ねじの ふた。まわして あける」',),
     'NeedCatch': ('とめぐに ひっかかって','ひきだしが うごかない。',),
     'NeedRinse': ('びんに すすが ついている。','すすいでから つかおう。',),
-    'NeedVent': ('かめの くうきの せんが','しまったままだ。',),
-    'NeedWeight': ('とだなの とびらが おもい。','わに おもりを かけよう。',),
+    'NeedVent': ('かめの あぶらの せんが','しまったままだ。',),
+    'NeedWeight': ('とだなの とびらが おもい。','わに おもりを かけよう。','かけると おとが しそうだ。',),
     'NeedLid': ('とうろうの ふたが','しまっている。',),
     'DrawerClue': ('ゆのみの したに メモが ある。','「かぎの ふだは','うえでも したでもない','ひきだしに しまった」',),
     'KnobClue': ('つくえの なかに メモが ある。','「つまみは ひだり、みぎ、','さいごに まんなか」',),
@@ -93,7 +95,12 @@ CLUES = {
     'NeedTrim': ('ながいままの しんは','とうろうに はいらない。',),
     'NeedAir': ('まず しょうじを あけて','かぜの むきを たしかめよう。',),
     'NeedFinalPuzzles': ('さいだんの おふだが ひかる。','しょうじ、かざよけ、かね。','みっつの したくが まだだ。',),
-    'NeedStand': ('さきに とうろうの','おきばを きめよう。',),
+    'NeedStand': ('さきに だいに','とうろうを おこう。',),
+    'ReadLaundry': ('つくえの なかに メモが ある。','「ひきだしの かぎは かごへ。',' はこの かぎは 3ばんの',' きゃくしつの かぎばこへ」'),
+    'ShelfBlocksBox': ('はこは たなの うらだ。','このままでは てが とどかない。'),
+    'ShelfMoved': ('たなは もう ずらしてある。',),
+    'WindProtected': ('かぜの こない にしの だいに','とうろうを おいた。',),
+    'RiteOilFilled': ('しるしまで とうゆを いれた。',),
     'NeedRite': ('とうろうを だいに おき、','あぶらを いれてから','マッチを つかおう。',),
     'WrongLantern': ('ほしの とうろうは','あぶらを いれる ところが ない。',),
     'WrongPuzzle': ('ちがうようだ。','てがかりを さがそう。',),
@@ -131,8 +138,8 @@ ROOM_TARGETS = {
     1:(t('たな','ReadRoom','note-shelf'),t('ひきだし','InspectRoundTagDrawer','drawer'),SCROLL,CUP),
     3:(t('つくえ','ReadLaundry','note-desk'),CUP,BASIN,CLOTH),
     4:(t('しまの はこ','GiveMatch','box:striped'),t('むじの はこ','WrongMatch','box:plain'),
-       t('きゃく','InspectResident','person:laundry_guest'),SHELF),
-    5:(t('かぎばこ','InspectKeyBox','keybox'),CLOSET,DESK,CUP),
+       t('きゃく','InspectResident','person:laundry_guest'),t('たな','InspectMatchShelf','shelf')),
+    5:(t('かぎばこ','InspectKeyBox','keybox'),CLOSET,t('つくえ','KnobClue','note-desk'),CUP),
     6:(t('つくえ','ReadKitchen','note-desk'),t('しょうじ','PipeClue','note-shoji'),BASIN,TRAY),
     7:(t('たな','FilterClue','note-shelf'),t('つくえ','VentClue','note-desk'),CUP,BASIN),
     8:(t('やまの かめ','GiveOil','jar:mountain'),t('なみの かめ','WrongOil','jar:wave'),SHELF,LAMP),
@@ -153,8 +160,8 @@ ROOM_TARGETS = {
     80:(t('つくえ','InspectDiary','desk'),SCREEN,CUP,SCROLL),
     81:(t('おかみ','InspectHost','person:host'),DESK,
         t('たな','HubMapFound','note-shelf'),t('とだな','HubCloset','shelf')),
-    97:(t('さいだん','OpenFinalLatch','altar'),CLOSET,t('かね','Puzzle9','bells'),t('つくえ','BellClue','note-desk')),
-    98:(t('とうろうの だい','InspectRite','ritual-stand'),CUP,SHELF,t('おぼん','FillClue','note-tray')),
+    97:(t('さいだん','OpenFinalLatch','altar'),CLOSET,t('かね','InspectBells','bells'),t('つくえ','BellClue','note-desk')),
+    98:(t('とうろうの だい','InspectRite','ritual-stand'),CUP,SHELF,TRAY),
     99:(t('しょうじ','Puzzle7','shoji'),t('つくえ','ShutterClue','note-desk'),CUP,TRAY),
     100:(t('かざよけ','Puzzle8','windbreak'),t('しょうじ','ScreenClue','note-shoji'),LAMP,CLOTH),
     101:(t('ゆのみ','StandClue','note-cup'),DESK,SHELF,SCREEN),
@@ -416,7 +423,13 @@ ROOM_TARGETS[3] = (*ROOM_TARGETS[3][:3], t('かご','TakeDrawerKey','linen-baske
 CLUES['DrawerKeyFound'] = ('かごの なかに かぎが ある。','ひきだしの かぎを とった。')
 ROOM_TARGETS[7] = (*ROOM_TARGETS[7][:3], t('かご','TakeCloth','linen-basket'))
 ROOM_TARGETS[101] = (*ROOM_TARGETS[101][:2], t('たな','TakeShutterKey','shelf'),ROOM_TARGETS[101][3])
+_retired = {'CatchClue':SCREEN, 'DrawerClue':CUP, 'CordClue':CUP,
+            'VentClue':DESK, 'LidClue':DESK, 'FillClue':TRAY}
+CLUES['AnnexGuestTalk1'] = ('「まるの ふだは',' ひきだしの なかだ」',)
+if 'LoreOldHint1' in CLUES:
+    CLUES['LoreOldHint1'] = ('つくえの すみに','よごれた ぬのが ある。',)
 for room, targets in ROOM_TARGETS.items():
+    ROOM_TARGETS[room] = targets = tuple(_retired.get(t[1], t) for t in targets)
     if room not in CLOSETS and CLOSET in targets:
         used={item[0] for item in targets}
         extra=next(item for item in (SHELF,LAMP,SCROLL,BASIN,TRAY,CUP,SCREEN) if item[0] not in used)

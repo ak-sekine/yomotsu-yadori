@@ -1092,7 +1092,7 @@ def generate(out):
     digit_slot={tile_id:i for i,tile_id in enumerate(digit_tiles)}
     # Numbered captions are shown only on the corresponding subject view.
     # Reserve the same private slots in all four viewing directions.
-    numbered_subjects={'SocketDescription':(5,'keybox')}
+    numbered_subjects={'SocketDescription':(5,'keybox'), 'ReadLaundry':(3,'note-desk')}
     numbered_caption_slots={}
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
@@ -1107,14 +1107,19 @@ def generate(out):
     floor_titles={f'FloorTitle{i}':(title,) for i,title in enumerate(FLOOR_MAP_TITLES)}
     floor_panels.update(floor_titles)
     game_text = {**CLUES, **choices}
+    puzzle_heading_rows=[]
     for i,(_,options,sequence,success) in enumerate(PUZZLES):
-        assert 2 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
+        assert 1 <= len(options) <= 4 and sequence and all(n in range(len(options)) for n in sequence)
         # Inspecting the drawer includes a descriptive line above each set
         # of choices, instead of a separate top-level latch target.
-        heading = {12:('とめぐが とびだしている。',), 0:('どの だんを あけようか。',),
-                   2:('つまみが みっつ ある。',), 3:('そそぎぐちに ふたが ある。',),
-                   5:('ひもが みっつ ある。',), 6:('とうろうの しんが あった。',),
-                   14:('うえに くうきの せんが ある。',), 16:('とうろうに ふたが ある。',)}.get(i,())
+        heading = {0:('どの だんを あけようか。',), 2:('つまみが みっつ ある。',),
+                   3:('ねじしきの ふただ。',), 5:('もちあげると おとが する。',),
+                   6:('とうろうの しんが あった。',), 9:('おおきい かねは おとが ひびく。',),
+                   12:('とめぐが とびだしている。',), 14:('せんが かたい。おとが しそうだ。',),
+                   15:('かけると おとが しそうだ。',), 16:('ねじしきの ふただ。',),
+                   17:('ひきずると おとが しそうだ。',),
+                   18:('また おとが しそうだ。',)}.get(i,())
+        puzzle_heading_rows.append(len(heading))
         game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
     for name, lines in {**TEXT, **game_text, **tool_rows, **floor_panels}.items():
@@ -1580,7 +1585,7 @@ def generate(out):
         if i == 13:
             parts += ['    ld a,[wBottle]', '    and a', '    jp z,HintMissingBottle']
         parts += [f'    ld a,{i}','    jp OpenPuzzle']
-    parts += ['PuzzleTrials:']
+    parts += ['PuzzleHeadingRows:',db(puzzle_heading_rows), 'PuzzleTrials:']
     for i,(_,options,sequence,_) in enumerate(PUZZLES):
         # Fixed size: three steps, then the terminator. Steps are choice indices.
         assert len(sequence) <= 3

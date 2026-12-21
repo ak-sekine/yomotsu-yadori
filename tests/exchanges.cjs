@@ -137,7 +137,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   lorePanel(162,3,'LockedGuestCup',true);
  }
  inspect(3,3);
- use(1,15,1);puzzle(1,1,0);puzzle(1,1,1);
+ use(1,15,1);inspect(1,1);assert.equal(get('wSupplies')&4,4,'the unlocked drawer gives the tag directly');
  // Inspect the key box before inserting the tag, as a new player would.
  place(5);
  for(let d=0;d<4;d++){
@@ -153,29 +153,42 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
                     shape.flatMap(b=>[b,b]),'hint displays the actual digit in all room directions');
   }
  }
- use(5,9,0);puzzle(5,0,0,2,1);inspect(5,0);use(4,4,0);assert.equal(get('wInventory'),1);
+ use(5,9,0);puzzle(5,0,0,2,1);inspect(5,0);
+ use(4,4,0);assert.equal(get('wInventory'),0,'the shelf blocks the box');
+ puzzle(4,3,0);
+ assert.equal(get('wPuzzleBits',2)&6,2,'one push reaches the intermediate position');
+ place(localId(153));place(4);
+ assert.equal(get('wPuzzleBits',2)&6,2,'stepping out does not reset the shelf');
+ puzzle(4,3,0);assert.equal(get('wPuzzleBits',2)&6,6);
+ use(4,4,0);assert.equal(get('wInventory'),1);
 
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
  lorePanel(188,2,'LoreNewGhosts');lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
  checkRefuge(1,189,10,3,216,84,1,1);
  inspect(9,0);use(10,5,2);inspect(7,3);
- puzzle(8,0,2);use(8,7,0);puzzle(8,0,1);inspect(8,0);use(8,5,0);assert.equal(get('wInventory'),3);
+ puzzle(8,0,0);use(8,7,0);puzzle(8,0,0);use(8,5,0);assert.equal(get('wInventory'),3);
 
  returnHub(localId(319),0,3);enter(3,85,3,3);
  lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,0,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
  checkRefuge(2,249,251,3,282,85,3,3);
- inspect(24,1);puzzle(13,0,0,1);use(13,8,0);inspect(13,0);
- puzzle(14,0,1);inspect(14,0);
- use(15,10,2);puzzle(15,0,2);use(15,6,0);assert.equal(get('wInventory'),7);
+ inspect(24,1);use(13,8,0);option(0);
+ assert.equal(get('wMechanisms')&64,64,'counterweight holds the cabinet partly open');
+ place(localId(24));place(13);
+ puzzle(13,0,0);inspect(13,0);
+ inspect(14,0);
+ use(15,10,2);puzzle(15,0,0);use(15,6,0);assert.equal(get('wInventory'),7);
 
  returnHub(localId(320),0,7);enter(4,86,2,7);
  lorePanel(312,0,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');
  checkRefuge(3,315,311,1,310,86,2,7);
- inspect(101,2);use(99,16,0);puzzle(99,0,1);
- puzzle(100,0,1);puzzle(97,2,1,0,1);inspect(97,0);
+ inspect(101,2);use(99,16,0);puzzle(99,0,0);
+ puzzle(100,0,0);puzzle(97,2,1,0);
+ place(localId(101));place(97);
+ assert.equal(get('wPuzzleStep'),2,'stepping out between bell strikes keeps progress');
+ puzzle(97,2,1);inspect(97,0);
  assert.equal(get('wMechanisms')&8,8);
  for(let i=0;i<4;i++)assert.equal(done(i),verifyClosets?1:0);
- use(98,3,0);option(3);use(98,2,0);option(1);use(98,1,0);assert.equal(get('wState'),6);
+ use(98,3,0);use(98,2,0);use(98,1,0);assert.equal(get('wState'),6);
  assert.equal(get('wClosetOpened'),verifyClosets?15:0,'all optional, not required for ending');
  assert.equal(get('wClosetKeys'),0);
  if(verifyClosets)console.log('4 optional closets tested: locked, wrong use, retry, opened, can hide after retry');

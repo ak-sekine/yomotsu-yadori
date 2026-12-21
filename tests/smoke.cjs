@@ -1390,10 +1390,22 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     }
   }
   setupGhost(4,153,0,41,245);
+  emu._emulator_write_mem(e,symbol('wPuzzleBits')+2,6);
   setVal('wGhostRng',2);
   use(4,4,0);
   assert.equal(val('wGhostMode'),3,'compatible use can reveal the room as well');
   assert.equal(val('wInventory'),1,'the actual tool action still resolves');
+  for (const [enemy,mode] of [[153,3],[155,5]]) {
+    setupGhost(4,enemy,0,41,245);
+    emu._emulator_write_mem(e,symbol('wPuzzleBits')+2,0);
+    setVal('wGhostRng',64);
+    check(4,3);
+    assert.equal(val('wGhostMode'),1,'reading the warning does not shove the shelf');
+    press('A'); run(6);
+    assert.equal(val('wGhostMode'),mode,'confirmed loud push is heard despite a missed ordinary roll');
+    assert.equal(read(symbol('wPuzzleBits')+2)&6,2);
+    assert.equal(read(0xff26)&8,0,'physical puzzle noise is simulated, not an audible static effect');
+  }
   setupGhost(81,32,0,41,245);
   setVal('wGhostMode',0); setVal('wGhostCount',0);
   setVal('wInventory',0);

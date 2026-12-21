@@ -1379,9 +1379,9 @@ ToolTargets:
     db 1
     dw InspectRite,UseMatch
     db 2
-    dw InspectRite,Puzzle11
+    dw InspectRite,FillRiteLantern
     db 3
-    dw InspectRite,Puzzle10
+    dw InspectRite,PlaceRiteLantern
     db 4
     dw GiveMatch,UseBoxKey
     db 5
@@ -1524,14 +1524,9 @@ InspectRoundTagDrawer:
     ld hl,wSupplies
     bit 2,[hl]
     jp nz,HintDrawerTagHeld
-    bit 0,a
-    jr nz,.recover
-    ld a,[wPuzzleBits+1]
-    bit 4,a ; retaining catch
-    jp z,Puzzle12
-    jp Puzzle0
-.recover:
     set 2,[hl]
+    ld hl,wPuzzleBits
+    set 0,[hl]
     ld c,0
     jp PuzzleDoneText
 
@@ -1539,8 +1534,7 @@ ReadRoom:
     ld hl,DemoTextReadRoom
     jp ShowHint
 ReadLaundry:
-    ld hl,DemoTextReadLaundry
-    jp ShowHint
+    jp HintReadLaundry
 ReadKitchen:
     ld hl,DemoTextReadKitchen
     jp ShowHint
@@ -1585,9 +1579,8 @@ PrepareWick:
     ld a,[wMechanisms]
     and $24 ; prepared or already placed
     jp nz,HintHaveItem
-    ld a,[wPuzzleBits]
-    bit 6,a
-    jp z,Puzzle6
+    ld hl,wPuzzleBits
+    set 6,[hl]
     ld hl,wMechanisms
     set 2,[hl]
     ld hl,DemoTextWickReady
@@ -1609,6 +1602,8 @@ GiveMatch:
     ld hl,wMechanisms
     bit BOX_OPEN_BIT,[hl]
     jr nz,.collect
+    call CheckMatchShelf
+    jp z,HintShelfBlocksBox
     ld hl,DemoTextMatchLocked
     jp ShowHint
 .collect:
@@ -1616,6 +1611,8 @@ GiveMatch:
     ld b,ITEM_MATCH
     jp Collect
 UseBoxKey:
+    call CheckMatchShelf
+    jp z,HintShelfBlocksBox
     ld hl,wMechanisms
     bit BOX_KEY_BIT,[hl]
     ld hl,DemoTextMatchLocked
@@ -1626,6 +1623,37 @@ UseBoxKey:
     ld hl,DemoTextMatchUnlocked
     ld b,ITEM_MATCH
     jp Collect
+CheckMatchShelf:
+    ld a,[wPuzzleBits+2]
+    bit 2,a
+    ret nz
+    ld a,[wMechanisms]
+    bit BOX_OPEN_BIT,a ; already collected under the old route
+    ret
+InspectMatchShelf:
+    ld a,[wPuzzleBits+2]
+    bit 2,a
+    jp nz,HintShelfMoved
+    bit 1,a
+    jp z,Puzzle17
+    jp Puzzle18
+
+PlaceRiteLantern:
+    ld hl,wPuzzleBits+1
+    set 2,[hl]
+    jp HintWindProtected
+FillRiteLantern:
+    ld hl,wPuzzleBits+1
+    bit 2,[hl]
+    jp z,HintNeedStand
+    set 3,[hl]
+    jp HintRiteOilFilled
+InspectBells:
+    ld a,[wPuzzleBits+1]
+    bit 0,a ; finish wind prep first; bell sequence can then be paused
+    jp z,HintNeedFinalPuzzles
+    jp Puzzle9
+
 TakeBottle:
     ld a,[wInventory]
     bit 1,a
@@ -1725,12 +1753,12 @@ Collect:
     ld [wInventory],a
     jp ShowHint
 OpenBolt:
-    ld a,[wPuzzleBits]
-    bit 5,a
-    jp z,Puzzle5
     ld a,[wMechanisms]
     bit 6,a
     jp z,HintNeedWeight
+    ld a,[wPuzzleBits]
+    bit 5,a
+    jp z,Puzzle5
     ld a,[wBolt]
     and a
     jp nz,HintStoreKeyUsed
@@ -1741,14 +1769,8 @@ OpenBolt:
     jp HintGotStoreKey
 
 UseWeight:
-    ld a,[wPuzzleBits]
-    bit 5,a
-    jp z,HintNeedCord
-    ld hl,wSupplies
-    res 1,[hl]
-    ld hl,wMechanisms
-    set 6,[hl]
-    jp HintStoreKeyReady
+    jp Puzzle15
+
 TakeWeight:
     ld a,[wMechanisms]
     bit 6,a
@@ -2020,6 +2042,13 @@ PuzzleChoice:
     ld [wRoomSubject],a
     ld a,[wPuzzleId]
     ld c,a
+    cp 9
+    jr nz,.lookUp
+    ld a,d
+    and a
+    call z,LoudPuzzleAction
+.lookUp:
+    ld a,c
     add a
     add a
     ld hl,PuzzleTrials
@@ -2044,10 +2073,27 @@ PuzzleChoice:
     or [hl]
     ld [hl],a
     ld a,c
-    and a
-    jr nz,.resetStep
+    cp 15
+    jr nz,.notWeight
     ld hl,wSupplies
-    set 2,[hl] ; the middle drawer contains the round tag
+    res 1,[hl]
+    ld hl,wMechanisms
+    set 6,[hl]
+    jr .loud
+.notWeight:
+    cp 14
+    jr nz,.notValve
+    ld hl,wMechanisms
+    set 1,[hl]
+    jr .loud
+.notValve:
+    cp 17
+    jr nc,.loud
+    cp 5
+    jr nz,.resetStep
+.loud:
+    call LoudPuzzleAction
+    jr .resetStep
 .resetStep:
     xor a
     ld [wPuzzleStep],a
@@ -2118,6 +2164,11 @@ GhostRandomNext:
     ld [wGhostRng],a
     ret
 
+LoudPuzzleAction:
+    ld a,3
+    ld [wActionNoise],a
+    ret
+
 ; An executed room action may alert a patrolling ghost once. This is
 ; simulated hearing, not an APU effect. Menus and taking cover are quiet.
 GhostHearAction:
@@ -2147,10 +2198,14 @@ GhostHearAction:
     ld a,b
     cp $ff
     ret z
-    ; Valid actions and wrong tool pairings have the same odds.
+    ; Loud physical actions are heard reliably within the same path range.
+    ld a,[wActionNoise]
+    cp 3
+    jr z,.distanceStart
     call GhostRandomNext
     cp NOISE_CHANCE_LIMIT
     ret nc
+.distanceStart:
     ld a,[wEnemy]
     ld c,0
 .distance:
@@ -3034,21 +3089,14 @@ BuildImage:
     cp MENU_DIARY
     jr z,.drawerCursor
     cp MENU_PUZZLE_START
-    jr z,.drawerCursor
-    cp MENU_PUZZLE_START+12
-    jr z,.drawerCursor
-    cp MENU_PUZZLE_START+2
-    jr z,.drawerCursor
-    cp MENU_PUZZLE_START+3
-    jr z,.drawerCursor
-    cp MENU_PUZZLE_START+5
-    jr z,.drawerCursor
-    cp MENU_PUZZLE_START+6
-    jr z,.drawerCursor
-    cp MENU_PUZZLE_START+14
-    jr z,.drawerCursor
-    cp MENU_PUZZLE_START+16
-    jr z,.drawerCursor
+    jr c,.plainCursor
+    sub MENU_PUZZLE_START
+    ld hl,PuzzleHeadingRows
+    call OffsetHL
+    ld a,[wCursor]
+    add [hl]
+    jr .cursorFull
+.plainCursor:
     cp MENU_ITEM_SELECT
     ld a,[wCursor]
     jr nz,.cursorFull
