@@ -144,7 +144,9 @@ DEF SAVE_PROGRESS_SIZE EQU wProgressEnd-wPuzzleBits
 DEF SAVE_POSE_SIZE EQU 3
 DEF SAVE_PAYLOAD_SIZE EQU SAVE_POSE_SIZE+SAVE_PROGRESS_SIZE
 DEF SAVE_SLOT_SIZE EQU $40
+; Bump only for incompatible diary progress changes; see README.md.
 DEF SAVE_VERSION EQU 1
+ASSERT SAVE_VERSION > 0 && SAVE_VERSION <= 255
 ASSERT 5+SAVE_PAYLOAD_SIZE <= SAVE_SLOT_SIZE
 wUseTool:: ds 1 ; selected tool id, or 0 when inspecting
 wToolCursor:: ds 1
@@ -234,6 +236,11 @@ wDecodedArt:: ds 2048
 
 SECTION "Heartbeat timer vector", ROM0[$0050]
     jp HeartbeatControlInterrupt
+
+; Read by Web from the same ROM it is about to run. Keep this address
+; stable so that old Web wrappers cannot mistake a new save format.
+SECTION "Diary compatibility metadata", ROM0[$0068]
+    db "YDSV", SAVE_VERSION
 
 SECTION "ROM Header", ROM0[$0100]
     nop

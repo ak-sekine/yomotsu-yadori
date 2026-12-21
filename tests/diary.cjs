@@ -69,5 +69,44 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  boot(save1);press('A');for(let i=0;i<5;i++)press('A');
  set('wState',5);press('A');assert.equal(get('wState'),4,'new game does not restore an older playthrough on defeat');
  boot(readSram());seq('down','A');assert.deepEqual(payload(),first,'starting again does not erase previous data before recording');
- console.log('Title, diary, capture rollback, cold Continue, latest save and corrupted-slot fallback passed.');
+ // Real SRAM passes through the same storage adapter the Web page uses.
+ const diaryStorage=require(path.join(root,'build/web/diary-storage.js'));
+ const legacy='yomotsu-yadori:extram', key='yomotsu-yadori:diary';
+ const version=diaryStorage.romVersion(rom);
+ assert.equal(version,save1[2],'ROM metadata and actual diary bytes agree');
+ const map=new Map([[legacy,JSON.stringify([...save1])],['other-game','keep']]);
+ const browser={
+  getItem:k=>map.get(k)??null, setItem:(k,v)=>map.set(k,v), removeItem:k=>map.delete(k)
+ };
+ const legacyBrowser={...browser,setItem(){throw new Error('quota')}};
+ if (version===1) {
+  assert.equal(diaryStorage.load(legacyBrowser,version).status,'migration-pending');
+  assert.ok(map.has(legacy),'a failed migration does not erase the old record');
+  const compatible=diaryStorage.load(browser,version);
+  assert.equal(compatible.status,'loaded');
+  assert.equal(map.has(legacy),false,'legacy copy is removed after successful migration');
+  assert.deepEqual(Buffer.from(compatible.ram),save1);
+ }
+ assert.equal(diaryStorage.save(browser,version,save1),true);
+ const stored=JSON.parse(map.get(key));
+ assert.equal(stored.version,version);
+ const same=diaryStorage.load(browser,version);
+ boot(same.ram);seq('down','A');assert.deepEqual(payload(),first,'versioned Web save survives cold Continue');
+ const bumped=Buffer.from(rom);
+ bumped[0x6c]=version+1;
+ const next=diaryStorage.romVersion(bumped);
+ assert.equal(diaryStorage.load(browser,next).status,'discarded');
+ assert.deepEqual(JSON.parse(map.get(key)),{version:next,data:null},'new format retains no old save bytes');
+ assert.equal(diaryStorage.load(browser,next).status,'none','only the first visit performs the reset');
+ assert.equal(diaryStorage.load(browser,version).status,'newer');
+ assert.equal(diaryStorage.save(browser,version,save1),false,'an old tab cannot overwrite the new marker');
+ assert.equal(diaryStorage.save(browser,next,save1),true);
+ assert.equal(diaryStorage.load(browser,version).status,'newer');
+ assert.equal(diaryStorage.save(browser,version,save1),false,'an old tab cannot overwrite a newer record');
+ assert.equal(map.get('other-game'),'keep','unrelated storage is untouched');
+ assert.throws(()=>diaryStorage.romVersion(new Uint8Array(0)));
+ map.delete(key);map.set(legacy,JSON.stringify([...save1]));
+ assert.equal(diaryStorage.load(browser,next).status,'discarded');
+ assert.equal(map.has(legacy),false,'an incompatible legacy record is erased even if never migrated');
+ console.log('Title, diary, capture rollback, cold Continue, latest save, corrupted-slot fallback, and Web compatibility passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

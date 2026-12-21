@@ -14,6 +14,7 @@
 const ROM_FILENAME = './rom/yomotsu-yadori.gb';
 // Use the same version for the player and its ROM to avoid mixing cached builds.
 const ROM_CACHE_KEY = new URL(document.currentScript.src).search;
+let diaryVersion;
 const ENABLE_FAST_FORWARD = false;
 const ENABLE_REWIND = false;
 const ENABLE_PAUSE = false;
@@ -124,9 +125,12 @@ class VM {
   updateExtRam() {
     if (!emulator) return;
     try {
-      const extram = emulator.getExtRam();
-      localStorage.setItem('yomotsu-yadori:extram', JSON.stringify(Array.from(extram)));
-      saveWarningEl.hidden = true;
+      if (!window.DiaryStorage.save(localStorage, diaryVersion, emulator.getExtRam())) {
+        saveWarningEl.textContent = newerDiaryMessage;
+        saveWarningEl.hidden = false;
+      } else {
+        saveWarningEl.hidden = true;
+      }
     } catch (error) {
       saveWarningEl.textContent = 'このブラウザーでは記録を保存できません。ページを閉じると記録は消えます。';
       saveWarningEl.hidden = false;
@@ -135,6 +139,7 @@ class VM {
 };
 
 const vm = new VM();
+const newerDiaryMessage = '新しい版の記録があるため、この版では読み込みや上書きができません。最新版を開いてください。';
 
 function startEmulator(module, romBuffer, extRam, audioEnabled) {
   if (window.__yomotsuYadoriStartup.emulatorStarted) return;
@@ -194,9 +199,18 @@ canvasEl.addEventListener('keydown', (event) => {
     if (!response.ok) throw new Error(`ROM HTTP ${response.status}`);
     let romBuffer = await response.arrayBuffer();
     let extRam = new Uint8Array(0);
+    diaryVersion = window.DiaryStorage.romVersion(new Uint8Array(romBuffer));
     try {
-      const stored = JSON.parse(localStorage.getItem('yomotsu-yadori:extram'));
-      if (Array.isArray(stored) && stored.length === 8192) extRam = Uint8Array.from(stored);
+      const loaded = window.DiaryStorage.load(localStorage, diaryVersion);
+      extRam = loaded.ram;
+      if (loaded.status === 'discarded' || loaded.status === 'newer') {
+        saveWarningEl.textContent = loaded.status === 'newer' ? newerDiaryMessage :
+          'セーブ形式が変わったため、以前の記録を削除しました。';
+        saveWarningEl.hidden = false;
+      } else if (loaded.status === 'migration-pending') {
+        saveWarningEl.textContent = '以前の記録は読み込めましたが、新しい保存方法に移行できませんでした。';
+        saveWarningEl.hidden = false;
+      }
     } catch (error) {
       saveWarningEl.textContent = 'ブラウザーの記録を読み込めませんでした。';
       saveWarningEl.hidden = false;
