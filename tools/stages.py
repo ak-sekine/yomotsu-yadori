@@ -150,6 +150,11 @@ for quest_room,swap_room in RELOCATED_ROOMS.items():
 # partitions keep their original construction and topology.
 GUEST_REFUGE_ROOM = 162
 ROOM_SPECS[GUEST_REFUGE_ROOM] = (ROOM_SPECS[GUEST_REFUGE_ROOM][0], 'lock-slider')
+ADDITIONAL_LOCKED_REFUGES = (131,223,283,313)
+for room in ADDITIONAL_LOCKED_REFUGES:
+    entry, kind = ROOM_SPECS[room]
+    if kind == 'fusuma':
+        ROOM_SPECS[room] = (entry, 'lock-slider')
 
 # All three long annexes were authored with their outer parts extending
 # down the local drawing grid. Give each its own north-edge entrance,
@@ -213,7 +218,7 @@ LANDMARKS = {
     (16,4): (2,'alcove'), (19,2): (1,'alcove'),
 }
 # For inspect menus, props are normally placed at the first nearby solid edge.
-PROPS = {1:('RoomNote','shelf'),3:('LaundryNote','desk'),4:('Laundry','matches'),
+PROPS = {1:('RoomNote','shelf'),3:('LaundryNote','desk'),4:('MatchShelfCovered','shelf'),
          5:('MatchKey','key'),6:('KitchenNote','hearth'),7:('KitchenNote','shelf'),
          8:('Oil','jars'),9:('Bottle','bottle'),11:('OldNote','notice'),13:('Bolt','shelf'),
          14:('LanternCheck','shelf'),15:('Lantern','lantern'),
@@ -297,8 +302,6 @@ TEXT = {
     'Host': (' おかみ',),
     'Rite': (' おくりびを ともす',),
     'LaundryNote': (' おかみの メモ',),
-    'Laundry': (' しまの はこ',' むじの はこ'),
-    'LaundryGuest': (' しまの はこ',' むじの はこ',' きゃく'),
     'Guest': (' きゃく',),
     'GuestLaundry': ('「しらべたり どうぐを つかうと',' かすかな おとが するんだ。',' あくりょうは たまに きづく。',' つかいかたを まちがえてもね」'),
     'GuestStaff': ('「あぶらの かめの せんは',' ぬのを はさみ、くうきを',' いれてから ひらくんだ」'),
@@ -315,13 +318,12 @@ TEXT = {
     'Host4': ('「みおくりとうが ひらいた。',' おくの へやで おくりびを',' ともせば このよへ かえれる」',),
     'RiteMissing': ('おくりびの どうぐが','まだ そろっていない。',),
     'RoomNote': (' はこの ふだ',),
-    'ReadRoom': ('たなに メモが おいてある。','「おくの どうぐべやに',' マッチの しまの はこ。',' むじの はこは から」',),
+    'ReadRoom': ('たなに メモが おいてある。','「おくの どうぐべやに',' マッチは たなの うらの',' しまの はこに ある」',),
     'MatchKey': (' はこの かぎ',),
     'GotMatchKey': ('はこの かぎを ひろった。',),
     'MatchKeyUsed': ('はこの かぎは もう つかった。',),
     'MatchUnlocked': ('かぎで しまの はこを あけた。','マッチを とった。','おもやへ もちかえろう。',),
     'MatchLocked': ('しまの はこには','かぎが かかっている。','ふういんされているようだ。',),
-    'WrongMatch': ('むじの はこは からだ。',),
     'GotMatch': ('マッチを とった。','おもやへ もちかえろう。',),
     'ReadKitchen': ('つくえの なかに メモが ある。','「あぶらは やまの しるし。',' なみの かめには みず。',' びんは なかほどの ものおきに」',),
     'GotBottle': ('とだなの なかに','あきびんが あった。','びんを とった。',),
@@ -391,3 +393,5 @@ for room in tuple(CLOSETS):
 LOCKED_REFUGES = (GUEST_REFUGE_ROOM,189,249,315)
 assert all(room in CLOSETS and REGIONS[room] == i
            for i,room in enumerate(LOCKED_REFUGES,1))
+assert all(room in CLOSETS and REGIONS[room] == i
+           for i,room in enumerate(ADDITIONAL_LOCKED_REFUGES,1))

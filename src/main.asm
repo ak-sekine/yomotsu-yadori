@@ -138,7 +138,7 @@ wExchangeDone:: ds 2 ; successful one-time trades, preserved on retry
 wExchangeRewards:: ds 1 ; physical apparatus tools in hand
 wExchangeUnlocked:: ds 1 ; tools fitted / locks opened
 wClosetKeys:: ds 1 ; optional closet keys currently held
-wClosetOpened:: ds 1 ; optional refuges unlocked
+wClosetOpened:: ds 1 ; first four refuges low nibble; second four high
 wProgressEnd::
 DEF SAVE_PROGRESS_SIZE EQU wProgressEnd-wPuzzleBits
 DEF SAVE_POSE_SIZE EQU 3
@@ -752,7 +752,15 @@ RestoreDiary:
     call CopyRAM
     xor a
     ld [MBC5_RAM_ENABLE],a
-    inc a
+    ld a,[wClosetOpened]
+    ld b,a
+    swap a
+    xor b
+    and $0f
+    ld hl,wClosetKeys
+    or [hl]
+    ld [hl],a
+    ld a,1
     ld [wHasCrystal],a
     ld [wUseExistingSave],a
     scf
@@ -1179,10 +1187,7 @@ OpenLocalTargets:
     call FacingLockedRefuge
     ld a,MENU_REFUGE_DOOR
     jr nz,.store
-    ld a,[wLocation]
-    ld hl,MapLocationTargets
-    call OffsetHL
-    ld a,[hl]
+    call RoomTargetMenu
 .store:
     ld [wMenu],a
     xor a
@@ -1429,17 +1434,28 @@ UnlockRefuge:
     jr nz,.wrong
     call FacingLockedRefuge
     jr z,.wrong
+    ld c,a ; selected door bit, low for first or high for second
+    swap a
+    or c
+    and $0f
     ld hl,wClosetKeys
     and [hl]
     jr z,.wrong
-    ld c,a
-    cpl
-    and [hl]
-    ld [hl],a
+    ld b,a ; one key per wing
     ld hl,wClosetOpened
     ld a,c
     or [hl]
     ld [hl],a
+    ld c,a
+    swap a
+    and c
+    and b
+    jr z,.opened
+    cpl
+    ld hl,wClosetKeys
+    and [hl]
+    ld [hl],a ; remove the key only when both doors are unlocked
+.opened:
     jp HintRefugeOpened
 .wrong:
     ld a,2
@@ -1879,9 +1895,6 @@ HintMissingBottle:
 HintNeedBolt:
     ld hl,DemoTextNeedBolt
     jp ShowHint
-WrongMatch:
-    ld hl,DemoTextWrongMatch
-    jp ShowHint
 WrongOil:
     ld hl,DemoTextWrongOil
     jp ShowHint
@@ -1930,7 +1943,8 @@ MenuDefinitions:
     menu_record DemoTextHost, 1, InspectHost, 0, 0
     menu_record DemoTextRite, 1, InspectRite, 0, 0
     menu_record DemoTextLaundryNote, 1, ReadLaundry, 0, 0
-    menu_record DemoTextLaundry, 2, GiveMatch, WrongMatch, 0
+    DEF MENU_MATCH_COVERED EQU 1+(@-MenuDefinitions)/16
+    menu_record DemoTextMatchShelfCovered, 3, InspectMatchShelf, HintDesk, InspectResident
     menu_record DemoTextKitchenNote, 1, ReadKitchen, 0, 0
     menu_record DemoTextOil, 2, GiveOil, WrongOil, 0
     menu_record DemoTextOldNote, 1, ReadOld, 0, 0
@@ -1938,7 +1952,7 @@ MenuDefinitions:
     menu_record DemoTextLantern, 1, GiveLantern, 0, 0
     menu_record DemoTextBottle, 1, TakeBottle, 0, 0
     menu_record DemoTextGuest, 1, InspectResident, 0, 0
-    menu_record DemoTextLaundryGuest, 3, GiveMatch, WrongMatch, InspectResident
+    menu_record DemoTextInspect4, 4, InspectMatchShelf, HintDesk, InspectResident, GiveMatch
     menu_record DemoTextRoomCommands, 2, 0, 0, 0
     menu_record DemoTextRoomNote, 1, ReadRoom, 0, 0
     menu_record DemoTextMatchKey, 1, TakeMatchKey, 0, 0
@@ -1963,10 +1977,7 @@ MenuDefinitions:
 ASSERT (@ - MenuDefinitions) / 16 == MENU_ITEM_SELECT
 
 PuzzleBack:
-    ld a,[wLocation]
-    ld hl,MapLocationTargets
-    call OffsetHL
-    ld a,[hl]
+    call RoomTargetMenu
     ld [wMenu],a
     ld a,[wPuzzleTarget]
     ld [wCursor],a
@@ -2398,44 +2409,6 @@ GhostTickAll:
     ld a,b
     ld [wState],a
     jp Refresh
-
-FacingLockedRefuge:
-    call PoseIndex
-    ld de,MapNeighbors
-    add hl,de
-    ld a,[hl]
-    ; Fall through; $ff cannot match any refuge.
-
-LockedRefugeMask:
-    push bc
-    push hl
-    ld c,a
-    ld a,[wMapRegion]
-    and a
-    jr z,.open
-    dec a
-    ld b,a
-    ld hl,DemoRefugeCells
-    call OffsetHL
-    ld a,[hl]
-    cp c
-    jr nz,.open
-    ld hl,RefugeRoomMasks
-    ld a,b
-    call OffsetHL
-    ld c,[hl]
-    ld a,[wClosetOpened]
-    cpl
-    and c
-    jr .done
-.open:
-    xor a
-.done:
-    pop hl
-    pop bc
-    ret
-RefugeRoomMasks:
-    db 1,2,4,8
 
 GhostTick:
     ld a,[wGhostMode]
@@ -4040,3 +4013,67 @@ CopyRows:
 INCLUDE "prototype.inc"
 
 INCLUDE "hub-music.inc"
+
+; Keep short fixed-bank lookups between the diary metadata and header.
+SECTION "Refuge and shelf lookups", ROM0[$006d]
+RoomTargetMenu:
+    ld a,[wLocation]
+    ld hl,MapLocationTargets
+    call OffsetHL
+    ld a,[hl]
+    cp MENU_INSPECT_4
+    ret nz
+    call CheckMatchShelf
+    ld a,MENU_MATCH_COVERED
+    ret z
+    ld a,MENU_INSPECT_4
+    ret
+
+FacingLockedRefuge:
+    call PoseIndex
+    ld de,MapNeighbors
+    add hl,de
+    ld a,[hl]
+    ; Fall through; $ff cannot match any refuge.
+
+LockedRefugeMask:
+    push bc
+    push hl
+    ld c,a
+    ld a,[wMapRegion]
+    and a
+    jr z,.open
+    dec a
+    ld b,a
+    ld hl,DemoRefugeCells
+    call OffsetHL
+    ld a,[hl]
+    cp c
+    jr z,.first
+    REPT 4
+        inc hl
+    ENDR
+    ld a,[hl]
+    cp c
+    jr nz,.open
+    ld hl,RefugeRoomMasks+4
+    jr .mask
+.first:
+    ld hl,RefugeRoomMasks
+.mask:
+    ld a,b
+    call OffsetHL
+    ld c,[hl]
+    ld a,[wClosetOpened]
+    cpl
+    and c
+    jr .done
+.open:
+    xor a
+.done:
+    pop hl
+    pop bc
+    ret
+RefugeRoomMasks:
+    db 1,2,4,8,16,32,64,128
+ASSERT @ <= $0100

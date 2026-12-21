@@ -6,7 +6,7 @@ import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_REFUGES
-from stages import REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
+from stages import ADDITIONAL_LOCKED_REFUGES, REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from photo_art import photo, teacup_photo, writing_desk_photo, bucket_photo, inspection_prop_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
@@ -1099,6 +1099,10 @@ def generate(out):
     assert set(ROOM_TARGETS) == set(ROOM_SPECS)
     assert all(len(targets) == 4 and len({t[0] for t in targets}) == 4 for targets in ROOM_TARGETS.values())
     choices = {f'Inspect{c}': tuple(' '+t[0] for t in targets) for c,targets in ROOM_TARGETS.items()}
+    for i,(room,*_) in enumerate(EXCHANGES):
+        guest = next(art for label,_,art in ROOM_TARGETS[room] if label=='きゃく')
+        numbered_subjects[f'ExchangeThanks{i}'] = (room,guest)
+    choices['MatchShelfCovered'] = choices['Inspect4'][:-1]
     tool_rows = {f'ToolRow{i}': (' '+label,) for i,label in enumerate(TOOL_LABELS)}
     floor_names=floor_map_names()
     floor_labels=list(dict.fromkeys(('',*floor_names.values())))
@@ -1267,12 +1271,22 @@ def generate(out):
                         scenes.append(frame)
                     subject_views[cell].append(subject_scene_ids[frame])
     reserved_view_tiles={}
+    numbered_variants={}
     for name,(cell,subject) in numbered_subjects.items():
         local_digits=tuple(d for d in digit_tiles if d in captions[name])
         numbered_caption_slots[name]={d:i for i,d in enumerate(local_digits)}
         start=room_subjects(cell).index(subject)*4
-        for idx in subject_views[cell][start:start+4]:
-            assert idx not in reserved_view_tiles or reserved_view_tiles[idx]==local_digits
+        for slot in range(start,start+4):
+            idx=subject_views[cell][slot]
+            if idx in reserved_view_tiles and reserved_view_tiles[idx]!=local_digits:
+                # A visually identical guest portrait may accompany a different
+                # set of room numbers. Keep a separate tile bank for that text.
+                key=(idx,local_digits)
+                if key not in numbered_variants:
+                    numbered_variants[key]=len(scenes)
+                    scenes.append(scenes[idx])
+                idx=numbered_variants[key]
+                subject_views[cell][slot]=idx
             reserved_view_tiles[idx]=local_digits
     rite_placed_views = []
     for facing in range(4):
@@ -1568,7 +1582,7 @@ def generate(out):
                   f'ExchangeGive{i}:',f'    ld hl,wExchangeDone+{byte}',f'    bit {bit},[hl]',f'    jp nz,HintExchangeDone{i}',
                   f'    ld hl,wExchangeHeld+{byte}',f'    bit {bit},[hl]','    jp z,HintWrongTool',f'    res {bit},[hl]',
                   f'    ld hl,wExchangeDone+{byte}',f'    set {bit},[hl]',f'    ld hl,{reward_addr}',f'    set {reward_bit},[hl]',f'    jp HintExchangeThanks{i}']
-    parts += ['DemoRefugeCells:',db([local_id(room) for room in LOCKED_REFUGES])]
+    parts += ['DemoRefugeCells:',db([local_id(room) for room in (*LOCKED_REFUGES, *ADDITIONAL_LOCKED_REFUGES)])]
     for i in range(len(NEW_REWARDS)):
         parts += [f'ExchangeUnlock{i}:','    ld hl,wExchangeRewards',f'    bit {i},[hl]','    jp z,HintWrongTool',f'    res {i},[hl]',
                   '    ld hl,wExchangeUnlocked',f'    set {i},[hl]',f'    jp HintExchangeUnlocked{i}']

@@ -137,8 +137,8 @@ ROOM_TARGETS = {
     0:(CLOSET,t('ゆのみ','DrawerClue','note-cup'),DESK,SCREEN),
     1:(t('たな','ReadRoom','note-shelf'),t('ひきだし','InspectRoundTagDrawer','drawer'),SCROLL,CUP),
     3:(t('つくえ','ReadLaundry','note-desk'),CUP,BASIN,CLOTH),
-    4:(t('しまの はこ','GiveMatch','box:striped'),t('むじの はこ','WrongMatch','box:plain'),
-       t('きゃく','InspectResident','person:laundry_guest'),t('たな','InspectMatchShelf','shelf')),
+    4:(t('たな','InspectMatchShelf','shelf'),DESK,
+       t('きゃく','InspectResident','person:laundry_guest'),t('しまの はこ','GiveMatch','box:striped')),
     5:(t('かぎばこ','InspectKeyBox','keybox'),CLOSET,t('つくえ','KnobClue','note-desk'),CUP),
     6:(t('つくえ','ReadKitchen','note-desk'),t('しょうじ','PipeClue','note-shoji'),BASIN,TRAY),
     7:(t('たな','FilterClue','note-shelf'),t('つくえ','VentClue','note-desk'),CUP,BASIN),
@@ -267,22 +267,19 @@ for n,room in enumerate(ANNEX_GUEST_ROOMS):
 requests = (('はらが へった。','おにぎりが たべたい。'),
             ('ひとふろ あびたい。','てぬぐいが ほしい。'),
             ('ねむくて たまらない。','まくらが ほしい。'))
-# The exchange names the actual numbered room rather than its gameplay use.
+# Map numbers for the original and additional refuge, in wing order.
 exchange_destinations = (
-    ('きゃくしつの いちばん','いちばんの きゃくしつ'),
-    ('ちゅうぼうの ものおき','じゅうにばんの ものおき'),
-    ('きゅうかんの きゃくしつ','さんばんの きゃくしつ'),
-    ('みおくりとうの こべや','いちばんの こべや'),
+    ('きゃくしつ', '1と 10'),
+    ('ちゅうぼうの ものおき', '12と 1'),
+    ('きゅうかんの きゃくしつ', '3と 11'),
+    ('みおくりとうの こべや', '1と 3'),
 )
 for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
     assert room == EXCHANGE_GUEST_ROOMS[i]
-    wing_room, number_room = exchange_destinations[i]
+    wing_room, room_numbers = exchange_destinations[i]
     CLUES[f'ExchangeAsk{i}'] = (*requests[i%3], f'{reward}と', 'こうかん しよう。')
-    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。', f'{wing_room}。',
-                                   f'{number_room}の かぎだ。', 'おしいれが あるよ。')
-    if i == 0:
-        CLUES['ExchangeThanks0'] = ('ありがとう。','いちばんの きゃくしつの',
-                                    'かぎだよ。','おしいれが あるよ。')
+    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。', wing_room,
+                                   f'{room_numbers}の かぎだよ。', 'おしいれが あるよ。')
     CLUES[f'ExchangeDone{i}'] = ('たすかったよ。','もう だいじょうぶだ。')
     CLUES[f'ExchangeFound{i}'] = (f'{item}が あった。',f'{item}を とった。')
     CLUES[f'ExchangeEmpty{i}'] = ('もう なにも ない。',)
@@ -306,7 +303,7 @@ CLUES.update({
 
 # The separate, optional keys match the wing-specific refuge doors.
 from stages import CLOSETS, LOCKED_REFUGES
-CLOSET_KEYS = ('きゃくしつ いちばんの かぎ','ちゅうぼうとうの へやのかぎ',
+CLOSET_KEYS = ('きゃくしつとうの へやのかぎ','ちゅうぼうとうの へやのかぎ',
                'きゅうかんの へやのかぎ','みおくりとうの へやのかぎ')
 TOOL_LABELS += CLOSET_KEYS + ('すいしょうだま',)
 CLUES.update({

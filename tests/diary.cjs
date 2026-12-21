@@ -45,7 +45,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  diary();seq('down','A');
  assert.equal(get('wUseExistingSave'),0,'cancel does not write');
  // Capture the kind of permanent state mutated by trips to the wings.
- for(const [key,v] of Object.entries({wInventory:1,wReturned:1,wPuzzleBits:5,wClosetOpened:1,wSupplies:2,wExchangeDone:1,wFacing:3}))set(key,v);
+ for(const [key,v] of Object.entries({wInventory:1,wReturned:1,wPuzzleBits:5,wClosetOpened:1,wClosetKeys:1,wSupplies:2,wExchangeDone:1,wFacing:3}))set(key,v);
  const first=payload();
  diary();press('A');assert.equal(get('wUseExistingSave'),1);
  const save1=readSram();
@@ -58,6 +58,14 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(get('wLocation'),80);assert.equal(get('wState'),0);
  assert.deepEqual(payload(),first,'Continue loads SRAM in a new emulator');
  assert.equal(get('wFacing'),3);
+ // Earlier ROMs consumed the key upon unlocking only the first door.
+ const legacyCloset=Buffer.from(save1);
+ const keyOffset=7+addr('wClosetKeys')-addr('wPuzzleBits');
+ const checksumOffset=7+addr('wProgressEnd')-addr('wPuzzleBits');
+ legacyCloset[keyOffset]^=1;legacyCloset[checksumOffset]^=1;
+ boot(legacyCloset);seq('down','A');
+ assert.equal(get('wClosetKeys')&1,1,'legacy save gets the key for the remaining door');
+ assert.equal(get('wClosetOpened')&0x11,1,'first door stays open, new one requires the key');
  set('wInventory',3);set('wReturned',3);set('wFacing',1);
  const second=payload();
  diary();press('A');

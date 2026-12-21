@@ -1343,7 +1343,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     for(let i=0;i<index;i++) press('down');
     run(24); checkToolPanel(items,index);
     if(back) {
-      press('A'); run(24); panelShows('Inspect'+cell,0);
+      press('A'); run(24); panelShows(cell===4 && !(read(symbol('wPuzzleBits')+2)&4) ? 'MatchShelfCovered' : 'Inspect'+cell,0);
       const seed = val('wGhostRng');
       press('B'); run(24);
       assert.equal(val('wGhostRng'),seed,'backing out does not roll for sound');
@@ -1351,7 +1351,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       assert.equal(val('wUseTool'),0);
     }
     press('A'); run(24);
-    panelShows('Inspect'+cell,0);
+    panelShows(cell===4 && !(read(symbol('wPuzzleBits')+2)&4) ? 'MatchShelfCovered' : 'Inspect'+cell,0);
     assert.equal(val('wUseTool'),tool);
     for(let i=0;i<target;i++) press('down');
     emu._set_joyp_A(e,1);
@@ -1392,14 +1392,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setupGhost(4,153,0,41,245);
   emu._emulator_write_mem(e,symbol('wPuzzleBits')+2,6);
   setVal('wGhostRng',2);
-  use(4,4,0);
+  use(4,4,3);
   assert.equal(val('wGhostMode'),3,'compatible use can reveal the room as well');
   assert.equal(val('wInventory'),1,'the actual tool action still resolves');
   for (const [enemy,mode] of [[153,3],[155,5]]) {
     setupGhost(4,enemy,0,41,245);
     emu._emulator_write_mem(e,symbol('wPuzzleBits')+2,0);
     setVal('wGhostRng',64);
-    check(4,3);
+    check(4,0);
     assert.equal(val('wGhostMode'),1,'reading the warning does not shove the shelf');
     press('A'); run(6);
     assert.equal(val('wGhostMode'),mode,'confirmed loud push is heard despite a missed ordinary roll');
