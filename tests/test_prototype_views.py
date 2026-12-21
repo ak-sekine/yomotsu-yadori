@@ -715,9 +715,11 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertFalse(any('メモ' in label or 'の ふだ' in label or label in (
                     'あきびん','あぶらを こす ぬの','おおきい おもり','とうろうの しん',
                     'やどちょう','やどの ちず','おくりびの おふだ') for label in labels))
-        cases=((0,1,'ゆのみ','DrawerClue','note-cup'),
+        cases=((0,1,'ゆのみ','Cup','teacup'),
                (18,1,'つくえ','KnobClue','note-desk'),
-               (19,1,'しょうじ','CatchClue','note-shoji'),
+               (19,1,'しょうじ','Screen','shoji'),
+               (5,2,'つくえ','KnobClue','note-desk'),
+               (4,3,'たな','InspectMatchShelf','shelf'),
                (5,3,'ゆのみ','Cup','teacup'),
                (0,3,'しょうじ','Screen','shoji'),
                (9,0,'とだな','TakeBottle','bottle-cabinet'),
@@ -726,9 +728,11 @@ class PrototypeViewTests(unittest.TestCase):
                (24,1,'どうぐばこ','TakeWeight','weight-box'))
         for room,index,label,handler,art in cases:
             self.assertEqual(ROOM_TARGETS[room][index],(label,handler,art))
-        for clue in ('DrawerClue','KnobClue','CatchClue','CordClue','WickClue','StandClue'):
+        for clue in ('ReadLaundry','KnobClue','WickClue','StandClue'):
             self.assertIn('メモ', CLUES[clue][0])
             self.assertLessEqual(len(CLUES[clue]),4)
+        used_handlers = {action for targets in ROOM_TARGETS.values() for _, action, _ in targets}
+        self.assertTrue(used_handlers.isdisjoint({'DrawerClue','CatchClue','CordClue','VentClue','LidClue','FillClue'}))
 
     def test_expanded_maps_have_local_ids_and_connected_annexes(self):
         from collections import Counter, deque

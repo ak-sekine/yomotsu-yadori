@@ -425,7 +425,6 @@ ROOM_TARGETS[7] = (*ROOM_TARGETS[7][:3], t('かご','TakeCloth','linen-basket'))
 ROOM_TARGETS[101] = (*ROOM_TARGETS[101][:2], t('たな','TakeShutterKey','shelf'),ROOM_TARGETS[101][3])
 _retired = {'CatchClue':SCREEN, 'DrawerClue':CUP, 'CordClue':CUP,
             'VentClue':DESK, 'LidClue':DESK, 'FillClue':TRAY}
-CLUES['AnnexGuestTalk1'] = ('「まるの ふだは',' ひきだしの なかだ」',)
 if 'LoreOldHint1' in CLUES:
     CLUES['LoreOldHint1'] = ('つくえの すみに','よごれた ぬのが ある。',)
 for room, targets in ROOM_TARGETS.items():
