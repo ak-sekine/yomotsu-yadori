@@ -2997,13 +2997,7 @@ BuildImage:
     ld a,[wUploadBank]
     ld [MBC5_ROM_BANK_LO],a
     ld de,wImage
-    ld bc,DEMO_VIEW_SIZE
-    ld a,[wFloorRendering]
-    and a
-    jr z,.copyView
-    ld bc,DEMO_ROW_WIDTH*16
-.copyView:
-    call CopyRAM
+    call DecodeViewMap
     ld a,[wUploadLeft]
     and a
     jr z,.noDecode
@@ -3818,19 +3812,31 @@ DecodeArtChunk:
     pop hl
     jr .charged
 .dictionary:
-    ; A shared private tile is a bank/address reference. Copy its
-    ; sixteen bytes and restore the view's stream bank before decoding
-    ; the next token. The destination remains the same WRAM buffer.
-    ld a,[hli]
-    ld b,a
+    ; A 16-bit ordinal selects the 16-byte tile in a packed bank atlas.
+    ; Banks start at 3; each full bank contains exactly 1024 tiles.
     ld a,[hli]
     ld c,a
     ld a,[hli]
+    ld b,a
     push hl
-    ld h,a
-    ld l,c
-    ld a,b
+    srl a
+    srl a
+    add 3
     ld [MBC5_ROM_BANK_LO],a
+    ld a,b
+    and 3
+    swap a
+    or $40
+    ld h,a
+    ld a,c
+    swap a
+    and $0f
+    or h
+    ld h,a
+    ld a,c
+    swap a
+    and $f0
+    ld l,a
     ld b,16
 .dictLoop:
     ld a,[hli]
@@ -4084,4 +4090,41 @@ LockedRefugeMask:
     ret
 RefugeRoomMasks:
     db 1,2,4,8,16,32,64,128
+; Compact per-view tile arrangement: same bounded 8-bit LZ references
+; as the art stream, but no dictionary tokens. Zero ends exactly at art.
+DecodeViewMap:
+    ld a,[hli]
+    and a
+    ret z
+    bit 7,a
+    jr nz,.match
+    ld b,a
+.literal:
+    ld a,[hli]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.literal
+    jr DecodeViewMap
+.match:
+    and $7f
+    add 3
+    ld b,a
+    ld a,[hli]
+    push hl
+    ld l,a
+    ld a,e
+    sub l
+    ld l,a
+    ld a,d
+    sbc 0
+    ld h,a
+.copy:
+    ld a,[hli]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.copy
+    pop hl
+    jr DecodeViewMap
 ASSERT @ <= $0100

@@ -330,7 +330,20 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const i=viewIndex();
     assert.equal(i,pose,'the latest pose reaches the screen');
     const address=romOffset('DemoView'+i);
-    const expected=Buffer.from(rom.subarray(address,address+viewTiles));
+    let stream=address;
+    const mapBytes=[];
+    for(let code; (code=rom[stream++]);) {
+      if(code<128) {
+        assert.ok(code!==127);
+        for(let n=0;n<code;n++)mapBytes.push(rom[stream++]);
+      } else {
+        const distance=rom[stream++];
+        assert.ok(distance>0 && distance<=mapBytes.length);
+        for(let n=0;n<(code&127)+3;n++)mapBytes.push(mapBytes.at(-distance));
+      }
+    }
+    assert.equal(mapBytes.length,viewTiles);
+    const expected=Buffer.from(mapBytes);
     const heading=val('wFacing');
     const hud=romOffset('DemoCompass')+((heading+[0,2,3,1,0][val('wMapRegion')])%4)*4;
     if (!intro && !caught) expected.set(rom.subarray(hud,hud+3),width-3);
@@ -344,12 +357,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
     const expectedArt=[];
-    for(let p=address+viewTiles;rom[p];) {
+    for(let p=stream;rom[p];) {
       const code=rom[p++];
       if(code===127) {
-        const bank=rom[p++], at=rom[p++]|(rom[p++]<<8);
-        const start=bank*0x4000+at-0x4000;
-        assert.ok(bank>0 && at>=0x4000 && at+16<=0x8000);
+        const ordinal=rom[p++]|(rom[p++]<<8);
+        const start=3*0x4000+ordinal*16;
+        assert.ok(start+16<=rom.length);
         for(let j=0;j<16;j++) expectedArt.push(rom[start+j]);
       } else if(code<127) { for(let j=0;j<code;j++) expectedArt.push(rom[p++]); }
       else {

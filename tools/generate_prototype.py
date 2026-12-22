@@ -849,9 +849,12 @@ def view(pos, direction):
                 im.putpixel((x,y),2)
                 continue
             lateral = (2*x+1-VIEW_WIDTH)*depth/PROJECTION
-            wx = ox*2+fx*depth+rx*lateral
-            wy = oy*2+fy*depth+ry*lateral
-            across,along = (wy,wx) if axis else (wx,wy)
+            if REGIONS[pos] == 1:
+                across,along = (lateral,depth) if axis == direction%2 else (depth,lateral)
+            else:
+                wx = ox*2+fx*depth+rx*lateral
+                wy = oy*2+fy*depth+ry*lateral
+                across,along = (wy,wx) if axis else (wx,wy)
             im.putpixel((x,y),shade(mat,across,along,depth))
     previous = None
     for column in range(VIEW_WIDTH):
@@ -871,6 +874,13 @@ def view(pos, direction):
                 if tone==255:
                     tone=panel_wall(wall_mats,shoji,u,v,height,
                                     WAIST_Y if REGIONS[cell]==1 or shoji else 45)
+                    if REGIONS[pos] == 1 and tone != 3 and not shoji:
+                        # Texture cells (not joints or door/window pixels) come
+                        # from repeatable screen-aligned grain patches.
+                        if v > WAIST_Y+2 and v not in (58,59,60):
+                            tone=(1,1,2,2)[wall_mats['wainscot'][(column%16)*2,(py%16)*2]]
+                        elif 6 < v < WAIST_Y and height >= 12:
+                            tone=(0,0,1,1)[wall_mats['plaster'][(column%16)*2,(py%16)*2]]
                 im.putpixel((column,py),tone)
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
@@ -1419,8 +1429,8 @@ def generate(out):
     dictionary=sorted(t for t,n in private_freq.items() if n>=4)
     dictionary_ids={t:i for i,t in enumerate(dictionary)}
     for i,t in enumerate(dictionary):
-        if i%512==0:
-            parts += [f'SECTION "Private tile dictionary {i//512}", ROMX']
+        if i%1024==0:
+            parts += [f'SECTION "Private tile dictionary {i//1024}", ROMX[$4000], BANK[{3+i//1024}]']
         parts += [f'DemoDictTile{i}:',db(encoded[t])]
     def compress_view(local):
         out=[]
@@ -1432,8 +1442,8 @@ def generate(out):
         for tile_id in local:
             if tile_id in dictionary_ids:
                 flush()
-                label=f'DemoDictTile{dictionary_ids[tile_id]}'
-                out.extend((127,f'BANK({label})',f'LOW({label})',f'HIGH({label})'))
+                ordinal=dictionary_ids[tile_id]
+                out.extend((127,ordinal&255,ordinal>>8))
             else:
                 pending.extend(encoded[tile_id])
         flush()
@@ -1446,7 +1456,7 @@ def generate(out):
     for (scene,_), (idx, local, labels) in view_data.items():
         owners={**shared, **{t:i for i,t in enumerate(local)}}
         parts += [f'SECTION "View {idx}", ROMX',*labels,
-                  db([owners[k] for k in scene]),stream_db(compress_view(local))]
+                  db(compress_tiles([owners[k] for k in scene])),stream_db(compress_view(local))]
     parts += ['SECTION "Floor map data", ROMX', 'DemoFloorDescriptions:',
               db([v for r in range(5) for v in floor_map_layout(r)[1]]),
               'DemoFloorViewBases:',dw([str(n) for n in floor_view_bases]),
