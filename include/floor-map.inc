@@ -110,13 +110,13 @@ FloorCompose:
     call FloorTableEntry
     ; Keep the background's fixed north mark in column 18.
     ld de,wImage
-    ld bc,18
-    call CopyRAM
-    inc hl
-    inc hl
+    ld b,18
+    call BlankTextTiles
     ld de,wImage+DEMO_ROW_WIDTH
-    ld bc,18
-    call CopyRAM
+    ld b,18
+    call BlankTextTiles
+    ld de,wImage+DEMO_ROW_WIDTH+1
+    call ComposeTextRow
     ld a,[wMapRegion]
     ld hl,DemoFloorCells
     call FloorTableEntry
@@ -138,8 +138,10 @@ FloorCompose:
     ld hl,DemoFloorNames
     call FloorTableEntry
     ld de,wImage+DEMO_ROW_WIDTH*16
-    ld bc,DEMO_ROW_WIDTH*2
-    call CopyRAM
+    ld b,DEMO_ROW_WIDTH*2
+    call BlankTextTiles
+    ld de,wImage+DEMO_ROW_WIDTH*17+1
+    call ComposeTextRow
     ld hl,wFloorPlayerX
     ld de,wFloorOAM
     call .coords

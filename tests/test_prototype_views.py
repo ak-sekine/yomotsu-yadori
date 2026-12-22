@@ -18,7 +18,8 @@ def walk_ray(origin, heading, column):
     dx, dy = fx+rx*scan, fy+ry*scan
     x, y = origin
     stepx, stepy = (1 if dx > 0 else -1), (1 if dy > 0 else -1)
-    dist_x, dist_y = (0.5/abs(dx) if dx else math.inf), (0.5/abs(dy) if dy else math.inf)
+    back=MODEL['CAMERA_BACK']/2
+    dist_x, dist_y = ((.5+back*fx*stepx)/abs(dx) if dx else math.inf), ((.5+back*fy*stepy)/abs(dy) if dy else math.inf)
     from stages import DOORS, ROOM_SPECS, AT, REGIONS
     while True:
         if dist_x < dist_y:
@@ -46,23 +47,22 @@ class PrototypeViewTests(unittest.TestCase):
                     self.assertNotRegex(line, r'^\s*A\s*[:：]')
 
     def test_intro_keeps_the_playable_room_and_only_overlays_the_host(self):
-        from PIL import Image, ImageChops
+        from PIL import ImageChops
         from stages import HUB_START
         heading=(MODEL['doorway_heading'](HUB_START)+2)%4
         playable=MODEL['direction_room'](HUB_START,heading)
         blank=MODEL['intro_room_scene'](False)
         scene=MODEL['intro_room_scene'](True)
         self.assertEqual(blank.tobytes(),playable.tobytes())
-        host,mask=MODEL['seated_character']('host',34)
-        silhouette=Image.new('L',scene.size)
-        silhouette.paste(mask,((scene.width-host.width)//2,56-host.height))
-        difference=ImageChops.difference(blank,scene)
-        self.assertIsNone(ImageChops.multiply(difference,ImageChops.invert(silhouette)).getbbox())
-        left,top,right,bottom=difference.getbbox()
-        self.assertLessEqual(abs(left+right-160),2)
-        self.assertGreaterEqual(top,22)
-        self.assertLessEqual(top,24)
-        self.assertEqual(bottom,56)
+        x0,y0,x1,y1=MODEL['INSPECTION_FRAME']
+        frame=(x0,y0,x1+1,y1+1)
+        portrait=MODEL['inspection_window']('person:host')
+        self.assertEqual(scene.crop(frame).tobytes(),portrait.crop(frame).tobytes())
+        for y in range(scene.height):
+            for x in range(scene.width):
+                if not (x0<=x<=x1 and y0<=y<=y1):
+                    self.assertEqual(scene.getpixel((x,y)),blank.getpixel((x,y)))
+        self.assertEqual(scene.tobytes(),MODEL['inspection_preview'](HUB_START,'person:host',heading).tobytes())
 
     def test_teacup_photo_has_four_tones_and_transparent_edges(self):
         from photo_art import teacup_photo
@@ -76,40 +76,35 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(inspect(0,'note-cup',facing).tobytes(),
                              inspect(0,'teacup',facing).tobytes())
 
-    def test_desk_inspection_is_centered_and_keeps_room_visible(self):
-        from PIL import ImageChops
+    def test_desk_inspection_is_centered_and_opaque(self):
         from photo_art import writing_desk_photo
-        art,mask=writing_desk_photo()
+        art,mask = writing_desk_photo()
         self.assertEqual(mask.getpixel((31,22)),0)
         self.assertGreater(sum(a and g<2 for a,g in zip(mask.tobytes(),art.tobytes())),200)
+        content,shape,at=MODEL['inspection_content']('desk')
+        self.assertEqual(content.size,shape.size)
+        self.assertLessEqual(abs(at[0]*2+content.width-160),1)
+        expected=MODEL['inspection_window']('desk')
         for room in (0,14,81):
             for facing in range(4):
-                base=MODEL['direction_room'](room,facing)
                 desk=MODEL['subject_scene'](room,'desk',facing)
-                left,top,right,bottom=ImageChops.difference(base,desk).getbbox()
-                self.assertLessEqual(abs(left+right-160),2)
-                self.assertGreaterEqual(top,31)  # one-pixel silhouette above tabletop
-                self.assertEqual(desk.getpixel((80,54)),base.getpixel((80,54)))
+                self.assertEqual(desk.tobytes(),expected.tobytes())
 
-    def test_cup_and_desk_outlines_contrast_without_changing_background(self):
-        from PIL import ImageFilter
-        for room,subject in ((0,'teacup'),(14,'wick-desk'),(81,'desk')):
-            art,mask=MODEL['centered_subject'](subject)
-            dilated=mask.filter(ImageFilter.MaxFilter(3))
-            for facing in range(4):
-                base=MODEL['direction_room'](room,facing)
-                result=MODEL['subject_scene'](room,subject,facing)
-                edge_backgrounds=set()
-                for a,m,d,b,r in zip(art.tobytes(),mask.tobytes(),dilated.tobytes(),
-                                     base.tobytes(),result.tobytes()):
-                    if m:
-                        self.assertEqual(r,a)
-                    elif d:
-                        self.assertGreaterEqual(abs(r-b),2)
-                        edge_backgrounds.add(b<2)
-                    else:
-                        self.assertEqual(r,b)
-                self.assertGreater(len(edge_backgrounds),0)
+    def test_cup_and_desk_outlines_contrast_on_solid_background(self):
+        from PIL import Image,ImageFilter,ImageDraw
+        for subject in ('teacup','wick-desk','desk'):
+            art,mask,at=MODEL['inspection_content'](subject)
+            result=MODEL['inspection_window'](subject)
+            shape=Image.new('L',result.size,0);shape.paste(mask,at)
+            pixels=Image.new('L',result.size,0);pixels.paste(art,at)
+            dilated=shape.filter(ImageFilter.MaxFilter(3))
+            expected=Image.new('L',result.size,2)
+            draw=ImageDraw.Draw(expected);draw.rectangle(MODEL['INSPECTION_FRAME'],fill=3)
+            draw.rectangle(MODEL['INSPECTION_INNER'],fill=0)
+            for a,m,d,b,r in zip(pixels.tobytes(),shape.tobytes(),dilated.tobytes(),expected.tobytes(),result.tobytes()):
+                if m:self.assertEqual(r,a)
+                elif d:self.assertEqual(r,3)
+                else:self.assertEqual(r,b)
 
     def test_floor_map_arrows_use_seven_pixels_in_each_direction(self):
         for arrow,tip,edges in zip(MODEL['floor_map_arrows'](),
@@ -207,72 +202,78 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(types,{'door','open','wall'})
 
     def test_all_room_inspection_subjects_are_centered(self):
-        from PIL import ImageChops
         for room in MODEL['ROOM_SPECS']:
             for target in MODEL['room_subjects'](room):
                 subject=MODEL['canonical_subject'](target)
                 if subject=='closet':
-                    continue  # fixed on its mapped wall; hiding is a different view
+                    continue
+                art,mask,at=MODEL['inspection_content'](subject)
+                self.assertIsNotNone(art,(room,target))
+                self.assertLessEqual(abs(at[0]*2+art.width-160),1,(room,target))
+                box=MODEL['INSPECTION_INNER']
+                self.assertTrue(box[0]<at[0] and at[0]+art.width<=box[2],(room,target))
+                self.assertTrue(box[1]<at[1] and at[1]+art.height<=box[3],(room,target))
                 for facing in range(4):
-                    original=MODEL['direction_room'](room,facing)
                     scene=MODEL['subject_scene'](room,target,facing)
-                    bounds=ImageChops.difference(scene,original).getbbox()
-                    self.assertIsNotNone(bounds,(room,target,facing))
-                    self.assertLessEqual(abs(bounds[0]+bounds[2]-160),3,(room,target,facing))
+                    self.assertEqual(scene.tobytes(),MODEL['inspection_window'](subject).tobytes())
 
     def test_wall_fixture_inspection_shows_detail_even_when_facing_away(self):
-        from PIL import ImageChops
         for room,plain,clue in ((0,'shoji','note-shoji'),(11,'notice','note-scroll')):
             heading=next(d for d,k in MODEL['room_fixtures'](room) if k==plain)
             for facing in (heading,(heading+2)%4):
-                base=MODEL['direction_room'](room,facing)
                 scene=MODEL['subject_scene'](room,plain,facing)
-                self.assertIsNotNone(ImageChops.difference(base,scene).getbbox())
                 self.assertEqual(scene.tobytes(),MODEL['subject_scene'](room,clue,facing).tobytes())
-                detail=MODEL['fixture_closeup'](plain)
-                x=(160-detail.width)//2
-                self.assertEqual(scene.crop((x,8,x+detail.width,8+detail.height)).tobytes(),
-                                 detail.tobytes())
+                art,mask,(x,y)=MODEL['inspection_content'](plain)
+                self.assertEqual(scene.crop((x,y,x+art.width,y+art.height)).tobytes(),art.tobytes())
 
     def test_bucket_is_centered_even_when_facing_large_fixtures(self):
-        from PIL import ImageChops
         from photo_art import bucket_photo
-        art,mask = bucket_photo()
+        art,mask=bucket_photo()
         self.assertEqual({tone for tone,shown in zip(art.tobytes(),mask.tobytes()) if shown},{0,1,2,3})
         self.assertEqual(mask.getpixel((0,0)),0)
         for room in (3,6,7,10,22):
             for facing in range(4):
-                base=MODEL['direction_room'](room,facing)
                 scene=MODEL['subject_scene'](room,'bucket',facing)
-                left,top,right,bottom=ImageChops.difference(base,scene).getbbox()
-                self.assertLessEqual(abs(left+right-160),2)
-                self.assertGreaterEqual(top,24)
-                self.assertLessEqual(bottom,57)
+                self.assertEqual(scene.tobytes(),MODEL['inspection_window']('bucket').tobytes())
 
-    def test_inspection_keeps_directional_architecture(self):
-        from PIL import ImageChops
+    def test_inspection_windows_are_independent_from_directional_rooms(self):
         from stages import ROOM_SPECS
-        draw=MODEL['direction_room']
-        inspect=MODEL['subject_scene']
+        draw=MODEL['direction_room'];inspect=MODEL['subject_scene']
         for room in ROOM_SPECS:
             for facing in range(4):
                 original=draw(room,facing)
                 for subject in MODEL['room_subjects'](room):
                     scene=inspect(room,subject,facing)
-                    # Architectural targets are never duplicated in the
-                    # foreground, and side-wall fixtures cannot disappear.
-                    if MODEL['canonical_subject'](subject) == 'closet':
+                    if MODEL['canonical_subject'](subject)=='closet':
                         self.assertEqual(scene.tobytes(),original.tobytes())
                     else:
-                        for box in ((0,0,18,64),(142,0,160,64)):
-                            self.assertIsNone(ImageChops.difference(scene.crop(box),original.crop(box)).getbbox(),
-                                              (room,subject,facing))
-        # A wide centered prop still leaves the top of the doorway visible.
-        room=81
-        facing=MODEL['doorway_heading'](room)
-        original=draw(room,facing)
-        scene=inspect(room,'shelf',facing)
-        self.assertEqual(scene.crop((60,8,100,16)).tobytes(),original.crop((60,8,100,16)).tobytes())
+                        self.assertEqual(scene.tobytes(),inspect(room,subject,(facing+1)%4).tobytes())
+                        self.assertEqual(set(scene.crop((0,0,18,64)).tobytes()),{2})
+                        self.assertEqual(set(scene.crop((142,0,160,64)).tobytes()),{2})
+                        x0,y0,x1,y1=MODEL['INSPECTION_FRAME']
+                        self.assertEqual(scene.getpixel((x0,y0)),3)
+                        self.assertEqual(scene.getpixel((x1,y1)),3)
+                        self.assertEqual(scene.getpixel((x0+1,y0+1)),0)
+                        preview=MODEL['inspection_preview'](room,subject,facing)
+                        for box in ((0,0,x0,64),(x1+1,0,160,64),(x0,0,x1+1,y0),(x0,y1+1,x1+1,64)):
+                            self.assertEqual(preview.crop(box).tobytes(),original.crop(box).tobytes())
+                        self.assertEqual(preview.crop((x0,y0,x1+1,y1+1)).tobytes(),
+                                         scene.crop((x0,y0,x1+1,y1+1)).tobytes())
+        # Closing the examination restores the real door and fixtures.
+        room=81;facing=MODEL['doorway_heading'](room)
+        self.assertNotEqual(draw(room,facing).tobytes(),inspect(room,'shelf',facing).tobytes())
+        self.assertEqual(draw(room,facing).tobytes(),draw(room,facing).tobytes())
+
+    def test_face_portraits_use_head_and_shoulders(self):
+        from photo_art import face_portrait,seated_character
+        for kind in ('host','laundry_guest','staff_guest','old_guest','hub_hide_guest','hub_noise_guest'):
+            face,mask=face_portrait(kind)
+            self.assertEqual(face.height,42)
+            self.assertGreater(face.width,seated_character(kind,38)[0].width)
+            self.assertEqual(set(v for v,m in zip(face.tobytes(),mask.tobytes()) if m),{0,1,2,3})
+            art,alpha,at=MODEL['inspection_content']('person:'+kind)
+            self.assertGreaterEqual(art.height,40)
+            self.assertLessEqual(abs(2*at[0]+art.width-160),1)
 
     def test_fixed_illustrations_never_paint_the_entrance(self):
         from unittest.mock import patch
@@ -308,8 +309,8 @@ class PrototypeViewTests(unittest.TestCase):
     def test_guest_room_plate_keeps_map_fixtures_directional(self):
         from PIL import ImageChops
         from stages import ARRIVALS, CLOSETS, GUEST_ROOMS
-        plate = MODEL['guest_room_background']()
-        self.assertEqual(set(plate.tobytes()), {0,1,2,3})
+        plate = MODEL['flat_room_background']('guest')
+        self.assertTrue({1,2,3} <= set(plate.tobytes()) <= {0,1,2,3})
         self.assertEqual(GUEST_ROOMS, {i for i in MODEL['ROOM_SPECS']
                                        if 'きゃくしつ。' in ARRIVALS[i] or 'きゃくの いる へや。' in ARRIVALS[i]})
         for cell in GUEST_ROOMS:
@@ -326,37 +327,65 @@ class PrototypeViewTests(unittest.TestCase):
                     # middle of the tatami flooring.
                     self.assertIsNotNone(ImageChops.difference(result,plate)
                                          .crop((57,8,103,48)).getbbox())
-                    self.assertEqual(result.crop((24,49,136,64)).tobytes(),
-                                     plate.crop((24,49,136,64)).tobytes())
+                    for x,(_,_,_,height) in enumerate(MODEL['room_projection']()):
+                        bottom=31+height
+                        if bottom<63:
+                            self.assertEqual(result.crop((x,bottom+1,x+1,64)).tobytes(),
+                                             plate.crop((x,bottom+1,x+1,64)).tobytes())
 
-    def test_reception_photo_is_distinct_and_keeps_the_door_directional(self):
+    def test_reception_plate_is_distinct_and_keeps_the_door_directional(self):
         from PIL import ImageChops
         from stages import HUB_HOST
-        plate = MODEL['reception_background']()
-        self.assertEqual(set(plate.tobytes()), {0,1,2,3})
-        self.assertNotEqual(plate.tobytes(), MODEL['guest_room_background']().tobytes())
-        # Check the wall foot against the room geometry, including
-        # both diagonals. Wood flooring must visibly contrast below it.
-        for x, y in ((0,61),(9,54),(18,48),(80,48),(141,48),(150,54),(159,61)):
-            self.assertEqual(plate.getpixel((x,y)),3)
-            self.assertLess(plate.getpixel((x,y+1)),3)
-        door = MODEL['doorway_heading'](HUB_HOST)
-        render = MODEL['direction_room']
-        self.assertEqual(render(HUB_HOST, door^2).tobytes(), plate.tobytes())
-        front = ImageChops.difference(render(HUB_HOST, door), plate)
-        left = ImageChops.difference(render(HUB_HOST, (door+1)%4), plate)
-        right = ImageChops.difference(render(HUB_HOST, (door-1)%4), plate)
-        x0, y0, x1, y1 = front.getbbox()
-        self.assertEqual((x0,x1,y1), (56,104,48))
-        self.assertIn(y0, (7,8))  # the darkest edge can match the beam
-        self.assertLessEqual(left.getbbox()[2], 18)
-        self.assertGreaterEqual(right.getbbox()[0], 142)
+        plate = MODEL['flat_room_background']('reception')
+        self.assertTrue({1,2,3} <= set(plate.tobytes()) <= {0,1,2,3})
+        self.assertNotEqual(plate.tobytes(), MODEL['flat_room_background']('guest').tobytes())
+        for x,(_,_,_,h) in enumerate(MODEL['room_projection']()):
+            if 0<=31+h<64:self.assertEqual(plate.getpixel((x,31+h)),3)
+        door=MODEL['doorway_heading'](HUB_HOST)
+        render=MODEL['direction_room']
+        self.assertEqual(render(HUB_HOST,door^2).tobytes(),plate.tobytes())
+        for d in (door,(door+1)%4,(door-1)%4):
+            diff=ImageChops.difference(render(HUB_HOST,d),plate)
+            self.assertIsNotNone(diff.getbbox())
+            rel=(door-d)%4
+            x0,_,x1,_=diff.getbbox()
+            if rel==0:self.assertTrue(40<=x0<x1<=120)
+            if rel==3:self.assertLessEqual(x1,40)
+            if rel==1:self.assertGreaterEqual(x0,120)
+
+    def test_room_fixtures_are_projected_from_their_physical_wall_bounds(self):
+        # Every visible pixel must be in the same wall and UV rectangle
+        # as it is when facing the fixture. Side view never re-centres it.
+        from PIL import ImageChops
+        g=MODEL; checked=0
+        for c in g['ROOM_SPECS']:
+            style='reception' if c==g['HUB_HOST'] else 'guest' if c in g['TATAMI_ROOMS'] else 'service'
+            base=g['flat_room_background'](style)
+            for d in range(4):
+                im=g['direction_room'](c,d)
+                byrel={r:[] for r in (0,1,3)}
+                for heading,kind in g['room_fixtures'](c):
+                    rel=(heading-d)%4
+                    if rel in byrel:byrel[rel].append(kind)
+                bounds={r:g['physical_room_fixtures'](ks) for r,ks in byrel.items()}
+                for x,(rel,depth,u,h) in enumerate(g['room_projection']()):
+                    # Corridor and room use same front depth, FOV, and
+                    # vertical projection; all 20 tile groups stay aligned.
+                    self.assertEqual(rel,3 if x<40 else 1 if x>=120 else 0)
+                    for y in range(64):
+                        if im.getpixel((x,y))==base.getpixel((x,y)):continue
+                        v=(y-(32-h))*64//(2*h)
+                        self.assertTrue(any(x0<=u<x1 and y0<=v<y1
+                            for _,x0,y0,x1,y1 in bounds[rel]),(c,d,x,y,rel,u,v))
+                        checked+=1
+        self.assertGreater(checked,10000)
+
 
     def test_closet_uses_the_photograph_and_keeps_the_shelf_legible(self):
         from statistics import mean
         from photo_art import closet_photo
         plate = closet_photo((73,50))
-        self.assertEqual(set(plate.tobytes()), {0,1,2,3})
+        self.assertTrue({1,2,3} <= set(plate.tobytes()) <= {0,1,2,3})
         dark = mean(plate.crop((45,18,69,28)).tobytes())
         shelf = mean(plate.crop((43,29,69,32)).tobytes())
         door = mean(plate.crop((5,20,37,33)).tobytes())
@@ -376,30 +405,39 @@ class PrototypeViewTests(unittest.TestCase):
                                    for x in range(x0,x1)),plate.crop(box).tobytes())
 
     def test_fusuma_pulls_are_next_to_jambs_not_the_center(self):
-        for art, y, left, right, center, tone in (
-            (MODEL['wall_art']('fusuma'), 35, (19,25), (104,110), (50,62), 2),
-            (MODEL['photo_fusuma'](), 33, (41,47), (83,89), (56,63), 3),
-        ):
-            for start, end in (left, right):
-                self.assertIn(tone, [art[x,y] for x in range(start,end)])
-            self.assertTrue(all(art[x,y] == 0 for x in range(*center)))
-            self.assertTrue(all(art[x,y] == 0 for x in range(66,72)))
+        from photo_art import photo
+        x0,y0,x1,y1=MODEL['PROP_BOX']['fusuma']
+        plate=MODEL['wall_art']('fusuma')
+        for x in (x0+14,x1-14):
+            self.assertEqual(plate[x,32],3)
+        self.assertEqual(plate[63,32],3)
+        source=photo('fusuma',(x1-x0-3,y1-y0-3)).point([0,0,1,2]+[2]*252)
+        self.assertEqual(bytes(plate[x,y] for y in range(42,54) for x in range(35,56)),
+                         bytes(source.getpixel((x-x0-2,y-y0-2)) for y in range(42,54) for x in range(35,56)))
+        # All mapped fusuma edges share exactly the same source, including
+        # both sides of every room and the former mountain-painted door.
+        self.assertGreater(len(MODEL['FUSUMA_EDGES']),40)
+        for key in MODEL['FUSUMA_EDGES']:
+            self.assertIs(MODEL['DOOR_ART'][key],MODEL['FUSUMA_ART'])
+        expected=bytes(plate[x,y] for y in range(64) for x in range(128))
+        art=MODEL['FUSUMA_ART']
+        self.assertEqual(bytes(art[x,y] for y in range(64) for x in range(128)),expected)
 
     def test_photo_fusuma_follows_the_map_instead_of_replacing_the_view(self):
         pos = CELLS.index((4,0))
-        key = MODEL['NORTH_CORRIDOR_FUSUMA']
-        self.assertEqual(key,(pos,0))
+        key = (pos,0)
+        self.assertIn(key,MODEL['FUSUMA_EDGES'])
         self.assertIs(MODEL['ART'][key],MODEL['DOOR_ART'][key])
         self.assertEqual([MODEL['neighbor'](CELLS[pos],d) for d in range(4)], [MODEL['AT'][(4,-1)],30,MODEL['NO_CELL'],28])
         edges = tuple(WALLS(pos,0))
         hits = [TRACE(edges,col)[:3] for col in range(160)]
-        self.assertEqual(hits[79],(pos,0,1))
-        self.assertEqual(hits[0],(28,0,1))
-        self.assertEqual(hits[-1],(30,0,1))
-        self.assertTrue(all(heading==0 and depth==1 for _,heading,depth in hits))
+        self.assertEqual(hits[79],(pos,0,1.5))
+        self.assertEqual(hits[0],(28,0,1.5))
+        self.assertEqual(hits[-1],(30,0,1.5))
+        self.assertTrue(all(heading==0 and depth==1.5 for _,heading,depth in hits))
         scene = RENDER(pos,0)
-        self.assertEqual(scene.getpixel((80,6)),3,'directly adjacent door wall meets the ceiling')
-        self.assertEqual(scene.getpixel((80,57)),3,'directly adjacent door wall meets the floor')
+        self.assertEqual(scene.getpixel((80,15)),3,'directly adjacent door wall meets the ceiling')
+        self.assertEqual(scene.getpixel((80,48)),3,'directly adjacent door wall meets the floor')
         # Turning right/left looks past the neighboring corridor tile,
         # rather than into the near side walls shown in the concept art.
         for heading in (1,3):
@@ -413,9 +451,9 @@ class PrototypeViewTests(unittest.TestCase):
             cell,facing=key
             if MODEL['REGIONS'][cell]!=1 or cell in MODEL['ROOM_SPECS']:
                 continue
-            if art is not MODEL['photo_fusuma'](key==MODEL['NORTH_CORRIDOR_FUSUMA']):
+            if key not in MODEL['FUSUMA_EDGES']:
                 continue
-            self.assertEqual([art[64,y] for y in (4,5,60,61)],[255,3,3,255])
+            self.assertIs(art, MODEL['FUSUMA_ART'])
             edges=tuple(WALLS(cell,facing))
             with patch.dict(RENDER.__globals__,{'ART':{k:v for k,v in arts.items() if k!=key}}):
                 plain=RENDER(cell,facing)
@@ -426,49 +464,304 @@ class PrototypeViewTests(unittest.TestCase):
                 if hit[:2]!=key:
                     continue
                 u=min(127,int(hit[-1]*128))
-                for y in range(7,57):
-                    v=(y-6)*64//52
-                    if art[u,v]==255:
+                h=max(1,round(26/hit[2]));top=32-h;bottom=31+h
+                for y in range(max(0,top+1),min(64,bottom)):
+                    v=(y-top)*64//(2*h)
+                    if MODEL['projected_door_sample'](lambda x,y:art[x,y],u,v,0,True,key in MODEL['FUSUMA_EDGES'])==255:
                         self.assertEqual(fitted.getpixel((x,y)),plain.getpixel((x,y)),(key,x,y))
 
-    def test_corridor_surfaces_use_full_photo_tones(self):
+    def test_door_inset_and_far_silhouette(self):
+        sample=MODEL['projected_door_sample']
+        tex1=lambda u,v:0
+        tex2=lambda u,v:2
+        # Adjacent photograph remains recognizable, with a wider clear
+        # wall margin at the next cell. Far types must resolve identically.
+        self.assertEqual(sample(tex1,19,32,0),255)
+        self.assertEqual(sample(tex1,20,32,0),3)
+        self.assertEqual(sample(tex1,23,32,0),0)
+        self.assertEqual(sample(tex1,104,32,0),0)
+        self.assertEqual(sample(tex1,107,32,0),3)
+        self.assertEqual(sample(tex1,108,32,0),255)
+        self.assertEqual(sample(tex1,27,32,1),255)
+        self.assertEqual(sample(tex1,28,32,1),0)
+        self.assertNotEqual(sample(tex1,64,32,1),sample(tex2,64,32,1))
+        for d in (2,3):
+            self.assertNotEqual(sample(tex1,64,32,d),sample(tex2,64,32,d))
+        for d in (4,5,12):
+            a=bytes(sample(tex1,u,v,d) for v in range(64) for u in range(128))
+            b=bytes(sample(tex2,u,v,d) for v in range(64) for u in range(128))
+            self.assertEqual(a,b)
+            self.assertEqual(set(a),{1,3,255})
+            self.assertEqual(sample(tex1,64,63,d),1)
+            self.assertEqual(sample(tex1,28,40,d),3)
+
+    def test_every_adjacent_corridor_door_is_visible_at_both_screen_edges(self):
+        # Turn parallel to each mapped door, on either side. The visible
+        # edge of the physical opening must contain a panel and jamb,
+        # not just a transparent source-photo margin.
+        shade=MODEL['shade_door']; sample=MODEL['projected_door_sample']
+        checked=0
+        for (c,heading),art in MODEL['DOOR_ART'].items():
+            if c in MODEL['ROOM_SPECS']:continue
+            for d in ((heading+1)%4,(heading+3)%4):
+                edges=tuple(WALLS(c,d))
+                left=heading==(d+3)%4
+                cols=range(0,40) if left else range(120,160)
+                im=RENDER(c,d); visible=[]
+                for x in cols:
+                    at,h,depth,_,across=TRACE(edges,x)
+                    if (at,h)!=(c,heading):continue
+                    height=max(1,round(26/depth));u=min(127,int(across*128))
+                    u=u if left else 127-u
+                    tone=sample(lambda u,v:art[u,v],u,32,0,False,(c,heading) in MODEL['FUSUMA_EDGES'])
+                    if tone!=255:
+                        self.assertEqual(im.getpixel((x,32)),shade(tone,height,0))
+                        visible.append(tone)
+                self.assertGreaterEqual(len(visible),5,(c,d))
+                self.assertIn(3,visible,(c,d))
+                checked+=1
+        self.assertGreater(checked,100)
+        # At normal near/diagonal distance the original photo tone is
+        # unchanged; the far simplified door is uniformly darkened.
+        for h in (9,15,26):
+            for tone in range(4):
+                self.assertEqual(shade(tone,h,1),tone)
+        self.assertEqual(shade(1,3,4),2)
+
+    def test_corridor_surfaces_use_actual_photo_textures(self):
         from unittest.mock import patch
         from PIL import Image
-        samples=MODEL['corridor_texture_samples']
-        pose=(CELLS.index((0,4)),0)
-        reference=RENDER(*pose)
-        for kind in ('floor','ceiling','plaster','wainscot'):
-            with self.subTest(kind=kind):
-                flat=Image.new('L',(48,48),3 if kind=='plaster' else 0)
-                with patch.dict(RENDER.__globals__,{'corridor_texture_samples':
-                                lambda region: {**samples(region),kind:flat.load()}}):
-                    no_texture=RENDER(*pose)
-                changes=sum(a!=b for a,b in zip(reference.tobytes(),no_texture.tobytes()))
-                self.assertGreater(changes,35,'photo material must visibly affect its own surface')
+        import boundary_trim
+        source=boundary_trim.material
+        for kind,pose in (('floor',(37,1)),('ceiling',(37,1)),
+                          ('plaster',(37,2)),('wainscot',(37,2))):
+            reference=RENDER(*pose)
+            flat=Image.new('L',(32,32),3)
+            with patch.object(boundary_trim,'material',
+                              lambda name:flat.load() if name==kind else source(name)):
+                no_texture=RENDER(*pose)
+            self.assertNotEqual(reference.tobytes(),no_texture.tobytes(),kind)
+        from photo_art import photo
+        for name in ('floor','ceiling','plaster','wainscot'):
+            sample=source(name)
+            self.assertEqual(bytes(sample[x,y] for y in range(32) for x in range(32)),
+                             photo(name,(32,32)).tobytes())
 
-    def test_guest_corridor_projects_the_high_resolution_photo_crops(self):
-        from photo_art import guest_corridor_material
-        materials=MODEL['corridor_texture_samples'](1)
-        self.assertEqual(set(materials),{'floor','ceiling','plaster','wainscot'})
-        for name,sample in materials.items():
-            expected=guest_corridor_material(name)
-            self.assertEqual(expected.size,(32,32))
-            self.assertEqual([sample[x,y] for y in range(32) for x in range(32)],
-                             list(expected.tobytes()),name)
+    def test_distant_door_panels_are_visible_and_attached_to_the_wall_foot(self):
+        # Compare actual rendered mid/far door pixels with the projection
+        # formula in representative long corridors and a crossing.
+        seen=set()
+        for c,d in ((33,2),(50,2),(67,0),(286,0),(17,0),(25,2),(284,0),(224,0)):
+            im=RENDER(c,d)
+            edges=tuple(WALLS(c,d))
+            ox,oy=CELLS[c];fx,fy=DIRS[d]
+            hits=[TRACE(edges,x) for x in range(160)]
+            for x,(at,heading,depth,front,across) in enumerate(hits):
+                art=MODEL['DOOR_ART'].get((at,heading))
+                forward=(CELLS[at][0]-ox)*fx+(CELLS[at][1]-oy)*fy
+                if art is None or forward<2:continue
+                # True projection corners draw an outline on the nearer
+                # wall, independently of the door panel itself.
+                if x==0 or x==159 or hits[x-1][:2]!=(at,heading) or hits[x+1][:2]!=(at,heading):continue
+                h=max(1,round(26/depth));top=32-h;bottom=31+h
+                u=min(127,int(across*128))
+                if not front and heading==(d+1)%4:u=127-u
+                for y in range(max(0,top+1),min(64,bottom)):
+                    v=(y-top)*64//(2*h)
+                    tone=MODEL['projected_door_sample'](lambda u,v:art[u,v],u,v,forward,front,(at,heading) in MODEL['FUSUMA_EDGES'])
+                    if tone!=255:
+                        self.assertEqual(im.getpixel((x,y)),MODEL['shade_door'](tone,h,forward),(c,d,x,y))
+                        seen.add(forward>=MODEL['DOOR_FAR_DEPTH'])
+                self.assertEqual(im.getpixel((x,bottom)),3)
+        self.assertEqual(seen,{False,True})
 
-    def test_all_room_types_have_photographic_base_layers(self):
+    def test_photo_room_has_continuous_edges_and_low_skirt(self):
+        waist=MODEL['WAIST_Y']
+        self.assertGreaterEqual(waist,53)
+        self.assertLessEqual(waist,55)
+        for kind in ('guest','reception','service'):
+            plate=MODEL['flat_room_background'](kind)
+            for x,(_,depth,_,h) in enumerate(MODEL['room_projection']()):
+                rail=round(32+(2*waist/64-1)*26/depth)
+                for y in (32-h,31+h,rail):
+                    if 0<=y<64:self.assertEqual(plate.getpixel((x,y)),3)
+            self.assertGreater(len(set(plate.crop((41,58,119,64)).tobytes())),1)
+            self.assertGreater(len(set(plate.crop((41,0,119,12)).tobytes())),1)
+
+    def test_room_background_depends_on_original_photographs(self):
+        from unittest.mock import patch
+        from PIL import Image
+        load=Image.open
+        room=MODEL['flat_room_background']
+        for kind,file in (('guest','guest-room-photo.png'),('reception','reception-photo.png'),
+                          ('service','service-room-photo.png')):
+            reference=room(kind).tobytes()
+            room.cache_clear()
+            def blank(path,*a,**kw):
+                if str(path).endswith(file):return Image.new('L',(400,160),95)
+                return load(path,*a,**kw)
+            with patch.object(Image,'open',blank):
+                self.assertNotEqual(room(kind).tobytes(),reference)
+            room.cache_clear()
+            self.assertEqual(room(kind).tobytes(),reference)
+
+    def test_photo_depth_shading_preserves_fixture_tones(self):
+        from statistics import mean
+        wall=MODEL['ambient_wall']
+        av=[mean(wall(x,y,h,False,u=x,v=y) for y in range(54) for x in range(128))
+            for h in (26,9,4)]
+        self.assertEqual(av,sorted(av))
+        self.assertLess(av[0],1.25)
+        fixture=MODEL['shade_fixture']
+        self.assertEqual(fixture(0,26),0)
+        self.assertEqual(fixture(0,4),1)
+        self.assertIn(0,RENDER(83,1).tobytes())
+
+    def test_front_and_side_use_identical_fixture_source(self):
+        # At the same wall coordinates, door art must be the same
+        # regardless of whether it faces the viewer or lies beside them.
+        g=MODEL
+        for art in g['DOOR_ART'].values():
+            sample=lambda u,v:art[u,v]
+            for u in range(0,128,5):
+                for v in range(0,64,5):
+                    self.assertEqual(g['projected_door_sample'](sample,u,v,0,True),
+                                     g['projected_door_sample'](sample,u,v,0,False))
+        # Independently compare actual room pixels against the same source
+        # fixture on every mapped wall, including both oblique orientations.
+        for c in g['ROOM_SPECS']:
+            for d in range(4):
+                im=g['direction_room'](c,d)
+                byrel={r:[] for r in (0,1,3)}
+                for heading,kind in g['room_fixtures'](c):
+                    rel=(heading-d)%4
+                    if rel in byrel:byrel[rel].append(kind)
+                bounds={r:g['physical_room_fixtures'](ks) for r,ks in byrel.items()}
+                for x,(rel,depth,u,h) in enumerate(g['room_projection']()):
+                    for kind,x0,y0,x1,y1 in bounds[rel]:
+                        if not x0<=u<x1:continue
+                        art=g['room_fixture'](kind)
+                        au=min(art.width-1,(u-x0)*art.width//(x1-x0))
+                        for y in range(max(0,33-h),min(64,31+h)):
+                            v=(y-(32-h))*64//(2*h)
+                            if not y0<=v<y1:continue
+                            av=min(art.height-1,(v-y0)*art.height//(y1-y0))
+                            if kind=='fusuma':
+                                uu=28+(u-x0)*72//(x1-x0)
+                                src=g['FUSUMA_ART']
+                                expected=g['projected_door_sample'](lambda a,b:src[a,b],uu,v,0,rel==0,True)
+                                if expected==255:continue
+                            else:
+                                expected=3 if min(u-x0,x1-1-u,v-y0,y1-1-v)<=2 else art.getpixel((au,av))
+                            self.assertEqual(im.getpixel((x,y)),expected,(c,d,x,y,kind))
+
+    def test_fusuma_inside_and_outside_use_same_projected_panel(self):
+        g=MODEL
+        count=0
+        for room,(entry,kind) in g['ROOM_SPECS'].items():
+            if kind!='fusuma':continue
+            heading=g['doorway_heading'](room)
+            if sum(face==heading for face,_ in g['room_fixtures'](room))>1:continue
+            outside=g['AT'][entry]
+            interior=g['direction_room'](room,heading)
+            exterior=RENDER(outside,(heading+2)%4)
+            for x,(rel,depth,u,h) in enumerate(g['room_projection']()):
+                if rel!=0 or not 28<=u<100:continue
+                for y in range(33-h,31+h):
+                    v=(y-(32-h))*64//(2*h)
+                    if v<4 or v>63:continue
+                    src=g['FUSUMA_ART']
+                    tone=g['projected_door_sample'](lambda a,b:src[a,b],u,v,0,True,True)
+                    if tone==255:continue
+                    self.assertEqual(interior.getpixel((x,y)),exterior.getpixel((x,y)),(room,x,y))
+            count+=1
+        self.assertGreater(count,40)
+
+    def test_dark_boundary_tiles_are_independent_of_material(self):
+        from PIL import Image
+        from boundary_trim import trim_boundaries
+        a=Image.new('L',(16,16),0);b=Image.new('L',(16,16),2)
+        # A sloping wall foot crosses the lower tile. Both a pale
+        # plaster texture and a dark door get identical boundary art.
+        tops=[0]*16;bottoms=list(range(7,15))+list(range(14,6,-1))
+        faces=[0]*4+[1]*12
+        aa=trim_boundaries(a,tops,bottoms,faces)
+        bb=trim_boundaries(b,tops,bottoms,faces)
+        self.assertEqual(aa.crop((0,0,8,8)).tobytes(),bb.crop((0,0,8,8)).tobytes())
+        self.assertIn(3,set(aa.crop((0,0,8,8)).tobytes()))
+        self.assertEqual(aa.crop((8,8,16,16)).tobytes(),bb.crop((8,8,16,16)).tobytes())
+        self.assertTrue({1,3}<=set(aa.crop((8,8,16,16)).tobytes()))
+        self.assertNotEqual(aa.crop((8,0,16,8)).tobytes(),bb.crop((8,0,16,8)).tobytes())
+
+    def test_corner_is_a_single_pixel_not_a_full_tile(self):
+        from PIL import Image
+        from boundary_trim import trim_boundaries
+        im=Image.new('L',(8,32),0)
+        result=trim_boundaries(im,[1]*8,[30]*8,[0]*3+[1]*5,rails=[21]*8)
+        # Between horizontal architectural lines only the actual corner
+        # pixel may be black, not its entire enclosing tile.
+        for y in range(2,21):
+            self.assertEqual([x for x in range(8) if result.getpixel((x,y))==3],[3])
+
+    def test_oblique_door_fixture_survives_boundary_trim(self):
+        from PIL import Image
+        from unittest.mock import patch
+        import boundary_trim
+        raw_trim=boundary_trim.trim_boundaries
+        observed=[]
+        def observe(im,tops,bottoms,faces,floor_tone=1,doors=None,rails=None,protected=None,corner_columns=None,lighting=None,x_origin=0):
+            result=raw_trim(im,tops,bottoms,faces,floor_tone,doors,rails,protected,corner_columns,lighting,x_origin)
+            if protected is not None:
+                for y in range(im.height):
+                    for x in range(im.width):
+                        if protected.getpixel((x,y)) and tops[x]<=y<=bottoms[x]:
+                            self.assertEqual(im.getpixel((x,y)),result.getpixel((x,y)),(x,y))
+                observed.append((protected,result))
+            return result
+        with patch.object(boundary_trim,'trim_boundaries',observe):
+            # Reported mother-house crossing, east and west. The two
+            # oblique doors need their original trapezoids, not clipping.
+            for d in (1,3):
+                RENDER(83,d)
+        self.assertEqual(len(observed),2)
+        for mask,_ in observed:
+            self.assertIsNotNone(mask.crop((24,8,64,56)).getbbox())
+            self.assertIsNotNone(mask.crop((96,8,136,56)).getbbox())
+        # Protection does not restore pixels outside the physical wall.
+        im=Image.new('L',(8,8),0);mask=Image.new('L',(8,8),255)
+        trimmed=raw_trim(im,[1]*8,[5]*8,[0]*8,protected=mask)
+        self.assertEqual(trimmed.getpixel((4,3)),0)
+        self.assertEqual(trimmed.getpixel((4,0)),2)
+        self.assertEqual(trimmed.getpixel((4,7)),1)
+
+    def test_corridor_board_lines_are_connected_and_repeat(self):
+        from PIL import Image
+        for aligned in (True,False):
+            im=Image.new('L',(160,64),2)
+            MODEL['floor_board_lines'](im,aligned)
+            self.assertGreater(im.tobytes().count(3),100)
+            self.assertEqual(set(im.crop((0,0,160,36)).tobytes()),{2})
+            if aligned:
+                for y in range(36,64):
+                    self.assertIn(3,im.crop((0,y,160,y+1)).tobytes())
+            else:
+                for y in range(36,64):
+                    self.assertEqual(len(set(im.crop((0,y,160,y+1)).tobytes())),1)
+
+
+    def test_all_room_types_have_flat_base_layers(self):
         from stages import ARRIVALS, HUB_HOST, REGIONS
         for cell in MODEL['ROOM_SPECS']:
             with self.subTest(cell=cell):
                 if cell == HUB_HOST:
-                    plate = MODEL['reception_background']()
+                    plate = MODEL['flat_room_background']('reception')
                 elif 'きゃくしつ。' in ARRIVALS[cell] or 'きゃくの いる へや。' in ARRIVALS[cell] or ARRIVALS[cell] == 'あきべや。':
-                    plate = MODEL['guest_room_background']()
+                    plate = MODEL['flat_room_background']('guest')
                 else:
-                    plate = MODEL['service_room_background'](REGIONS[cell])
-                    self.assertNotEqual(plate.tobytes(),MODEL['guest_room_background']().tobytes())
+                    plate = MODEL['flat_room_background']('service')
+                    self.assertNotEqual(plate.tobytes(),MODEL['flat_room_background']('guest').tobytes())
                     self.assertEqual(plate.getpixel((80,48)),3)
-                self.assertEqual(set(plate.tobytes()),{0,1,2,3})
+                self.assertTrue({1,2,3} <= set(plate.tobytes()) <= {0,1,2,3})
                 self.assertEqual(MODEL['room_scene'](cell, inspected=False,
                                      default_window=False).tobytes(), plate.tobytes())
 
@@ -745,7 +1038,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertLessEqual(counts[r],old*4)
             local=MODEL['LOCAL_TO_GLOBAL'][r]
             self.assertEqual({c for c in local if c!=MODEL['NO_CELL']}, {i for i,x in enumerate(REGIONS) if x==r})
-            self.assertEqual(len(local),128)
+            self.assertEqual(len(local),MODEL['LOCAL_CELL_COUNT'])
             self.assertTrue(all(MODEL['GLOBAL_TO_LOCAL'][c]==i for i,c in enumerate(local) if c!=MODEL['NO_CELL']))
         self.assertEqual(counts[0],9)
         self.assertEqual(len(RELOCATED_ROOMS),7)

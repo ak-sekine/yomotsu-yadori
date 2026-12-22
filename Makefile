@@ -30,14 +30,17 @@ web: $(ROM) build/web/hub-bgm.wav
 test: web
 	$(NODE) --check web/vendor/binjgb-simple.js
 	$(NODE) tests/smoke.cjs
+	$(NODE) tests/runtime_routes.cjs
+	$(NODE) tests/route_timing.cjs
 	$(NODE) tests/exchanges.cjs
 	$(NODE) tests/optional_closets.cjs
 	$(NODE) tests/diary.cjs
 	$(NODE) tests/hub_music.cjs
 	$(PYTHON) tests/test_convert_bg.py
 	$(PYTHON) tests/test_prototype_views.py
+	$(PYTHON) tests/runtime_data.py
 
-obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc include/hub-music.inc include/movement-sound.inc obj/hub_music_data.inc
+obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc include/text-bank.inc include/runtime-render.inc include/runtime-route.inc include/hub-music.inc include/movement-sound.inc obj/hub_music_data.inc
 
 obj/hub_music_data.inc: tools/generate_hub_music.py
 	$(PYTHON) tools/generate_hub_music.py asm $@
@@ -48,5 +51,5 @@ build/web/hub-bgm.wav: tools/generate_hub_music.py
 obj/heartbeat.inc: tools/generate_heartbeat.py
 	$(PYTHON) tools/generate_heartbeat.py $@
 
-obj/prototype.inc: tools/generate_prototype.py tools/photo_art.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
+obj/prototype.inc: tools/generate_prototype.py tools/photo_art.py tools/runtime_projection.py tools/boundary_trim.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
 	$(PYTHON) tools/generate_prototype.py $@

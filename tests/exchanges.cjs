@@ -6,6 +6,7 @@ const sym=fs.readFileSync(path.join(root,'obj/yomotsu-yadori.sym'),'utf8');
 const entry=name=>{const m=sym.match(new RegExp('^([0-9a-f]+):([0-9a-f]+) '+name+'$','m'));return [parseInt(m[1],16),parseInt(m[2],16)]};
 const addr=name=>entry(name)[1];
 const romOffset=name=>{const [bank,a]=entry(name);return bank?bank*0x4000+a-0x4000:a};
+const decoder=require('./text_codes.cjs')(rom,romOffset);
 const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
 (async()=>{
  const vendor=path.join(root,'web/vendor');
@@ -26,8 +27,8 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  // disables them, so normalize the test state at a visible-frame boundary.
  const noGhosts=()=>{
   const read=a=>emu._emulator_read_mem(e,a);
-  for(let guard=0;read(0xff44)<80||read(0xff44)>90;guard++){
-   assert.ok(guard<310);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
+  for(let guard=0;get('wLoopPhase')!==0;guard++){
+   assert.ok(guard<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
   }
   set('wGhostCount',0);set('wGhostMode',0);set('wGhostMode2',0);
   set('wGhostWarn',0);set('wGhostWarn2',0);set('wState',0);set('wDirty',1);
@@ -78,8 +79,8 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   }
   const map=(read(0xff40)&8)?0x9c00:0x9800;
   const actual=Buffer.from(Array.from({length:200},(_,i)=>read(map+(8+Math.floor(i/20))*32+i%20)));
-  const offset=romOffset('DemoText'+name);
-  assert.deepEqual(actual,rom.subarray(offset,offset+200),name+' displayed after the real inspection');
+  const expect=decoder.panel(name);if(get('wPopupFlag'))for(let n=0;n<expect.length;n++)if(expect[n]<10)expect[n]+=get('wPopupOutside');
+  assert.deepEqual(actual,expect,name+' displayed after the real inspection');
   assert.deepEqual([get('wInventory'),get('wReturned'),get('wExchangeDone')],[inventory,returned,exchange],'lore is informational only');
  };
  for(const [target,name] of [[1,'Screen'],[2,'Cup'],[3,'Scroll']])lorePanel(80,target,name);
@@ -116,9 +117,9 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
    }
    const map=(read(0xff40)&8)?0x9c00:0x9800;
    // The unlock message starts with the same three characters (へやの).
-   const expected=romOffset('DemoTextRefugeOpened')+2*20+1;
+   const expected=decoder.panel('RefugeOpened').subarray(2*20+1,2*20+4);
    const actual=map+10*32+2;
-   for(let c=0;c<3;c++)assert.equal(read(actual+c),rom[expected+c],
+   for(let c=0;c<3;c++)assert.equal(read(actual+c),expected[c],
                                   'door target keeps its full label after the cursor');
   });assert.equal(get('wLocation'),door,'unlocking does not teleport');
   tryEnter();assert.equal(get('wLocation'),cell,'applying the key opens the room');

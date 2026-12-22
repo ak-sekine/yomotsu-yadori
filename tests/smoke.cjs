@@ -10,10 +10,10 @@ const entry = name => {const m=symbols.match(new RegExp(`^([0-9a-f]+):([0-9a-f]+
 const symbol = name => entry(name)[1];
 const romOffset = name => {const [bank,addr]=entry(name); return bank ? bank*0x4000+addr-0x4000 : addr;};
 assert.deepEqual(rom, fs.readFileSync(path.join(root, 'build/yomotsu-yadori.gb')));
-assert.equal(rom.length, 2097152);
+assert.ok(rom.length<=524288);
 assert.equal(rom[0x143], 0); // DMG-only flag
 assert.equal(rom[0x147], 0x1b); // MBC5 + RAM + battery (no rumble)
-assert.equal(rom[0x148], 0x06); // 2 MiB ROM
+assert.equal(rom.length,32768<<rom[0x148]); // power-of-two ROM capacity
 assert.equal(rom[0x149], 0x02); // 8 KiB SRAM
 let checksum = 0;
 for (let i = 0x134; i <= 0x14c; ++i) checksum = (checksum - rom[i] - 1) & 0xff;
@@ -136,10 +136,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const width = 20, viewRows = 8, textRows = 10;
   const viewTiles = width * viewRows;
   const textTiles = width * textRows;
-  const panel = name => rom.subarray(romOffset('DemoText' + name), romOffset('DemoText' + name) + textTiles);
+  const decoder=require('./text_codes.cjs')(rom,romOffset);
+  const runtimeReference=fs.readFileSync(path.join(root,'obj/runtime-reference.bin'));
+  assert.equal(runtimeReference.length,322*4*160*16);
+  const panel=decoder.panel;
   const panelShows = (name, cursor = null) => {
     const actual = Buffer.from(background().slice(viewTiles));
     const expected = Buffer.from(panel(name));
+    if(val('wPopupFlag')) for(let n=0;n<expected.length;n++)if(expected[n]<10)expected[n]+=val('wPopupOutside');
     if (cursor !== null) {
       const index = (2 + cursor * 2) * 20 + 1;
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
@@ -148,7 +152,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     if (val('wState')===2 && (val('wGhostWarn') || (val('wGhostCount')===2 && val('wGhostWarn2'))) && !['RoomCommands','ItemAll'].includes(name)) {
       expected.set(spottedRow(),7*width);
     }
-    if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>actual.equals(panel(x)))});
+    if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>{try{return actual.equals(panel(x))}catch{return false}})});
     assert.deepEqual(actual, expected, name);
   };
   const keys = (...sequence) => sequence.forEach(press);
@@ -162,11 +166,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const mapRegion = cell => rom[romOffset('DemoGlobalRegions')+cell];
   const globalCount=rom.readUInt16LE(romOffset('DemoGlobalCellCount'));
   const roomCount=rom[romOffset('DemoRoomCount')];
-  const activeNeighbors = () => Uint8Array.from({length:512},(_,i)=>mapByte('MapNeighbors',i));
+  const activeNeighbors = () => Uint8Array.from({length:symbol('MapSightNeighbors')-symbol('MapNeighbors')},(_,i)=>mapByte('MapNeighbors',i));
   const loadMapFixture = (region,enemyGlobal=null) => {
     const base=romOffset('MapData'+region), dst=symbol('MapOverlay');
     const n=symbol('MapOverlayEnd')-dst;
     for(let i=0;i<n;i++) emu._emulator_write_mem(e,dst+i,rom[base+i]);
+    for(let i=0;i<208;i++) emu._emulator_write_mem(e,symbol('MapWallKinds')+i,rom[base+n+i]);
     setVal('wMapRegion',region);
     if(enemyGlobal!==null && mapRegion(enemyGlobal)!==region) {
       // The old boundary-distance checks intentionally inject a ghost
@@ -219,7 +224,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const base=romOffset('MapData'+region);
     const exits=base+symbol('MapRoomExits')-symbol('MapOverlay');
     const menus=base+symbol('MapLocationTargets')-symbol('MapOverlay');
-    for(let cell=0;cell<128;cell++) if(rom[exits+cell]!==255) {
+    for(let cell=0;cell<symbol('MapClosetFacing')-symbol('MapRoomExits');cell++) if(rom[exits+cell]!==255) {
       menuRooms.push([region,cell]);
       const record=romOffset('ExtraMenuDefinitions')+(rom[menus+cell]-37)*16;
       assert.equal(rom[record+2],4,'four targets for room '+region+':'+cell);
@@ -245,11 +250,19 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   };
   const spottedRow = () => {
     const start=romOffset('DemoSpottedRow');
-    return rom.subarray(start,start+2*width);
+    return decoder.readRow(start).row;
   };
   const compassShows = heading => {
     const start=romOffset('DemoCompass')+((heading+[0,2,3,1,0][val('wMapRegion')])%4)*4;
-    assert.deepEqual(Buffer.from(background().slice(width-3,width)),rom.subarray(start,start+3));
+    const expected=rom.subarray(start,start+3);
+    let actual=Buffer.from(background().slice(width-3,width));
+    // A dirty HUD can be committed on the following VBlank when the
+    // previous image has just finished. Verify after at most one frame.
+    if(!actual.equals(expected)&&val('wDirty')){
+      run(1);
+      actual=Buffer.from(background().slice(width-3,width));
+    }
+    assert.deepEqual(actual,expected);
   };
   const route = (...points) => {
     for (const point of points) {
@@ -319,18 +332,70 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const hint = val('wHint') || read(symbol('wHint')+1);
     const apparatusMenu = val('wMenu') === 37 + roomCount + val('wPuzzleId');
     let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
-      ? rom.readUInt16LE(targets+((val('wRoomSubject')-1)*4+val('wFacing'))*2) : 0;
-    if(subject && val('wMapRegion')===4 && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView')+val('wFacing')*2);
-    const pose=caught ? globalCount*4+4 : intro ? globalCount*4 + (val('wIntroPage')>0 ? 2 : 3) :
+      ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
+    if(subject && val('wMapRegion')===4 && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
+    // Opening conversation uses the existing host target portrait,
+    // and wake uses the same room pose shown during exploration.
+    if(intro && val('wIntroPage')>0){
+      const hostTargets=mapWord('MapRoomSubjectViews',2*localId(81));
+      subject=rom.readUInt16LE(hostTargets);
+    }
+    const pose=caught ? globalCount*4+4 :
                   hidden ? hiddenView(val('wLocation')) :
                   subject || globalId(val('wLocation'))*4+val('wFacing');
     // A rapid turn/step can leave one picture in the middle of a VRAM
     // transfer. Bound the wait, then verify the exact pose and art bytes.
-    for(let f=0; f<24 && viewIndex()!==pose; f++) run(1);
+    for(let f=0; f<120 && viewIndex()!==pose; f++) run(1);
     const i=viewIndex();
     assert.equal(i,pose,'the latest pose reaches the screen');
-    const address=romOffset('DemoView'+i);
+    const popup=!!subject && subject>globalCount*4+4;
+    const base=popup?globalId(val('wLocation'))*4+val('wFacing'):i;
+    if(base<globalCount*4){
+      assert.equal(val('wRuntimeError'),0,'runtime components all resolve');
+      const screen=Buffer.from(background().slice(0,viewTiles));
+      const artBase=(read(0xff40)&16)?0x8000:0x9000;
+      const indexOffset=popup?val('wPopupOutside'):0;
+      const readTile=t=>Buffer.from(Array.from({length:16},(_,n)=>read((t<128?artBase+t*16:0x8800+(t-128)*16)+n)));
+      const decodePopup=()=>{
+        let p=romOffset('DemoView'+subject)+160,result=[];
+        while(rom[p]){
+          const code=rom[p++];
+          if(code===127){const bank=rom[p++], at=rom[p++]|(rom[p++]<<8);const pos=bank*16384+at-16384;result.push(...rom.subarray(pos,pos+16));}
+          else if(code<127){for(let j=0;j<code;j++)result.push(rom[p++]);}
+          else{const dist=rom[p++];for(let j=0;j<(code&127)+3;j++)result.push(result.at(-dist));}
+        }
+        return Buffer.from(result);
+      };
+      const popupArt=popup?decodePopup():null;
+      const popupMap=popup?rom.subarray(romOffset('DemoView'+subject),romOffset('DemoView'+subject)+160):null;
+      const common=romOffset('DemoCommon');
+      for(let n=0;n<160;n++){
+        const x=n%20,y=Math.floor(n/20);
+        if(y===0&&(x<11||x>=17))continue; // live HUD
+        if(y===1&&val('wState')===2&&(val('wGhostWarn')||val('wGhostWarn2'))&&[16,30,33].includes(val('wMenu')))continue;
+        let expected;
+        if(popup&&x>=6&&x<14&&y>=1&&y<7){
+          const t=popupMap[n];expected=t<128?popupArt.subarray(t*16,t*16+16):rom.subarray(common+(t-128)*16,common+(t-128)*16+16);
+        }else{
+          expected=runtimeReference.subarray((base*160+n)*16,(base*160+n+1)*16);
+        }
+        assert.deepEqual(readTile(screen[n]),expected,'runtime scene '+base+', tile '+n);
+      }
+      verifyCrystal();
+      return;
+    }
+    const address=romOffset('DemoView'+base);
     const expected=Buffer.from(rom.subarray(address,address+viewTiles));
+    let offset=0;
+    if(popup){
+      offset=rom[romOffset('DemoViewOutsideCounts')+base];
+      assert.equal(val('wPopupOutside'),offset);
+      const overlay=romOffset('DemoView'+subject);
+      for(let y=1;y<7;y++)for(let x=6;x<14;x++){
+        const pos=y*width+x,t=rom[overlay+pos];
+        expected[pos]=t<128?t+offset:t;
+      }
+    }
     const heading=val('wFacing');
     const hud=romOffset('DemoCompass')+((heading+[0,2,3,1,0][val('wMapRegion')])%4)*4;
     if (!intro && !caught) expected.set(rom.subarray(hud,hud+3),width-3);
@@ -341,25 +406,28 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       expected.set(staminaRow(val('wStamina')),0);
     }
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
-    const slots=rom[romOffset('DemoViewCounts')+i];
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
-    const expectedArt=[];
-    for(let p=address+viewTiles;rom[p];) {
-      const code=rom[p++];
-      if(code===127) {
-        const bank=rom[p++], at=rom[p++]|(rom[p++]<<8);
-        const start=bank*0x4000+at-0x4000;
-        assert.ok(bank>0 && at>=0x4000 && at+16<=0x8000);
-        for(let j=0;j<16;j++) expectedArt.push(rom[start+j]);
-      } else if(code<127) { for(let j=0;j<code;j++) expectedArt.push(rom[p++]); }
-      else {
-        const distance=rom[p++];
-        assert.ok(distance>0 && distance<=expectedArt.length);
-        for(let j=0;j<(code&127)+3;j++) expectedArt.push(expectedArt.at(-distance));
+    const decodeArt=view=>{
+      const expectedArt=[];
+      for(let p=romOffset('DemoView'+view)+viewTiles;rom[p];) {
+        const code=rom[p++];
+        if(code===127) {
+          const bank=rom[p++], at=rom[p++]|(rom[p++]<<8);
+          const start=bank*0x4000+at-0x4000;
+          assert.ok(bank>0 && at>=0x4000 && at+16<=0x8000);
+          for(let j=0;j<16;j++) expectedArt.push(rom[start+j]);
+        } else if(code<127) {for(let j=0;j<code;j++)expectedArt.push(rom[p++]);}
+        else {
+          const distance=rom[p++];
+          assert.ok(distance>0 && distance<=expectedArt.length);
+          for(let j=0;j<(code&127)+3;j++)expectedArt.push(expectedArt.at(-distance));
+        }
       }
-    }
-    assert.equal(expectedArt.length,slots*16);
-    for(let n=0;n<slots*16;n++) assert.equal(read(artBase+n),expectedArt[n]);
+      assert.equal(expectedArt.length,rom[romOffset('DemoViewCounts')+view]*16);
+      return expectedArt;
+    };
+    const expectedArt=popup?[...decodeArt(base).slice(0,offset*16),...decodeArt(subject)]:decodeArt(i);
+    for(let n=0;n<expectedArt.length;n++)assert.equal(read(artBase+n),expectedArt[n]);
     verifyCrystal();
   };
   assert.equal(val('wHasCrystal'),0);
@@ -399,8 +467,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const setupGhost = (hero, enemy, heading, goal=79, timer=220, mode=1) => {
     // Change test state while the game is waiting for VBlank, never
     // halfway through a read/modify/write sequence in UpdateDemo.
-    for (let guard=0; read(0xff44)<80 || read(0xff44)>90; guard++) {
-      assert.ok(guard<310);
+    for (let guard=0; val('wLoopPhase')!==0; guard++) {
+      assert.ok(guard<1000);
       emu._emulator_run_until_f64(e, emu._emulator_get_ticks_f64(e)+256);
     }
     loadMapFixture(mapRegion(hero),enemy);
@@ -434,7 +502,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     }
     for (const r of [0,1]) {
       assert.deepEqual(tiles.subarray(r*width,r*width+18),
-                       rom.subarray(title+r*width,title+r*width+18));
+                       decoder.readRow(title,false).row.subarray(r*width,r*width+18));
     }
     const northMark=[[0x22,0x32,0x2a,0x26,0x22,0,0x08,0x08],
                      [0x18,0x28,0x28,0x48,0x7f,0x08,0x08,0x08]];
@@ -447,7 +515,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
         assert.equal(read(northAddr+y*2+1),row);
       }
     }
-    assert.deepEqual(tiles.subarray(width*16,width*18),rom.subarray(label,label+width*2));
+    assert.deepEqual(tiles.subarray(width*16,width*18),decoder.readRow(label,false).row);
     // The map captions have no dialogue-frame fragments at the edges.
     const mapBlank=tiles[width*2];
     for (const row of [0,1,16,17]) {
@@ -463,7 +531,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const movedLabel=romOffset('FloorName'+val('wFloorName'));
     assert.notEqual(movedLabel,label);
     assert.deepEqual(Buffer.from(background().slice(width*16,width*18)),
-                     rom.subarray(movedLabel,movedLabel+width*2));
+                     decoder.readRow(movedLabel,false).row);
     const cursorX=val('wFloorLeft')+(val('wFloorX')-val('wFloorScrollX'))*8+4;
     const cursorY=val('wFloorTop')+(val('wFloorY')-val('wFloorScrollY'))*8+12;
     for (const [i,dx,dy,flip] of [[0,0,0,0],[1,9,0,0x20],[2,0,9,0x40],[3,9,9,0x60]]) {
@@ -662,6 +730,9 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     setupGhost(hero,enemy,facing,79,245);
     setVal('wFacing',facing);
     run(28);
+    const pose=hero*4+facing,view=()=>val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
+    for(let f=0;f<120&&(view()!==pose||val('wSpiritActive')!==depth);f++)run(1);
+    assert.equal(view(),pose,'runtime corridor reaches the requested pose');
     assert.equal(val('wSpiritActive'),depth,'rendered ghost is at the expected depth');
     background(); // OAM is readable in VBlank; mode 2/3 reads return $ff
     const a = romOffset('DemoSpiritSprites')+depth*24;
@@ -746,6 +817,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   ].entries()) {
     setupGhost(hero,enemy,0,79,245);
     run(24);
+    verifyView();
     const xy=romOffset('DemoGlobalXY');
     const h=xy+2*hero, g=xy+2*enemy;
     assert.equal(Math.floor(Math.hypot(rom[g]-rom[h],rom[g+1]-rom[h+1])),index+1);
@@ -761,10 +833,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   setupGhost(29,60,0,79,245); // exact ten-tile boundary
   run(24);
+  verifyView();
   assert.equal(val('wCrystalHalf'),0);
   crystalShows(0,false);
   run(135);
   crystalShows(0,false);
+
+  // At this boundary, sample a complete world tick, not a wall-clock
+  // frame that can end between VBlank and CrystalTick during rendering.
+  const oneWorldTick = () => {
+    const serial=val('wGameTickSerial'),start=emu._emulator_get_ticks_f64(e);
+    for(let guard=0;val('wGameTickSerial')===serial||val('wLoopPhase')!==0;guard++){
+      assert.ok(guard<800,'one world tick completes within the frame budget');
+      emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+128);
+    }
+    assert.equal((val('wGameTickSerial')-serial+256)%256,1);
+    assert.ok(emu._emulator_get_ticks_f64(e)-start<1.4*70224,'visual update does not stall world time');
+  };
 
   // 6^2 exactly is in range, but sqrt(37) is not. Both are still in
   // the sixth crystal speed band. Crossing the audio boundary does not
@@ -775,12 +860,12 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wHeartbeatFrame'),0,'just over six tiles is silent');
   setupGhost(29,45,0,79,245); // squared distance 36
   setPulse(18);
-  run(1);
+  oneWorldTick();
   assert.equal(val('wCrystalFrame'),19,'entering sound range leaves orb phase intact');
   assert.equal(val('wHeartbeatFrame'),1,'exactly six tiles starts the first beat immediately');
   assert.equal((read(0xff1c)>>5)&3,1);
   setupGhost(29,46,0,79,245); // exactly seven tiles, still sensed by the orb
-  run(1);
+  oneWorldTick();
   assert.equal(val('wCrystalHalf'),90);
   assert.equal(val('wHeartbeatFrame'),0);
   assert.equal((read(0xff1c)>>5)&3,0);
@@ -932,7 +1017,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(8);
   crystalShows(8,false);
 
-  // A real button press still opens the painted fusuma. Leaving room 05
+  // A real button press still opens the unified fusuma. Leaving room 05
   // turns the player south and uses the ordinary perspective renderer.
   checkPulse(3,1,1,false,1);
   press('up'); run(24);
@@ -1211,6 +1296,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setupGhost(72,16,0,75,220);
   for(const [name,value] of Object.entries({wGhostCount:2,wEnemy2:75,wGhostMode2:1,wGhostFacing2:3,wGhostGoal2:70,wTimer2:220,wGhostRng2:73,wFacing:1})) setVal(name,value);
   run(24);
+  for(let guard=0;val('wRuntimePending')||val('wSpiritDepth')!==3;guard++){
+    assert.ok(guard<60,'projected ghost view becomes visible');run(1);
+  }
+  for(let guard=0;val('wLoopPhase');guard++){
+    assert.ok(guard<3000,'game tick finishes');
+    emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+128);
+  }
   assert.equal(val('wGhostMode'),1);
   assert.equal(val('wGhostMode2'),2);
   assert.equal(val('wGhostWarn2'),1);
@@ -1220,6 +1312,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wCrystalHalf'),34,'the second ghost is the nearer target');
   assert.ok(val('wHeartbeatFrame')>0,'second ghost triggers heartbeat');
   setVal('wTimer2',1); run(2);
+  for(let guard=0;val('wLoopPhase');guard++){
+    assert.ok(guard<3000);
+    emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+128);
+  }
   assert.equal(val('wEnemy2'),74,'the second pursuer advances after grace');
   // Exercise the second ghost with independent state, approach and capture.
   setupGhost(14,16,0,75,220);
@@ -1321,15 +1417,19 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const openTools = () => { keys('A','down','A'); run(24); };
   const checkToolPanel = (items, index=0) => {
     const expected=Buffer.from(panel('ItemSelect'));
-    const rowBase=romOffset('DemoToolRows');
     for(const [line,tool] of items.slice(index & ~3,(index & ~3)+4).entries()){
-      const rowStart=rowBase+(tool-1)*width*2;
-      expected.set(rom.subarray(rowStart,rowStart+width*2),width*(line*2+1));
+      expected.set(decoder.tool(tool),width*(line*2+1));
     }
-    const actual=Buffer.from(background().slice(viewTiles));
     const marker=width*(2+(index&3)*2)+1;
-    assert.notEqual(actual[marker],expected[marker],'the selected tool is marked');
-    actual[marker]=expected[marker];
+    let actual,marked;
+    for(let f=0;f<120;f++){
+      actual=Buffer.from(background().slice(viewTiles));
+      marked=actual[marker]!==expected[marker];
+      actual[marker]=expected[marker];
+      if(marked&&actual.equals(expected))break;
+      run(1);
+    }
+    assert.ok(marked,'the selected tool is marked');
     assert.deepEqual(actual,expected,'only available tool labels appear');
   };
   const use = (cell, tool, target, { back = false } = {}) => {

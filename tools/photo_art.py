@@ -2,7 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw, ImageFilter
 
 ASSETS = Path(__file__).resolve().parents[1] / 'assets' / 'views'
 INN = (
@@ -52,6 +52,36 @@ def photo(kind, size):
                        round((x+.94)*w/grid),round((y+.94)*h/grid)))
     return four_tones(src,size)
 
+def timber_plate(source, size):
+    # Remove broad photographic illumination, which becomes a distracting
+    # blotch at four tones. Keep vertical grain and timber joints.
+    small=source.resize(size,Image.Resampling.BOX)
+    local=small.filter(ImageFilter.GaussianBlur(max(2,size[0]/12)))
+    w,h=size
+    levels=[]
+    for y in range(h):
+        for x in range(w):
+            contrast=sum(small.getpixel((x,j))-local.getpixel((x,j))
+                         for j in range(max(0,y-2),min(h,y+3)))/min(5,h)
+            levels.append(3 if contrast < -5 else 1 if contrast > 5 else 2)
+    plate=Image.new('L',size);plate.putdata(levels)
+    return plate
+
+
+@lru_cache(maxsize=None)
+def photo(kind, size):
+    grid, index, file = (
+        (4,INN.index(kind),'inn-photo-atlas.png') if kind in INN else
+        (3,DETAILS.index(kind),'inn-detail-atlas.png')
+    )
+    source = _atlas(file)
+    x,y = index%grid,index//grid
+    w,h = source.size
+    # Trim the atlas-cell edge to avoid any of the adjoining photo.
+    src = source.crop((round((x+.06)*w/grid),round((y+.06)*h/grid),
+                       round((x+.94)*w/grid),round((y+.94)*h/grid)))
+    return four_tones(src,size)
+
 def wooddoor(size):
     # The slab has its own exposure. Quantizing the old contact-sheet cell
     # with its light jambs crushed the cedar and forged iron into one tone.
@@ -61,6 +91,47 @@ def wooddoor(size):
     # Keep grain and the metal's relief mostly in the two middle tones.
     return light.point([3 if n<59 else 2 if n<150 else 1 if n<237 else 0
                         for n in range(256)])
+
+
+@lru_cache(maxsize=None)
+def ryokan_fusuma(size):
+    """Two paper leaves, both with their own timber rim and recessed pull.
+
+    The photo has very low contrast paper and tiny fittings. At the actual
+    30px projected height the raw photograph loses those identifying details,
+    so resolve the two separate leaves, rounded pulls and lower track in the
+    native four-tone texture before projection in either orientation.
+    """
+    w,h=size
+    source=_atlas('ryokan-fusuma-reference.png')
+    plate=Image.new('L',size,3)
+    mid=w//2
+    for left,right,box in ((0,mid-1,(16,3,73,124)),(mid,w-1,(87,3,144,124))):
+        inner=(left+3,3,right-2,h-4)
+        iw,ih=inner[2]-inner[0]+1,inner[3]-inner[1]+1
+        paper=ImageOps.autocontrast(source.crop(box).resize((iw,ih),Image.Resampling.BOX),cutoff=2)
+        # Keep paper substantially lighter than the surrounding plaster.
+        paper=paper.point([1 if n<35 else 0 for n in range(256)])
+        d=ImageDraw.Draw(plate)
+        d.rectangle((left+1,1,right-1,h-2),fill=2)
+        plate.paste(paper,(inner[0],inner[1]))
+        # Dark individual inner rims and one pale bevel, not an undivided board.
+        d.rectangle((left+2,2,right-1,h-3),outline=3)
+        d.line((left+3,3,left+3,h-4),fill=1)
+        d.line((left+3,h-4,right-2,h-4),fill=1)
+    d=ImageDraw.Draw(plate)
+    cy=round(h*.54);rx=max(3,round(w*.055));ry=max(3,round(h*.072))
+    for cx in (round(w*.13),round(w*.87)):
+        # Each disc must remain round and visibly dark after foreshortening.
+        d.ellipse((cx-rx,cy-ry,cx+rx,cy+ry),fill=3)
+        d.ellipse((cx-rx+2,cy-ry+2,cx+rx-2,cy+ry-2),fill=2)
+        d.point((cx,cy-1),fill=1)
+    return plate
+
+
+@lru_cache(maxsize=None)
+def ryokan_locked(size):
+    return timber_plate(_atlas('ryokan-locked-reference.png'),size)
 
 
 @lru_cache(maxsize=None)
@@ -91,6 +162,28 @@ def seated_character(kind, height):
                         for n in range(256)])
     if kind.startswith('hub_'):
         # Use a mirrored photo-based guest silhouette as a separate visitor.
+        tones,mask=ImageOps.mirror(tones),ImageOps.mirror(mask)
+    return tones,mask
+
+
+@lru_cache(maxsize=None)
+def face_portrait(kind, height=42):
+    """Crop the original high-resolution portrait to the face/shoulders."""
+    with Image.open(ASSETS / SEATED_CHARACTERS[kind]) as source:
+        figure=source.convert('RGBA')
+        w,h=figure.size
+        # The four existing cutouts have their head at the top, approximately
+        # 30% of seated height. Crop before downsampling to retain face detail.
+        bottom=round(h*.37)
+        span=min(w,round(bottom*1.11))
+        left=(w-span)//2
+        figure=figure.crop((left,0,left+span,bottom))
+        figure=figure.resize((round(height*span/bottom),height),Image.Resampling.LANCZOS).convert('LA')
+    light,alpha=figure.split()
+    mask=alpha.point(lambda a:255 if a>=128 else 0)
+    light=ImageOps.autocontrast(light,cutoff=2,mask=mask)
+    tones=light.point([3 if n<52 else 2 if n<100 else 1 if n<172 else 0 for n in range(256)])
+    if kind.startswith('hub_'):
         tones,mask=ImageOps.mirror(tones),ImageOps.mirror(mask)
     return tones,mask
 

@@ -9,7 +9,8 @@ from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_RE
 from stages import ADDITIONAL_LOCKED_REFUGES, REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
-from photo_art import photo, teacup_photo, writing_desk_photo, bucket_photo, inspection_prop_photo, wooddoor, closet_photo, shoji_window, seated_character, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
+from boundary_trim import WAIST_Y, ambient_surface, ambient_wall, shade_fixture, shade_door, room_ceiling, room_floor
+from photo_art import ryokan_locked, photo, teacup_photo, writing_desk_photo, bucket_photo, inspection_prop_photo, wooddoor, closet_photo, shoji_window, seated_character, face_portrait, spirit_closeup, guest_room_background, reception_background, service_room_background, guest_corridor_material, mountain as photo_mountain
 
 ROOT = Path(__file__).resolve().parents[1]
 GLYPHS = runpy.run_path(ROOT / 'assets/prototype_glyphs.py')['GLYPHS']
@@ -25,7 +26,7 @@ ASCII_7PX = {
 GLYPHS.update(ASCII_7PX)
 DIRS = [(0,-1),(1,0),(0,1),(-1,0)]
 NO_CELL = 65535
-LOCAL_CELL_COUNT = 128
+LOCAL_CELL_COUNT = 104
 BASE_CELL_COUNT = 104
 MARKS = {'\u3099': (0,0,0,0,0,0,0x12,0x09), '\u309a': (0,0,0,0,0,0x0c,0x12,0x0c)}
 
@@ -161,6 +162,9 @@ TEXT_LINES = 4
 TILE_SIZE = 8
 HORIZON = VIEW_HEIGHT // 2
 WALL_HALF_HEIGHT = 26
+# Camera sits one quarter of a cell behind its logical centre.
+CAMERA_BACK = .5
+ROOM_SIDE_COLUMNS = 5 # front wall projects to x=40..119 (tile aligned)
 
 def wall_edges(pos, direction):
     origin = CELLS[pos]
@@ -169,7 +173,7 @@ def wall_edges(pos, direction):
 
     def camera(x,y):
         x,y = x-2*origin[0],y-2*origin[1]
-        return (x*rx+y*ry,x*fx+y*fy)
+        return (x*rx+y*ry,x*fx+y*fy+CAMERA_BACK)
 
     for index,(x,y) in enumerate(CELLS):
         if REGIONS[index] != REGIONS[pos]:
@@ -231,13 +235,14 @@ def locked_slider(exterior=True):
     d = ImageDraw.Draw(im)
     d.rectangle((31,5,97,60),fill=3)
     d.rectangle((33,8,95,58),outline=2)
-    texture=wooddoor((120,90)).crop((15,13,57,40))
-    texture=texture.resize((57,46),Image.Resampling.BOX).point([1,1,2,2]+[2]*252)
+    texture=ryokan_locked((57,46))
     im.paste(texture,(36,11))
     d.rectangle((35,10,94,57),outline=3)
     # Left leaf slides along the track. The narrow right leaf and lock
     # plate make the join and the lock readable in the DMG palette.
-    d.line((76,11,76,56),fill=3,width=2)
+    d.line((64,11,64,56),fill=3,width=1)
+    d.rectangle((40,34,42,42),fill=3)
+    d.rectangle((88,34,90,42),fill=3)
     d.line((35,55,94,55),fill=3)
     d.rounded_rectangle((64,32,73,44),radius=1,fill=0,outline=3)
     if exterior:
@@ -290,13 +295,13 @@ def wall_art(kind):
         d.line((right-2,top+2,right-2,bottom-2),fill=1,width=2)
     else:
         plate = wooddoor(size) if kind == 'wooddoor' else photo(kind,size)
-        if kind == 'fusuma':
-            plate = plate.point([0,0,1,2]+[2]*252)
+        if kind == 'fusuma':plate=plate.point([0,0,1,2]+[2]*252)
         im.paste(plate,(x0+2,y0+2))
     if kind == 'fusuma':
         d.line((x0+1,3,x1-1,3),fill=3)
         d.line((63,y0+2,63,y1-2),fill=3)
-        # The photo plate already has both recessed pulls beside the jambs.
+        for cx in (x0+14,x1-14):
+            d.ellipse((cx-3,29,cx+3,35),fill=3)
     if kind == 'jars':
         # The mountain/wave markings are a gameplay clue, not decoration.
         d.rectangle((28,40,49,53),fill=1)
@@ -328,71 +333,22 @@ assert SHOJI_WALLS.isdisjoint(ART)
 assert all(cell not in ROOM_SPECS and neighbor(CELLS[cell],facing)==NO_CELL
            for cell,facing in SHOJI_WALLS)
 
-# The concept scene is material reference, not a camera image. Project
-# this door onto the real north face of corridor cell (4,0), just like
-# every other door. In particular there are no walls down either side of
-# a fictional passage in front of this doorway.
-NORTH_CORRIDOR_FUSUMA = (AT[(4,0)],0)
-
-
-@lru_cache(maxsize=1)
-def corridor_concept():
-    name = 'honkan-north-fusuma.png'
-    with Image.open(ROOT / 'assets' / 'views' / name) as source:
-        if source.size != (VIEW_WIDTH,VIEW_HEIGHT):
-            raise ValueError(f'{name}: expected {VIEW_WIDTH}×{VIEW_HEIGHT} pixels')
-        luminance = source.convert('L')
-        tones = sorted(set(luminance.tobytes()), reverse=True)
-        if len(tones) != 4:
-            raise ValueError(f'{name}: expected exactly four distinct grayscale levels')
-        levels = {tone: level for level,tone in enumerate(tones)}
-        return luminance.point([levels.get(tone,0) for tone in range(256)])
-
-
-@lru_cache(maxsize=2)
-def photo_fusuma(painted=True):
-    # Only the wood frame, paper leaves, and (on the landmark) lantern
-    # cover the wall. The corridor's continuous plaster and wainscot are
-    # rendered by panel_wall at the same depth on both sides of the jamb.
-    im = Image.new('L',(128,64),255)
-    d = ImageDraw.Draw(im)
-    d.rectangle((31,5,97,60),fill=3)
-    d.rectangle((33,8,95,58),outline=2)
-    if painted:
-        # Keep the mountains and move the two pulls out toward the jambs.
-        leaves = corridor_concept().crop((60,25,100,51))
-        for x,outer in ((16,4),(21,33)):
-            patch = leaves.crop((x,12,x+3,15))
-            leaves.paste(0,(x,12,x+3,15))
-            leaves.paste(patch,(outer,12))
-        leaves = leaves.resize((59,48),Image.Resampling.NEAREST)
-    else:
-        leaves = photo('fusuma',(59,48)).point([0,0,1,2]+[2]*252)
-        ImageDraw.Draw(leaves).line((29,0,29,47),fill=3)
-    im.paste(leaves,(35,10))
-    if painted:
-        # The small lantern hangs from a bracket on the existing wall.
-        # Do not replace the plaster around it with a painted-on post.
-        d.line((26,14,31,14),fill=3)
-        d.line((26,14,26,19),fill=3)
-        d.rectangle((22,19,29,32),fill=3)
-        d.rectangle((23,20,28,31),fill=0)
-        d.line((26,20,26,31),fill=2)
-        d.line((23,24,28,24),fill=2)
-        d.line((23,28,28,28),fill=2)
-    return im.load()
-
+# Every fusuma uses the same photographic two-leaf panel, whether
+# viewed from inside a room, straight on, or from the corridor.
+FUSUMA_ART = wall_art('fusuma')
 
 DOOR_ART = {}
+FUSUMA_EDGES = set()
 for room,(entry,kind) in ROOM_SPECS.items():
     pos = CELLS[room]
     dr = DIRS.index((entry[0]-pos[0],entry[1]-pos[1]))
     for key in ((room,dr),(AT[entry],(dr+2)%4)):
         assert key not in ART
+        if kind == 'fusuma': FUSUMA_EDGES.add(key)
         if kind == 'lock-slider':
             DOOR_ART[key] = locked_slider(key[0] != room)
-        elif kind == 'fusuma' and REGIONS[room] == 1 and key[0] not in ROOM_SPECS:
-            DOOR_ART[key] = photo_fusuma(key == NORTH_CORRIDOR_FUSUMA)
+        elif kind == 'fusuma':
+            DOOR_ART[key] = FUSUMA_ART
         else:
             DOOR_ART[key] = wall_art(kind)
 # Portals are drawn on a solid boundary, but aren't ordinary neighbors:
@@ -413,15 +369,69 @@ assert ROOM_CHARACTERS.keys() == RESIDENTS.keys() | {HUB_HOST}
 TATAMI_ROOMS = GUEST_ROOMS | {cell for cell in ROOM_SPECS if ARRIVALS[cell] == 'あきべや。'}
 
 
+def projection_coordinates(hit,facing):
+    """Resolve the same wall-local sampling coordinates for every cell."""
+    _,heading,depth,front,across=hit
+    rel=(heading-facing)%4
+    u=min(127,int(across*128))
+    if not front and rel==1:u=127-u
+    return rel,depth,u,max(1,round(WALL_HALF_HEIGHT/depth))
+
+@lru_cache(maxsize=1)
+def room_projection():
+    # Photographic material plate preparation uses the same geometric
+    # wall projection as the corridors. All rooms are one closed cell.
+    edges=tuple(wall_edges(HUB_START,0))
+    return [projection_coordinates(trace(edges,x),0) for x in range(VIEW_WIDTH)]
+
+@lru_cache(maxsize=8)
+def flat_room_background(kind):
+    # Warp the original photographic empty-room plate onto the same
+    # camera geometry as the corridor. Keep the low wainscot and
+    # current fixture positions; do not stamp hand-drawn grain over it.
+    name={'guest':'guest-room-photo','reception':'reception-photo','service':'service-room-photo'}[kind]
+    src=Image.open(ROOT/'assets'/'views'/(name+'.png')).convert('L')
+    src=src.resize((160,64),Image.Resampling.BOX)
+    im=Image.new('L',(160,64))
+    # Original photograph has corners near x18 and x142. Align these
+    # to the actual projection, including the ceiling and floor feet.
+    for x,(rel,depth,u,height) in enumerate(room_projection()):
+        if x<40: sx=round(x*18/40)
+        elif x>=120:sx=round(142+(x-120)*17/39)
+        else:sx=round(18+(x-40)*123/79)
+        top,bottom=32-height,31+height
+        side=max(0,18-min(sx,159-sx))/18
+        photo_top=8-round(7*side)
+        photo_bottom=48+round(8*side)
+        photo_rail=(35 if kind=='guest' else 30)+round(3*side)
+        rail=round(32+(2*WAIST_Y/64-1)*WALL_HALF_HEIGHT/depth)
+        bounds=(0,top,rail,bottom,64)
+        photo_bounds=(0,photo_top,photo_rail,photo_bottom,64)
+        for y in range(64):
+            i=next(i for i in range(4) if y<bounds[i+1])
+            start,end=bounds[i:i+2];a,b=photo_bounds[i:i+2]
+            sy=max(0,min(63,round(a+(y-start+.5)*(b-a)/max(1,end-start)-.5)))
+            n=src.getpixel((sx,sy))
+            # The photo determines brightness; reserve black for structural
+            # shadows and the actual architectural outline.
+            if i==0:tone=3 if n<23 else 2 if n<68 else 1
+            elif i==1:tone=2 if n<45 else 1 if n<88 else 0
+            elif i==2:tone=3 if n<25 else 2 if n<66 else 1
+            else:tone=2 if n<49 else 1 if n<92 else 0
+            if y in (top,bottom,rail) or (x in (39,120) and top<=y<=bottom):tone=3
+            im.putpixel((x,y),tone)
+    return im
+
+
 def room_scene(cell, *, opening_host=False, inspected=True, default_window=True):
     """View into the room, with the entrance behind the player."""
     assert not opening_host or cell == HUB_START
     if cell == HUB_HOST:
-        im = reception_background().copy()
+        im = flat_room_background('reception').copy()
     elif cell in TATAMI_ROOMS:
-        im = guest_room_background().copy()
+        im = flat_room_background('guest').copy()
     else:
-        im = service_room_background(REGIONS[cell]).copy()
+        im = flat_room_background('service').copy()
     dr = ImageDraw.Draw(im)
 
     def place(kind, box):
@@ -476,7 +486,7 @@ def doorway_heading(cell):
 
 @lru_cache(maxsize=None)
 def room_fixture(kind):
-    pixels = wall_art(kind)
+    pixels = FUSUMA_ART if kind == 'fusuma' else wall_art(kind)
     im = Image.frombytes('L',(128,64), bytes(pixels[x,y] for y in range(64) for x in range(128)))
     return im.crop(im.point(lambda px: 255 if px != 1 else 0).getbbox())
 
@@ -500,51 +510,66 @@ def room_fixtures(cell):
             fixtures.append((available.pop(0),'notice'))
     return fixtures
 
+# Physical fixture bounds on each room wall, in normalized 128x64
+# coordinates. Centre locations are fixed; only the in-frustum part draws.
+ROOM_FIXTURE_BOUNDS={
+    'wooddoor':(20,4,108,64), 'fusuma':(28,4,100,64),
+    'lock-slider':(20,4,108,64), 'closet':(14,7,114,60),
+    'shoji':(34,8,94,30), 'notice':(49,10,79,44),
+}
+
+def physical_room_fixtures(kinds):
+    result=[]
+    for i,kind in enumerate(kinds):
+        x0,y0,x1,y1=ROOM_FIXTURE_BOUNDS[kind]
+        if len(kinds)>1:
+            # Door and closet share two mapped walls: allocate actual
+            # separate halves, never re-centre them to fit the screen.
+            x0=5+i*64; x1=59+i*64
+        result.append((kind,x0,y0,x1,y1))
+    return result
+
+
 def direction_room(cell, facing):
-    # Furniture is omitted until inspected. Architectural fixtures are
-    # anchored to absolute room walls and projected onto front/side walls.
-    im = room_scene(cell, inspected=False, default_window=False)
-    visible = {0:[], 1:[], 3:[]}
+    im=room_scene(cell,inspected=False,default_window=False)
+    visible={0:[],1:[],3:[]}
     for heading,kind in room_fixtures(cell):
-        rel = (heading-facing)%4
-        if rel in visible:
-            visible[rel].append(kind)
-    for rel,kinds in visible.items():
-        for i,kind in enumerate(kinds):
-            art = room_fixture(kind)
-            large = kind in ('wooddoor','fusuma','closet','lock-slider')
-            if rel == 0:
-                count = len(kinds)
-                center = 80+(i-(count-1)/2)*38
-                w = (35 if count>1 else 48) if large else (18 if kind!='shoji' else 26)
-                h = 35 if kind=='closet' else 41 if large else 20
-                im.paste(art.resize((w,h),Image.Resampling.NEAREST),
-                         (round(center-w/2),48-h if large else 17))
-            else:
-                # Side panels deepen toward the screen edge, like the
-                # room's side-wall quadrilaterals.
-                near = (i*16)//len(kinds)+1
-                far = ((i+1)*16)//len(kinds)+1
-                for x in range(near,far):
-                    t = x/18
-                    top = round((11 if kind=='closet' else 2)+6*t) if large else round(13+6*t)
-                    foot = round(61-13*t) if large else round(39-6*t)
-                    u = (x-near)*art.width//(far-near)
-                    if rel == 1:
-                        u = art.width-1-u
-                    column = art.crop((u,0,u+1,art.height)).resize((1,foot-top),Image.Resampling.NEAREST)
-                    im.paste(column,(x if rel==3 else VIEW_WIDTH-1-x,top))
+        rel=(heading-facing)%4
+        if rel in visible:visible[rel].append(kind)
+    visible={rel:physical_room_fixtures(kinds) for rel,kinds in visible.items()}
+    for x,(rel,depth,u,height) in enumerate(room_projection()):
+        top,bottom=HORIZON-height,HORIZON-1+height
+        for kind,x0,y0,x1,y1 in visible[rel]:
+            if not x0<=u<x1:continue
+            art=room_fixture(kind)
+            au=min(art.width-1,(u-x0)*art.width//(x1-x0))
+            for y in range(max(0,top+1),min(64,bottom)):
+                v=(y-top)*64//(2*height)
+                if not y0<=v<y1:continue
+                if kind=='fusuma':
+                    # Match the corridor's physical opening and source
+                    # sampling on both faces of every sliding partition.
+                    # Where a closet shares the wall, retain the mapped
+                    # half-width opening but sample the same door plate.
+                    uu=28+(u-x0)*72//(x1-x0)
+                    tone=projected_door_sample(lambda a,b:FUSUMA_ART[a,b],uu,v,0,rel==0,True)
+                    if tone!=255:im.putpixel((x,y),tone)
+                    continue
+                av=min(art.height-1,(v-y0)*art.height//(y1-y0))
+                # The real edge is projected across both front and side
+                # views using the same source coordinates.
+                tone=art.getpixel((au,av))
+                if min(u-x0,x1-1-u,v-y0,y1-1-v)<=2:tone=3
+                im.putpixel((x,y),tone)
     return im
 
 
 def intro_room_scene(show_host):
-    # Render the same room, fixtures and viewing direction as SpawnSafe.
-    # The innkeeper is the only image layer added during the conversation.
-    im=direction_room(HUB_START,(doorway_heading(HUB_START)+2)%4)
-    if show_host:
-        figure,mask=seated_character('host',34)
-        im.paste(figure,((VIEW_WIDTH-figure.width)//2,56-figure.height),mask)
-    return im
+    # Host-side preview of exactly the same room and portrait popup
+    # that the ROM uses during ordinary exploration.
+    heading=(doorway_heading(HUB_START)+2)%4
+    if show_host:return inspection_preview(HUB_START,'person:host',heading)
+    return direction_room(HUB_START,heading)
 
 
 def room_subjects(cell):
@@ -747,23 +772,75 @@ def centered_subject(subject):
     return centered,silhouette
 
 
-def subject_scene(cell, subject, facing):
-    # Examining a subject never replaces the architectural background.
-    base = direction_room(cell, facing)
-    subject = canonical_subject(subject)
-    if subject == 'closet':
-        # Hiding switches to its own view; never add a loose closet.
-        return base
-    if subject in ('shoji','notice'):
-        detail = fixture_closeup(subject)
-        base.paste(detail,((VIEW_WIDTH-detail.width)//2,8))
-        return base
-    centered,silhouette=centered_subject(subject)
-    if centered is None:
-        return base
+# The examination is a self-contained close-up, not a composited room.
+# Leave the HUD row and crystal at the right outside the frame.
+# Exact tile alignment enables replacement without pixel compositing.
+POPUP_X,POPUP_Y,POPUP_W,POPUP_H=6,1,8,6
+INSPECTION_FRAME=(POPUP_X*8,POPUP_Y*8,(POPUP_X+POPUP_W)*8-1,(POPUP_Y+POPUP_H)*8-1)
+INSPECTION_INNER=(INSPECTION_FRAME[0]+1,INSPECTION_FRAME[1]+1,INSPECTION_FRAME[2]-1,INSPECTION_FRAME[3]-1)
+def outside_popup(i):
+    return not (POPUP_X<=i%20<POPUP_X+POPUP_W and POPUP_Y<=i//20<POPUP_Y+POPUP_H)
+
+
+@lru_cache(maxsize=None)
+def inspection_content(subject):
+    if subject.startswith('person:'):
+        art,mask=face_portrait(subject.split(':',1)[1])
+    elif subject in ('shoji','notice'):
+        art=fixture_closeup(subject)
+        mask=Image.new('L',art.size,255)
+    else:
+        art,mask=centered_subject(subject)
+        if art is None:
+            return None,None,None
+        box=mask.getbbox()
+        art,mask=art.crop(box),mask.crop(box)
+    # Preserve native pixels whenever possible; the artwork is already
+    # small and centered. Only very tall fixtures need a one-pixel reduction.
+    x0,y0,x1,y1=INSPECTION_INNER
+    max_w,max_h=x1-x0-3,y1-y0-3
+    if art.width>max_w or art.height>max_h:
+        scale=min(max_w/art.width,max_h/art.height)
+        size=(max(1,round(art.width*scale)),max(1,round(art.height*scale)))
+        art=art.resize(size,Image.Resampling.NEAREST)
+        mask=mask.resize(size,Image.Resampling.NEAREST)
+    at=((VIEW_WIDTH-art.width)//2,(y0+y1+1-art.height)//2)
+    return art,mask,at
+
+
+@lru_cache(maxsize=None)
+def inspection_window(subject):
+    art,mask,at=inspection_content(subject)
+    if art is None:
+        return None
+    im=Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),2)
+    d=ImageDraw.Draw(im)
+    d.rectangle(INSPECTION_FRAME,fill=3)
+    d.rectangle(INSPECTION_INNER,fill=0)
+    silhouette=Image.new('L',im.size,0)
+    silhouette.paste(mask,at)
     edge=ImageChops.subtract(silhouette.filter(ImageFilter.MaxFilter(3)),silhouette)
-    base.paste(base.point([3,3,0,0]+[0]*252),(0,0),edge)
-    base.paste(centered,(0,0),silhouette)
+    im.paste(3,(0,0),edge)
+    im.paste(art,at,mask)
+    return im
+
+
+def subject_scene(cell, subject, facing):
+    # Store only the same opaque popup artwork across all room headings.
+    # The runtime replaces its 8x6 tile rectangle over the real base scene.
+    subject=canonical_subject(subject)
+    if subject=='closet':
+        return direction_room(cell,facing)
+    panel=inspection_window(subject)
+    return panel if panel is not None else direction_room(cell,facing)
+
+
+def inspection_preview(cell, subject, facing):
+    base=direction_room(cell,facing)
+    panel=inspection_window(canonical_subject(subject))
+    if panel is not None:
+        x0,y0,x1,y1=INSPECTION_FRAME
+        base.paste(panel.crop((x0,y0,x1+1,y1+1)),(x0,y0))
     return base
 
 
@@ -780,33 +857,55 @@ def corridor_texture_samples(region=1):
 
 
 def timber_floor(material, across, along, depth):
-    # Dark joints, fine lengthwise grain. A light patch from the concept
-    # is reflected as a small highlight, not as a full white floor stripe.
-    plank=(across+.18)%0.36
-    if min(plank,.36-plank)<min(.011*depth,.064):
-        return 3
-    raw=material[int(across*23)%32,int(along*12)%32]
-    return (1,1,2,2)[raw]
+    return 2
+
+
+def floor_board_lines(im, aligned):
+    # Rasterize the projected continuous plank edges as lines, instead of
+    # sampling a subpixel stripe (which made the diagonal seams dotted).
+    # The phase repeats at each map cell and has two orientations only.
+    d=ImageDraw.Draw(im)
+    if aligned:
+        for k in range(-16,17):
+            offset=k*.5+.25
+            if abs(offset)>3: continue
+            def x_at(y):
+                return round((offset*PROJECTION*(y+.5-HORIZON)/WALL_HALF_HEIGHT+VIEW_WIDTH-1)/2)
+            d.line((x_at(HORIZON+4),HORIZON+4,x_at(VIEW_HEIGHT-1),VIEW_HEIGHT-1),fill=3)
+    else:
+        last=None
+        for k in range(1,18):
+            depth=k*.5+CAMERA_BACK
+            y=round(HORIZON+WALL_HALF_HEIGHT/depth-.5)
+            if HORIZON+4<=y<VIEW_HEIGHT and (last is None or last-y>=2):
+                d.line((0,y,VIEW_WIDTH-1,y),fill=3)
+                last=y
+
+
+def ceiling_board_lines(im, aligned):
+    # Same projected plank edges as the floor, reflected in the ceiling.
+    # A restrained dark-gray line, not a dense black ceiling grid.
+    pen=ImageDraw.Draw(im)
+    if aligned:
+        for u in (-.9,0,.9):
+            def x_at(y):
+                return round((u*PROJECTION*(HORIZON-y-.5)/WALL_HALF_HEIGHT+VIEW_WIDTH-1)/2)
+            pen.line((x_at(0),0,x_at(HORIZON-5),HORIZON-5),fill=3)
+    else:
+        last=None
+        for k in range(1,18):
+            y=round(HORIZON-WALL_HALF_HEIGHT/(k*.5+CAMERA_BACK)-.5)
+            if 0<=y<=HORIZON-5 and (last is None or y-last>=3):
+                pen.line((0,y,VIEW_WIDTH-1,y),fill=3);last=y
 
 
 def beam_ceiling(material, across, along, depth):
-    # The concept has a continuous ridge and transverse beams. Place
-    # both on the ceiling plane; their on-screen size is set by distance.
-    if abs((across+1)%2-1)<.10:
-        return 2
-    edge=(along+.2)%1.34
-    if edge<.14:
-        return 3
-    if edge<.20:
-        return 1
-    if depth>4:
-        return 2
-    return (1,1,2,2)[material[int(across*15)%32,int(along*20)%32]]
+    # No distance shading or beam texture; wall/ceiling contours are retained.
+    return 2
 
 
 # A window is a shallow inset in the upper half of a solid wall.
 # The lower half remains continuous wainscot even under the sill.
-WAIST_Y = 32
 WINDOW_BOX = (34,8,94,30)
 
 def panel_wall(mats, shoji, u, v, height, waist=WAIST_Y):
@@ -819,10 +918,55 @@ def panel_wall(mats, shoji, u, v, height, waist=WAIST_Y):
     if v in (waist+2,58):
         return 1
     if v>waist+2:
-        return (1,1,2,2)[mats['wainscot'][u//4%32,(v-waist-3)*32//(64-waist-3)]]
-    if height<12:
-        return 1
-    return (0,0,1,1)[mats['plaster'][u//4%32,v%32]]
+        return 2
+    return 1
+
+
+# Doors are architectural inserts. Leave plaster/wood on either side;
+# from the fifth grid cell onward, a small common closed-door silhouette
+# is more legible than distinct photo textures at sub-tile resolution.
+DOOR_FAR_DEPTH = 4
+
+def projected_door_sample(sample, u, v, forward, front=True, fusuma=False):
+    far = forward >= DOOR_FAR_DEPTH
+    # The near door spans the architectural opening, not only its
+    # narrow central photograph. Side rays see u=112..127 on the current
+    # cell, so a 20-dot inset hid doors exactly beside the player.
+    inset = (28 if fusuma else 20) if forward == 0 else 28
+    if not inset <= u <= 127-inset:
+        return 255
+    # Remap the actual photographic jamb to the physical panel. A
+    # transparent margin in a source image must not hide the near edge.
+    if forward == 0:
+        if not 4 <= v <= 63:return 255
+        if sample(0,32)==255:
+            left,right=31,97
+        elif sample(15,4)==3:
+            left,right=15,112
+        else:
+            left,right=20,108
+        du=left+(u-inset)*(right-left)//(127-2*inset)
+        tone=sample(du,v)
+        if u<=inset+2 or u>=127-inset-2 or v<7 or v>=62:
+            return 3
+        return 1 if tone==255 else tone
+    # For the next and distant cells the narrower frame stays clear
+    # of projected wall corners.
+    du = 14 + (u-inset)*101//(127-2*inset)
+    if forward >= 2:
+        # At mid and long range the projected panel must have a readable
+        # jamb and lintel. The wall foot is its sill. Preserve the photo
+        # interior until the fifth cell, but not a transparent photo edge
+        # that would merge with the wall after downsampling.
+        if not 4 <= v <= 63:
+            return 255
+        if du<25 or du>104 or v<13:
+            return 3
+        if far:
+            return 1
+        tone=sample(du,v)
+        return 1 if tone==255 else tone
+    return sample(du,v)
 
 
 def view(pos, direction):
@@ -838,45 +982,56 @@ def view(pos, direction):
     # concept. At a junction use the axis of the branch being viewed.
     links = [d for d in range(4) if sight_neighbor(CELLS[pos],d)!=NO_CELL]
     axis = links[0]%2 if links and all(d%2==links[0]%2 for d in links) else direction%2
-    for y in range(VIEW_HEIGHT):
-        rise = abs(y+0.5-HORIZON)
-        ceiling = y < HORIZON
-        depth = WALL_HALF_HEIGHT / rise
-        mat = mats['ceiling' if ceiling else 'floor']
-        shade = beam_ceiling if ceiling else timber_floor
-        for x in range(VIEW_WIDTH):
-            if rise<4:
-                im.putpixel((x,y),2)
-                continue
-            lateral = (2*x+1-VIEW_WIDTH)*depth/PROJECTION
-            wx = ox*2+fx*depth+rx*lateral
-            wy = oy*2+fy*depth+ry*lateral
-            across,along = (wy,wx) if axis else (wx,wy)
-            im.putpixel((x,y),shade(mat,across,along,depth))
+    # A few fixed repeating shades replace world-position texture phases.
+    im.putdata([ambient_surface(x,y,axis==direction%2) for y in range(VIEW_HEIGHT) for x in range(VIEW_WIDTH)])
+    floor_board_lines(im,axis==direction%2)
+    ceiling_board_lines(im,axis==direction%2)
     previous = None
+    tops=[];bottoms=[];faces=[];doors=[];rails=[];corners=set()
+    protected=Image.new('L',im.size,0)
     for column in range(VIEW_WIDTH):
-        cell,heading,distance,front,across = trace(edges,column)
-        height = max(1,round(WALL_HALF_HEIGHT/distance))
+        hit=trace(edges,column)
+        cell,heading,distance,front,across=hit
+        _,_,u,height=projection_coordinates(hit,direction)
         top,bottom = HORIZON-height,HORIZON-1+height
-        dr.line((column,top,column,bottom),fill=1 if front else 2)
+        dr.line((column,top,column,bottom),fill=2)
         art = ART.get((cell,heading))
-        u = min(127,int(across*128))
-        has_prop = art is not None and (front or (cell,heading) in DOOR_ART)
+        is_door = (cell,heading) in DOOR_ART
+        tops.append(top);bottoms.append(bottom);faces.append((cell,heading));doors.append(is_door)
+        waist_ref=WAIST_Y
+        rails.append(round(HORIZON+(2*waist_ref/64-1)*WALL_HALF_HEIGHT/distance))
+        has_prop = art is not None and (front or is_door)
+        forward = (CELLS[cell][0]-ox)*fx+(CELLS[cell][1]-oy)*fy
         if height >= 6 or has_prop:
             wall_mats = corridor_texture_samples(REGIONS[cell])
             shoji = (cell,heading) in SHOJI_WALLS
             for py in range(max(0,top+1),min(VIEW_HEIGHT,bottom)):
                 v=(py-top)*64//(2*height)
-                tone=art[u,v] if has_prop and 14<=u<=115 else 255
+                if has_prop and is_door:
+                    tone=projected_door_sample(lambda x,y:art[x,y],u,v,forward,front,(cell,heading) in FUSUMA_EDGES)
+                else:
+                    tone=art[u,v] if has_prop and 14<=u<=115 else 255
+                if has_prop and tone!=255:
+                    protected.putpixel((column,py),255)
                 if tone==255:
-                    tone=panel_wall(wall_mats,shoji,u,v,height,
-                                    WAIST_Y if REGIONS[cell]==1 or shoji else 45)
+                    waist = WAIST_Y
+                    # Project the railing directly from the true wall depth.
+                    # Quantizing height before calculating its Y position made
+                    # the side wall seams wobble by more than a single pixel.
+                    rail = round(HORIZON+(2*waist/64-1)*WALL_HALF_HEIGHT/distance)
+                    x0,y0,x1,y1 = WINDOW_BOX
+                    if shoji and x0<=u<x1 and y0<=v<y1:
+                        tone=shoji_window((x1-x0,y1-y0)).getpixel((u-x0,v-y0))
+                        protected.putpixel((column,py),255)
+                    elif py==rail:
+                        tone=3
+                    else:
+                        tone=ambient_wall(column,py,height,py>rail,u,v,not front)
+                if protected.getpixel((column,py)):
+                    tone=shade_door(tone,height,forward) if is_door else shade_fixture(tone,height,column,py)
                 im.putpixel((column,py),tone)
         dr.point((column,top),fill=3)
         dr.point((column,bottom),fill=3)
-        if height >= 12:
-            dr.point((column,top+3),fill=2)
-            dr.point((column,bottom-3),fill=2 if front else 1)
         # The heading identifies the normal, not the plane: parallel
         # walls can be separated by a passage. The normal and the cell
         # coordinate along it uniquely identify the wall plane.
@@ -887,10 +1042,13 @@ def view(pos, direction):
             if plane != prev_plane:
                 if distance <= prev_distance:
                     dr.line((column,top,column,bottom),fill=3)
+                    corners.add(column)
                 else:
                     dr.line((column-1,prev_top,column-1,prev_bottom),fill=3)
+                    corners.add(column-1)
         previous = (plane,distance,top,bottom)
-    return im
+    from boundary_trim import trim_boundaries
+    return trim_boundaries(im,tops,bottoms,faces,2,doors,rails,protected,corner_columns=corners,lighting='corridor')
 
 
 def mountain():
@@ -1181,8 +1339,10 @@ def generate(out):
 
     scenes = [scene_tiles(direction_room(p,d) if p in ROOM_SPECS else view(p,d))
               for p in range(len(CELLS)) for d in range(4)]
-    scenes.extend(scene_tiles(im) for im in
-                  (closet_dark(), mountain(), intro_room_scene(True), intro_room_scene(False)))
+    scenes.extend(scene_tiles(im) for im in (closet_dark(), mountain()))
+    # Preserve existing special view IDs. Intro now uses the real room
+    # pose and the shared host portrait, without storing either composite.
+    scenes.extend(([blank]*160,[blank]*160))
     # Render the existing spirit as an OAM cutout. Its feet use the
     # same projection as the corridor floor, not a fixed row of BG tiles.
     # Determine the horizon from the actual unobstructed sight edges.
@@ -1200,9 +1360,9 @@ def generate(out):
          (53,55),(4,55),(10,32),(13,25),(20,20),(19,12),(19,4)],fill=255)
     spirit_views = [[]]
     for distance in range(1,spirit_range+1):
-        height = max(4, min(24, round(29/distance+3)))
+        height = max(4, min(24, round(29/(distance+CAMERA_BACK/2)+3)))
         width = max(2, round(height*2/3))
-        bottom = HORIZON + round(WALL_HALF_HEIGHT/(2*distance))
+        bottom = HORIZON + round(WALL_HALF_HEIGHT/(2*distance+CAMERA_BACK))
         left = (VIEW_WIDTH-width)//2
         alpha = mask.resize((width,height),Image.Resampling.BOX)
         plate = photo('spirit',(width,height))
@@ -1281,9 +1441,10 @@ def generate(out):
     # Do not change the shared palette/tile choices for the normal room views.
     capture_view = len(scenes)
     scenes.append(scene_tiles(spirit_closeup((VIEW_WIDTH, VIEW_HEIGHT))))
+    popup_first=len(scenes)
     subject_views = {}
-    # Architectural targets simply retain the corresponding room view;
-    # deduplicate all other subject frames across rooms and orientations.
+    # Closets retain the directional view; all other examination windows
+    # are standalone artworks and can be reused across rooms and headings.
     subject_scene_ids = {tuple(scenes[cell*4+d]):cell*4+d
                          for cell in ROOM_SPECS for d in range(4)}
     for cell in sorted(ROOM_SPECS):
@@ -1299,6 +1460,7 @@ def generate(out):
                         subject_scene_ids[frame]=len(scenes)
                         scenes.append(frame)
                     subject_views[cell].append(subject_scene_ids[frame])
+    intro_host_popup=subject_views[HUB_HOST][room_subjects(HUB_HOST).index('person:host')*4]
     reserved_view_tiles={}
     numbered_variants={}
     for name,(cell,subject) in numbered_subjects.items():
@@ -1321,6 +1483,8 @@ def generate(out):
     for facing in range(4):
         rite_placed_views.append(len(scenes))
         scenes.append(scene_tiles(subject_scene(98,'ritual-placed',facing)))
+    popup_end=len(scenes)
+    assert popup_first>>8 == (popup_end-1)>>8
     hidden_views = {}
     hidden_pairs = {}
     for cell in sorted(CLOSETS):
@@ -1350,6 +1514,109 @@ def generate(out):
         return '\n'.join('    db '+','.join(f'${x:02x}' for x in values[k:k+20]) for k in range(0,len(values),20))
     def dw(values):
         return '\n'.join('    dw '+','.join(values[k:k+10]) for k in range(0,len(values),10))
+    # Photographic details can produce more than the 128 available DMG
+    # view tiles. Globally alias only tiles with identical black ink
+    # masks, selecting the smallest tone difference among co-visible
+    # tiles. Since replacements are global, each projected component
+    # still has a single runtime representation, independent of pose.
+    aliases={}
+    masks={t:bytes(v==3 for v in px) for t,px in enumerate(pixels)}
+    def resolve(t):
+        while t in aliases:t=aliases[t]
+        return t
+    def reduce_photo(indices,limit):
+        refs=Counter(resolve(t) for t in indices)
+        while len(set(refs)-shared.keys())>limit:
+            candidates=[]
+            bymask={}
+            for t in refs:bymask.setdefault(masks[t],[]).append(t)
+            for group in bymask.values():
+                if len(group)<2:continue
+                for src in group:
+                    if src in shared:continue
+                    for dst in group:
+                        if src==dst:continue
+                        cost=sum((a-b)**2 for a,b in zip(pixels[src],pixels[dst]))*refs[src]
+                        candidates.append((cost,src,dst))
+            if not candidates:
+                raise ValueError(f'Photo tiles cannot fit limit {limit}: {len(refs)}')
+            _,src,dst=min(candidates)
+            aliases[src]=dst;refs[dst]+=refs.pop(src)
+    for idx in range(len(CELLS)*4):
+        reduce_photo(scenes[idx],128)
+        if idx//4 in ROOM_SPECS:
+            reduce_photo([t for i,t in enumerate(scenes[idx]) if outside_popup(i)],85)
+    for idx in range(len(CELLS)*4):
+        scenes[idx]=[resolve(t) for t in scenes[idx]]
+    print('Photo same-outline tile aliases',len(aliases),flush=True)
+    # Count each actual popup art allocation (including locally reserved
+    # number glyphs). The old blanket reservation of 48 unique slots was
+    # overly conservative: repeated background/frame tiles are shared.
+    room_popup_counts={}
+    room_popup_candidates={}
+    popup_limits={}
+    for cell,views in subject_views.items():
+        for facing in range(4):
+            candidates=[idx for idx in views[facing::4] if popup_first<=idx<popup_end]
+            if cell==HUB_START:candidates.append(intro_host_popup)
+            if cell==98:candidates.append(rite_placed_views[facing])
+            room_popup_candidates[cell,facing]=candidates
+            outside=len({t for i,t in enumerate(scenes[cell*4+facing]) if outside_popup(i)}-shared.keys())
+            for idx in candidates:popup_limits[idx]=min(popup_limits.get(idx,128),128-outside)
+    # Reduce only the independent close-up's redundant similar tone
+    # tiles when the underlying room requires more private slots.
+    # The existing ink-mask-preserving algorithm never moves outlines.
+    for idx,limit in popup_limits.items():
+        reserve=len(reserved_view_tiles.get(idx,()))
+        size=len(set(scenes[idx])-shared.keys())
+        if size+reserve>limit:
+            original=scenes[idx]
+            try:
+                scenes[idx]=limit_local_tiles(original,shared,pixels,limit=limit-reserve)
+            except ValueError:
+                # In rare crowded rooms, the popup may have too many
+                # distinct ink patterns. Keep the exact same 8x6 frame
+                # and center the same original photo at a slightly lower
+                # scale, rather than removing its dark detail or a wall.
+                image=Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT))
+                for i,t in enumerate(original):
+                    image.paste(Image.frombytes('L',(8,8),pixels[t]),(i%20*8,i//20*8))
+                x0,y0,x1,y1=INSPECTION_INNER
+                box=(x0,y0,x1+1,y1+1)
+                art=image.crop(box)
+                for shrink in range(2,17,2):
+                    candidate=image.copy()
+                    ImageDraw.Draw(candidate).rectangle(INSPECTION_INNER,fill=0)
+                    w=max(1,art.width-shrink);h=max(1,round(art.height*w/art.width))
+                    scaled=art.resize((w,h),Image.Resampling.NEAREST)
+                    candidate.paste(scaled,(x0+(art.width-w)//2,y0+(art.height-h)//2))
+                    candidate_tiles=scene_tiles(candidate)
+                    pixels=list(tw)
+                    try:
+                        scenes[idx]=limit_local_tiles(candidate_tiles,shared,pixels,limit=limit-reserve)
+                        print('popup scale adjustment',idx,art.width,'->',w,'limit',limit)
+                        break
+                    except ValueError:
+                        continue
+                else:
+                    raise ValueError(f'Popup {idx}: cannot fit {limit} private slots')
+            print('popup tile optimization',idx,size,'->',len(set(scenes[idx])-shared.keys()),'limit',limit)
+
+    for pose,candidates in room_popup_candidates.items():
+        room_popup_counts[pose]=max((len(set(scenes[idx])-shared.keys())+
+            len(reserved_view_tiles.get(idx,())) for idx in candidates),default=0)
+    from runtime_projection import projection_data,surface_style
+    reference_scenes=[bytes(encode(scenes[idx])) for idx in range(len(CELLS)*4)]
+    wall_kinds,cell_geometry,far_kinds,corridor_groups,runtime_tiles = projection_data(globals(),{bytes(encode([t])):shared[t] for t in common},room_popup_counts,reference_scenes)
+    # Reference tiles live only in host test output, never in the ROM.
+    reference=out.parent/'runtime-reference.bin'
+    reference.parent.mkdir(parents=True,exist_ok=True)
+    with reference.open('wb') as ref:
+        for raw in reference_scenes:
+            ref.write(raw)
+    # Pose IDs remain stable, but no ordinary full camera view is stored.
+    for idx in range(len(CELLS)*4):
+        scenes[idx]=[blank]*160
     parts=['; Generated. Do not edit.',
            f'ASSERT DEMO_CELL_COUNT == {LOCAL_CELL_COUNT}',
            f'DEF DEMO_BASE_VIEW_COUNT EQU {len(CELLS)*4}',
@@ -1357,6 +1624,13 @@ def generate(out):
            f'ASSERT DEMO_VIEW_ROWS == {VIEW_HEIGHT//TILE_SIZE}',
            f'ASSERT DEMO_TEXT_ROWS == {TEXT_LINES*2+2}',
            f'DEF DEMO_CAPTURE_VIEW EQU {capture_view}',
+           f'DEF DEMO_POPUP_FIRST EQU {popup_first}',
+           f'DEF DEMO_INTRO_HOST_POPUP EQU {intro_host_popup}',
+           f'DEF DEMO_POPUP_END EQU {popup_end}',
+           f'DEF DEMO_POPUP_X EQU {POPUP_X}',
+           f'DEF DEMO_POPUP_Y EQU {POPUP_Y}',
+           f'DEF DEMO_POPUP_W EQU {POPUP_W}',
+           f'DEF DEMO_POPUP_H EQU {POPUP_H}',
            f'DEF DEMO_TITLE_VIEW EQU {title_view}',
            f'DEF DEMO_FLOOR_COLS EQU {FLOOR_COLS}',
            f'DEF DEMO_FLOOR_ROWS EQU {FLOOR_ROWS}',
@@ -1366,25 +1640,55 @@ def generate(out):
            'SECTION "Prototype panels", ROMX, BANK[1]',
            f'DEF DEMO_MENU_CURSOR EQU ${shared[cursor]:02x}',
            f'DEF DEMO_TRANSPARENT_TILE EQU ${shared[blank]:02x}']
+    cols = VIEW_WIDTH//TILE_SIZE
+    # Text codes are glyph indices, including local decimal digits where
+    # required. A combining dakuten precedes its base glyph. Trim trailing
+    # spaces; $7f terminates a line and cannot collide with a glyph index.
+    def text_line(data,slots):
+        upper,lower = data[:cols],data[cols:]
+        end = max((i for i in range(1,cols-1)
+                   if upper[i]!=blank or lower[i]!=blank),default=0)
+        result=[]
+        for i in range(1,end+1):
+            if upper[i]!=blank:
+                result.append(slots[upper[i]])
+            result.append(slots[lower[i]])
+        return result+[0x7f]
+    def text_panel(name,slots):
+        data=captions[name]
+        return [int(name in ('Caught','HubMapFound') or name.startswith('Intro'))]+[
+            b for i in range(TEXT_LINES) for b in
+            text_line(data[(1+2*i)*cols:(3+2*i)*cols],slots)]
+    mark1,mark2 = [shared[glyph(MARKS[ch])] for ch in ('\u3099','\u309a')]
+    arrowcorner = shared[captions['Caught'][-1]]
+    parts += [f'DEF DEMO_TEXT_DAKUTEN EQU {mark1}',
+              f'DEF DEMO_TEXT_HANDAKUTEN EQU {mark2}',
+              f'DEF DEMO_TEXT_ARROW_CORNER EQU {arrowcorner}',
+              'DemoTextCodeConstants:',db([mark1,mark2,arrowcorner,shared[blank]]),
+              'DemoTextFrame:',db([shared[k] for k in captions['ItemSelect']])]
     room_target_panels = {"MatchKeyCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset","ItemKey"}
     for name,data in captions.items():
         if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text and name not in tool_rows and name not in floor_panels:
-            parts += [f'DemoText{name}:',db([shared[k] for k in data])]
+            parts += [f'DemoText{name}:',db(text_panel(name,shared))]
     cols = VIEW_WIDTH//TILE_SIZE
-    parts += ['DemoSpottedRow:', db([shared[k] for k in captions['SpottedWarning'][7*cols:9*cols]])]
+    parts += ['DemoSpottedRow:',db(text_line(captions['SpottedWarning'][7*cols:9*cols],shared)),
+              f'ASSERT TOOL_COUNT == {len(TOOL_LABELS)}','DemoToolRows:',
+              dw([f'DemoToolCode{i}' for i in range(len(TOOL_LABELS))])]
+    for i,name in enumerate(tool_rows):
+        parts += [f'DemoToolCode{i}:',db(text_line(captions[name][cols:3*cols],shared))]
+    parts += ['INCLUDE "text-bank.inc"']
     parts += ['SECTION "Arrival captions", ROMX, BANK[2]']
     for name in sorted(room_target_panels):
-        parts += [f'DemoText{name}:',db([shared[k] for k in captions[name]])]
+        parts += [f'DemoText{name}:',db(text_panel(name,shared))]
     # Multiple corridor cells share the same arrival caption.
     arrivals={}
     for name,data in captions.items():
         if name.startswith('Arrival'):
-            arrivals.setdefault(tuple(data),[]).append(f'DemoText{name}:')
+            arrivals.setdefault(tuple(text_panel(name,shared)),[]).append(f'DemoText{name}:')
     for data,labels in arrivals.items():
-        parts.extend([*labels,db([shared[k] for k in data])])
-    parts += [f'ASSERT TOOL_COUNT == {len(TOOL_LABELS)}','SECTION "Tool label rows", ROMX','DemoToolRows:',
-              *[db([shared[k] for k in captions[name][cols:3*cols]]) for name in tool_rows]]
+        parts.extend([*labels,db(data)])
     counts=[]
+    outside_counts=[]
     scene_names = []
     # Several different rooms can share a photo, fixtures, and orientation.
     # Give identical frames aliases instead of storing their tile bytes twice.
@@ -1394,6 +1698,7 @@ def generate(out):
         if scene is None:
             scene_names.append(scene_names[idx-idx%4])
             counts.append(counts[idx-idx%4])
+            outside_counts.append(outside_counts[idx-idx%4])
             continue
         scene_names.append(f'DemoView{idx}')
         try:
@@ -1402,6 +1707,15 @@ def generate(out):
         except ValueError as error:
             raise ValueError(f"View {idx}: {error}") from error
         local=sorted(set(scene)-shared.keys())
+        outside=0
+        if idx<len(CELLS)*4+4:
+            # Give visible base tiles low contiguous IDs. Tiles covered by
+            # the window may be replaced in-place; the original view is
+            # unchanged when used without an inspection.
+            visible={t for i,t in enumerate(scene) if outside_popup(i)}-shared.keys()
+            local=sorted(visible)+[t for t in local if t not in visible]
+            outside=len(visible)
+        outside_counts.append(outside)
         if idx>=floor_view_bases[0]:
             assert set(digit_tiles).issubset(local)
             local=digit_tiles+[t for t in local if t not in digit_slot]
@@ -1409,7 +1723,15 @@ def generate(out):
             local=list(reserved)+[t for t in local if t not in reserved]
         assert len(local)<=128,(idx,len(local))
         counts.append(len(local))
-        view_data.setdefault((tuple(scene),reserved), (idx, local, []))[2].append(f'DemoView{idx}:')
+        # Include tile order in deduplication, since base and popup art have
+        # different private-slot assignment requirements.
+        view_data.setdefault((tuple(scene),reserved,tuple(local)), (idx, local, []))[2].append(f'DemoView{idx}:')
+    for cell,views in subject_views.items():
+        for slot,idx in enumerate(views):
+            if popup_first<=idx<popup_end:
+                assert outside_counts[cell*4+slot%4]+counts[idx]<=128,(cell,slot,idx)
+    for facing,idx in enumerate(rite_placed_views):
+        assert outside_counts[98*4+facing]+counts[idx]<=128
     # Subjects are composed over multiple real room headings. Hundreds
     # of their private tiles also occur in the normal room/corridor
     # views. Store popular tiles once in a cross-bank dictionary rather
@@ -1443,7 +1765,7 @@ def generate(out):
         return '\n'.join('    db '+','.join(f'${x:02x}' if isinstance(x,int) else x
                                         for x in values[k:k+20])
                          for k in range(0,len(values),20))
-    for (scene,_), (idx, local, labels) in view_data.items():
+    for (scene,_,_order), (idx, local, labels) in view_data.items():
         owners={**shared, **{t:i for i,t in enumerate(local)}}
         parts += [f'SECTION "View {idx}", ROMX',*labels,
                   db([owners[k] for k in scene]),stream_db(compress_view(local))]
@@ -1470,7 +1792,7 @@ def generate(out):
         panel=captions[name][cols:3*cols]
         for row in (0,cols):
             panel[row]=panel[row+cols-1]=blank
-        parts.extend([*aliases,f'{name}:',db([digit_slot[t] if t in digit_slot else shared[t] for t in panel])])
+        parts.extend([*aliases,f'{name}:',db(text_line(panel,{**shared,**digit_slot}))])
     parts.append('INCLUDE "floor-map.inc"')
     print(f'{len(dictionary)} reused private tiles stored once')
     # The view metadata is banked: expanded maps have far more than
@@ -1478,7 +1800,7 @@ def generate(out):
     # the view's art bank.
     parts += ['SECTION "View metadata", ROMX',
               'DemoViewBanks:', '    db '+','.join(f'BANK({name})' for name in scene_names),
-              'DemoViews:',dw(scene_names),'DemoViewCounts:',db(counts),
+              'DemoViews:',dw(scene_names),'DemoViewCounts:',db(counts),'DemoViewOutsideCounts:',db(outside_counts[:len(CELLS)*4]),
               'SECTION "Prototype map common", ROM0',
               'DemoSpiritSprites:',db([n for view in spirit_views
                   for n in [*(n for y,x,t,attr in view for n in (y,x,shared[t],attr)),
@@ -1490,9 +1812,9 @@ def generate(out):
               'ASSERT STAMINA_MAX == 10 && STAMINA_HUD_WIDTH == 11',
               'DemoStaminaRows:', db([shared[t] for amount in range(11)
                  for t in stamina_label + [stamina_cells[max(0,min(2,amount-i*2))] for i in range(5)]]),
-              'DemoRitePlacedView:',dw([str(n) for n in rite_placed_views]),
+              'DemoRitePlacedView:',dw([str(rite_placed_views[0])]),
               *[line for c,indices in subject_views.items() for line in
-                 (f'RoomSubject{c}:', dw([str(n) for n in indices+[0]*(16-len(indices))]))],
+                 (f'RoomSubject{c}:', dw([str(indices[i] if popup_first<=indices[i]<popup_end else 0) for i in range(0,len(indices),4)]))],
               'DemoSpawns:',db([255 if c==255 else local_id(c) for c in SPAWNS]),
               'DemoSecondSpawns:',db([255,255,255,local_id(75),local_id(92)]),
               f'ASSERT HUB_START == {HUB_START} && HUB_HOST == {HUB_HOST}',
@@ -1500,8 +1822,6 @@ def generate(out):
                                      for value in (local_id(dst),face^2,mask,REGIONS[dst])]),
               'MapBankTable:','    db '+','.join(f'BANK(MapData{r})' for r in range(5)),
               'MapAddressTable:',dw([f'MapData{r}' for r in range(5)]),
-              'PursuitBankTable:','    db '+','.join(f'BANK(DemoPursuit{r})' for r in range(5)),
-              'PursuitAddressTable:',dw([f'DemoPursuit{r}' for r in range(5)]),
               'SearchBankTable:','    db '+','.join(f'BANK(DemoSearchLists{r})' for r in range(5)),
               'SearchAddressTable:',dw([f'DemoSearchLists{r}' for r in range(5)]),
               'DemoGlobalCellCount:',dw([str(len(CELLS))]),
@@ -1513,14 +1833,17 @@ def generate(out):
     # during a chapter transition. The legacy IDs are preserved within
     # their original chapter, while new local IDs can repeat across maps.
     gate_ids={p:i for i,p in enumerate(PORTALS)}
-    arrays=[('MapNeighbors',512),('MapSightNeighbors',512),('MapGateIndex',512),
-            ('MapRoomExits',128),('MapClosetFacing',128),('MapLocationTargets',128),
-            ('MapResidentBanks',128),('MapResidentPanels',256),
-            ('MapArrivalPanels',256),('MapCrystalXY',256),('MapHiddenViews',256),
-            ('MapRoomSubjectViews',256),('MapGlobalId',256),('MapPatrolCount',1),('MapPatrolList',128),('MapRoomDoorSound',128)]
+    arrays=[('MapNeighbors',4*LOCAL_CELL_COUNT),('MapSightNeighbors',4*LOCAL_CELL_COUNT),('MapGateIndex',4*LOCAL_CELL_COUNT),
+            ('MapRoomExits',LOCAL_CELL_COUNT),('MapClosetFacing',LOCAL_CELL_COUNT),('MapLocationTargets',LOCAL_CELL_COUNT),
+            ('MapResidentBanks',LOCAL_CELL_COUNT),('MapResidentPanels',2*LOCAL_CELL_COUNT),
+            ('MapArrivalPanels',2*LOCAL_CELL_COUNT),('MapCrystalXY',2*LOCAL_CELL_COUNT),('MapHiddenViews',2*LOCAL_CELL_COUNT),
+            ('MapRoomSubjectViews',2*LOCAL_CELL_COUNT),('MapGlobalId',2*LOCAL_CELL_COUNT),('MapPatrolCount',1),('MapPatrolList',96),('MapRoomDoorSound',LOCAL_CELL_COUNT),('MapViewStyle',LOCAL_CELL_COUNT)]
     parts+=['SECTION "Active chapter map", WRAMX[$d000], BANK[1]', 'MapOverlay:']
     for name,n in arrays: parts += [f'{name}: ds {n}']
-    parts += ['MapOverlayEnd:', 'ASSERT MapOverlayEnd-MapOverlay <= $1000']
+    parts += ['MapOverlayEnd:', 'ASSERT MapOverlayEnd-MapOverlay <= $0f00',
+              'DEF DEMO_WALL_KIND_BYTES EQU 208',
+              'SECTION "Runtime wall material map", WRAM0[$c710]',
+              'MapWallKinds: ds DEMO_WALL_KIND_BYTES']
     door_sounds={'wooddoor':2,'fusuma':3,'lock-slider':4}
     def room_sound(c): return door_sounds[ROOM_SPECS[c][1]] if c in ROOM_SPECS else 0
     def actual(c): return c!=NO_CELL
@@ -1532,6 +1855,12 @@ def generate(out):
         return '\n'.join('    db '+','.join(values[k:k+20]) for k in range(0,len(values),20))
     for r,cells in enumerate(LOCAL_TO_GLOBAL):
         candidates=[i for i,c in enumerate(cells) if actual(c)]
+        assert len(candidates)<=96 and max(candidates)<LOCAL_CELL_COUNT
+        for c in REGION_CELLS[r]:
+            for d in range(4):
+                n=neighbor(CELLS[c],d)
+                assert n==NO_CELL or neighbor(CELLS[n],d^2)==c
+        assert all(c==NO_CELL or any(neighbor(CELLS[c],d)!=NO_CELL for d in range(4)) for c in cells)
         parts += [f'SECTION "Chapter map {r}", ROMX',f'MapData{r}:',
                   db([nbr(c,d) for c in cells for d in range(4)]),
                   db([sight(c,d) for c in cells for d in range(4)]),
@@ -1546,24 +1875,11 @@ def generate(out):
                   dw([str(hidden_views.get(c,len(CELLS)*4)) for c in cells]),
                   dw([f'RoomSubject{c}' if c in subject_views else '0' for c in cells]),
                   dw([str(c) for c in cells]),
-                  db([len(candidates),*candidates,*([255]*(LOCAL_CELL_COUNT-len(candidates)))]),
+                  db([len(candidates),*candidates,*([255]*(96-len(candidates)))]),
                   db([room_sound(c) for c in cells]),
-                  f'ASSERT @ - MapData{r} == MapOverlayEnd-MapOverlay']
-        parts += [f'SECTION "Pursuit routes {r}", ROMX',f'DemoPursuit{r}:',
-                  dw([f'DemoPath{c}' if actual(c) else f'DemoNoPath{r}' for c in cells]),
-                  f'DemoNoPath{r}:',db([255]*LOCAL_CELL_COUNT)]
-        for e in REGION_CELLS[r]:
-            # BFS once per origin, not once per origin/destination.
-            todo=deque([(e,e)]); first={e:e}
-            while todo:
-                cur,step=todo.popleft()
-                for d in range(4):
-                    n=neighbor(CELLS[cur],d)
-                    if n==NO_CELL or n in first: continue
-                    first[n]=n if cur==e else step
-                    todo.append((n,first[n]))
-            assert len(first)==len(REGION_CELLS[r]),(r,e)
-            parts += [f'DemoPath{e}:',db([local_id(first[c]) if c in first else 255 for c in cells])]
+                  db([surface_style(globals(),c) if actual(c) else 0 for c in cells]),
+                  f'ASSERT @ - MapData{r} == MapOverlayEnd-MapOverlay',
+                  db([wall_kinds.get((c,d),0)|(wall_kinds.get((c,d+1),0)<<4) for c in cells[:104] for d in (0,2)])]
         parts += [f'SECTION "Ghost search {r}", ROMX',f'DemoSearchLists{r}:',
                   dw([f'DemoSearch{c}' if actual(c) else f'DemoNoSearch{r}' for c in cells]),
                   f'DemoNoSearch{r}:',db([0])]
@@ -1640,7 +1956,39 @@ def generate(out):
         if i%70 == 0:
             parts += [f'SECTION "Room and puzzle captions {i//70}", ROMX']
         glyph_slots={**shared,**numbered_caption_slots.get(name,{})}
-        parts += [f'DemoText{name}:',db([glyph_slots[k] for k in captions[name]])]
+        parts += [f'DemoText{name}:',db(text_panel(name,glyph_slots))]
+    # Each key picks a reusable column of tile IDs. Identical columns are
+    # stored once even if several different wall interval combinations produce them.
+    runtime_columns={}
+    for group in corridor_groups:
+        for tiles in group.values():runtime_columns.setdefault(tuple(tiles),len(runtime_columns))
+    parts += ['SECTION "Runtime projection pointers", ROM0']
+    for title,labels in (('DemoGroupPtrs',[f'RuntimeGroup{i}' for i in range(20)]),):
+        parts += [title+':']
+        for label in labels:parts += [f'    db BANK({label})',f'    dw {label}']
+    parts += ['DemoRuntimeTileBanks:',dbexpr([f'BANK(RuntimeTiles{i})' for i in range((len(runtime_tiles)+511)//512)]),
+              'DemoRuntimeTileBases:',dw([f'RuntimeTiles{i}' for i in range((len(runtime_tiles)+511)//512)])]
+    parts += ['DemoColumnBanks:',dbexpr([f'BANK(RuntimeColumns{i})' for i in range((len(runtime_columns)+511)//512)]),
+              'DemoColumnBases:',dw([f'RuntimeColumns{i}' for i in range((len(runtime_columns)+511)//512)])]
+    parts += ['SECTION "Cell projection geometry", ROM0','DemoCellGeometry:',db([x for row in cell_geometry for x in row]), 'DemoFarDoorKinds:',db(far_kinds)]
+    def tilewords(ids):
+        return [v for n in ids for v in (n&255,n>>8)]
+    for i,data in enumerate(corridor_groups):
+        # Four-bit bucket directory: no long linear scans of the center strips.
+        items=sorted(data.items())
+        bounds=[sum(k[0] < b*16 for k,_ in items) for b in range(17)]
+        vals=list(bounds)
+        for key,tiles in items:
+            col=runtime_columns[tuple(tiles)]
+            vals.extend((*key,col&255,col>>8))
+        parts += [f'SECTION "Projected column {i}", ROMX',f'RuntimeGroup{i}:',db(vals)]
+    columns=list(runtime_columns)
+    for i in range(0,len(columns),512):
+        parts += [f'SECTION "Reusable projected columns {i//512}", ROMX',f'RuntimeColumns{i//512}:',db([v for col in columns[i:i+512] for v in tilewords(col)])]
+    print("Reusable corridor columns",len(columns))
+    for i in range(0,len(runtime_tiles),512):
+        parts += [f'SECTION "Runtime projected art {i//512}", ROMX',f'RuntimeTiles{i//512}:',
+                  db([v for t in runtime_tiles[i:i+512] for v in t])]
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text('\n'.join(parts)+'\n')
     print(f'{len(common)} shared tiles and up to {max(counts)} per view; {len(scenes)} views, {len(captions)} panels')

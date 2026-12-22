@@ -87,7 +87,7 @@ DEF CRYSTAL_CLOSEST_FRAMES EQU 16
 DEF HEARTBEAT_RANGE EQU 6
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
-DEF DEMO_CELL_COUNT EQU 128
+DEF DEMO_CELL_COUNT EQU 104
 DEF HUB_START EQU 80
 DEF HUB_HOST EQU 81
 DEF FINAL_RITE EQU 98
@@ -195,6 +195,11 @@ wStamina:: ds 1
 wStaminaWait:: ds 1
 wViewActive:: ds 2
 wViewPending:: ds 2
+wPopupFlag:: ds 1
+wPopupOutside:: ds 1
+wPopupBank:: ds 1
+wPopupSource:: ds 2
+wTotalArtCount:: ds 1
 wUploadBank:: ds 1
 wUploadLeft:: ds 1 ; number of private art tiles
 wUploadSource:: ds 2
@@ -215,6 +220,43 @@ wBgSelect:: ds 1
 wImageTileMode:: ds 1
 wDrawRow:: ds 1
 wImage:: ds DEMO_ROW_WIDTH * (DEMO_VIEW_ROWS + DEMO_TEXT_ROWS)
+
+SECTION "Runtime projection scratch", WRAM0
+wRuntimeMap:: ds 160
+wRuntimeSeen:: ds 256
+wRuntimeTileHash:: ds 256
+; Pending cell/edge jobs: local cell, camera-relative geometry, lo, hi, edge.
+wCellJobs:: ds 5*32
+wCellSpans:: ds 3*32 ; exclusive ending column, face ID, material
+wCellJobCount:: ds 1
+wCellSpanCount:: ds 1
+wCellJob::
+wCellJobLocal:: ds 1
+wCellJobGeo:: ds 1
+wCellJobLo:: ds 1
+wCellJobHi:: ds 1
+wCellJobEdge:: ds 1
+wCellCutLeft:: ds 1
+wCellCutRight:: ds 1
+wCellPushEdge:: ds 1
+wCellHashLo:: ds 1
+wCellHashHi:: ds 1
+wCellHashRemaining:: ds 1
+wCellHashEnd:: ds 1
+wRuntimeCount:: ds 1
+wLoopPhase:: ds 1
+wGameTickSerial:: ds 1
+wRuntimePending:: ds 1
+wRuntimeOrigin:: ds 1
+wRuntimeFacing:: ds 1
+wRuntimeRegion:: ds 1
+wRuntimeLastLY:: ds 1
+wRuntimeError:: ds 1
+wRuntimeAxis:: ds 1
+wRuntimeGroup:: ds 1
+wRuntimeRow:: ds 1
+wRuntimeGroupBank:: ds 1
+wRuntimeHash:: ds 3
 
 ; Optional Web audio handshake. The ROM uses its normal APU without a host.
 SECTION "Web heartbeat mailbox", WRAM0[$c700]
@@ -328,14 +370,23 @@ Main:
     or DEMO_DMG_LCD
     ldh [rLCDC], a
 .loop:
+    xor a
+    ld [wLoopPhase],a
     call WaitVBlank
+    ld a,1
+    ld [wLoopPhase],a
+    ld hl,wGameTickSerial
+    inc [hl]
+    ; Latch buttons at the beginning of VBlank rather than after the
+    ; tile upload: short presses are otherwise missed during 3D rendering.
+    call Input_Update
     di ; keep VBlank transfers within their hardware deadline
     call DrawStep
     ei
-    call Input_Update
     call MoveSoundTick
     call UpdateDemo
     call HubMusicTick
+    call RuntimeTick
     call DecodeArtChunk
     ; Do not replace a back buffer currently being streamed to VRAM.
     ld a, [wDrawRow]
@@ -879,6 +930,14 @@ LoadActiveMap:
     ld de,MapOverlay
     ld bc,MapOverlayEnd-MapOverlay
     call CopyRAM
+    ld de,MapWallKinds
+    ld bc,DEMO_WALL_KIND_BYTES
+    call CopyRAM
+    ld a,$ff
+    ld [wRouteRegion0],a
+    ld [wRouteRegion1],a
+    xor a
+    ld [wRouteReplace],a
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
     ret
@@ -2226,20 +2285,10 @@ GhostHearAction:
     ret nc
 .distanceStart:
     ld a,[wEnemy]
-    ld c,0
-.distance:
-    cp b
-    jr z,.heard
-    ld d,a
-    ld a,c
-    cp NOISE_MAX_STEPS
-    ret nc
-    inc c
-    ld a,d
-    call PathStep
+    call PathNoiseDistance
     cp $ff
     ret z
-    jr .distance
+    ld c,a
 .heard:
     ld a,c
     cp NOISE_NEAR_STEPS+1
@@ -2427,7 +2476,7 @@ GhostTick:
     call GhostObserve
     ld hl,wTimer
     dec [hl]
-    ret nz
+    jp nz,PathWarm
     xor a
     ld [wGhostWarn],a
     ld a,[wGhostMode]
@@ -2564,26 +2613,44 @@ NextGhostSearch:
     jp Refresh
 
 PathStep: ; A = start, B = destination; preserves BC and DE.
-    push af
+    push bc
     push de
-    ld a,[wMapRegion]
-    ld hl,PursuitBankTable
-    ld de,PursuitAddressTable
-    call SelectMapTable
-    pop de
+    push af
+    ld a,BANK(RouteNext)
+    ld [MBC5_ROM_BANK_LO],a
     pop af
-    add a
-    call OffsetHL
-    ld a,[hli]
-    ld h,[hl]
-    ld l,a
-    ld a,b
-    call OffsetHL
-    ld a,[hl]
+    call RouteNext
+    jr RouteReturn
+
+PathWarm: ; Goal stays valid while the movement timer counts down.
+    push bc
+    push de
+    ld a,BANK(RouteNext)
+    ld [MBC5_ROM_BANK_LO],a
+    ld a,[wGhostGoal]
+    ld b,a
+    ld a,[wEnemy]
+    ld c,$ff
+    ld d,4 ; at most four cells per frame per ghost
+    call RouteFindBudget
+    jr RouteReturn
+
+PathNoiseDistance: ; A = start, B = doorway; bounded distance or FF.
+    push bc
+    push de
+    push af
+    ld a,BANK(RouteNext)
+    ld [MBC5_ROM_BANK_LO],a
+    pop af
+    ld c,NOISE_MAX_STEPS
+    call RouteFind
+RouteReturn:
     push af
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
     pop af
+    pop de
+    pop bc
     ret
 
 Caught:
@@ -2841,11 +2908,10 @@ BuildImage:
     jp z,.caught
     cp ST_INTRO
     jr nz,.pose
-    ld hl, DEMO_BASE_VIEW_COUNT+2 ; the innkeeper in the safe hub
     ld a,[wIntroPage]
     and a
-    jp nz,.view
-    inc hl ; same room before the innkeeper speaks
+    jp z,.ordinary ; same real room before the innkeeper speaks
+    ld hl,DEMO_INTRO_HOST_POPUP ; reuse ordinary exploration portrait
     jp .view
 .title:
     ld hl,DEMO_TITLE_VIEW
@@ -2883,9 +2949,6 @@ BuildImage:
     bit 2,a
     jr z,.normalSubject
     ld hl,DemoRitePlacedView
-    ld a,[wFacing]
-    add a
-    call OffsetHL
     ld a,[hli]
     ld h,[hl]
     ld l,a
@@ -2901,13 +2964,8 @@ BuildImage:
     ld a,h
     or l
     jr z,.ordinary
-    ; Four directional views for each inspection target.
+    ; Independent inspection art has one index per target.
     ld a,c
-    add a
-    add a
-    ld c,a
-    ld a,[wFacing]
-    add c
     add a
     call OffsetHL
     ld a,[hli]
@@ -2917,18 +2975,7 @@ BuildImage:
     or l
     jr nz,.view
 .ordinary:
-    ; Convert the chapter-local cell to its global image index.
-    ld a,[wLocation]
-    add a
-    ld hl,MapGlobalId
-    call OffsetHL
-    ld a,[hli]
-    ld h,[hl]
-    ld l,a
-    add hl,hl
-    add hl,hl
-    ld a,[wFacing]
-    call OffsetHL
+    call GlobalPose
     jr .view
 .dark:
     ld a,[wLocation]
@@ -2950,20 +2997,21 @@ BuildImage:
 .caught:
     ld hl,DEMO_CAPTURE_VIEW
 .view:
-    ld a,BANK(DemoViewBanks)
-    ld [MBC5_ROM_BANK_LO],a
     ld a,l
     ld [wViewPending],a
     ld a,h
     ld [wViewPending+1],a
     xor a
     ld [wUploadLeft],a
+    ld [wPopupFlag],a
+    ld [wPopupOutside],a
+    ld [wPopupBank],a
     ld a,[wViewActive]
     cp l
     jr nz,.new
     ld a,[wViewActive+1]
     cp h
-    jr z,.viewBank
+    jr z,.baseView
 .new:
     ld a,[wImageTileMode]
     xor LCDCF_BG8000
@@ -2975,27 +3023,36 @@ BuildImage:
     ld [wUploadDest+1],a
     xor a
     ld [wUploadDest],a
-    push hl
-    ld de,DemoViewCounts
-    add hl,de
-    ld a,[hl]
+    inc a ; nonzero until we know the total art count
     ld [wUploadLeft],a
-    pop hl
-.viewBank:
-    push hl
-    ld de,DemoViewBanks
-    add hl,de
-    ld a,[hl]
+.baseView:
+    ; A popup view refers to standalone art. Use its real room pose as
+    ; the base, whose outside-visible tile IDs occupy the first slots.
+    ld a,h
+    cp HIGH(DEMO_POPUP_FIRST)
+    jr nz,.loadBase
+    ld a,l
+    cp LOW(DEMO_POPUP_FIRST)
+    jr c,.loadBase
+    cp LOW(DEMO_POPUP_END)
+    jr nc,.loadBase
+    ld a,1
+    ld [wPopupFlag],a
+    call GlobalPose
+.loadBase:
+    ld a,h
+    cp HIGH(DEMO_BASE_VIEW_COUNT)
+    jr c,.runtime
+    jr nz,.static
+    ld a,l
+    cp LOW(DEMO_BASE_VIEW_COUNT)
+    jr c,.runtime
+.static:
+    call ReadViewArt
+    ld a,b
+    ld [wTotalArtCount],a
+    ld a,c
     ld [wUploadBank],a
-    pop hl
-    add hl,hl
-    ld de,DemoViews
-    add hl,de
-    ld a,[hli]
-    ld h,[hl]
-    ld l,a
-    ld a,[wUploadBank]
-    ld [MBC5_ROM_BANK_LO],a
     ld de,wImage
     ld bc,DEMO_VIEW_SIZE
     ld a,[wFloorRendering]
@@ -3004,13 +3061,18 @@ BuildImage:
     ld bc,DEMO_ROW_WIDTH*16
 .copyView:
     call CopyRAM
-    ld a,[wUploadLeft]
-    and a
-    jr z,.noDecode
     ld a,l
     ld [wDecodeSource],a
     ld a,h
     ld [wDecodeSource+1],a
+    ld a,[wPopupFlag]
+    and a
+    call nz,ComposePopup
+    ld a,[wUploadLeft]
+    and a
+    jp z,.noDecode
+    ld a,[wTotalArtCount]
+    ld [wUploadLeft],a
     ld hl,wDecodedArt
     ld a,l
     ld [wDecodeDest],a
@@ -3022,6 +3084,66 @@ BuildImage:
     ld [wDecodedTiles],a
     ld [wUploadedTiles],a
     ld [wDecodeDone],a
+    jp .noDecode
+.runtime:
+    ; A new pose is rendered in bounded chunks between input ticks.
+    ld a,[wUploadLeft]
+    and a
+    jr z,.runtimeCopy
+    jp BeginRuntimeScene
+.finishRuntime:
+    ld a,1
+    ld [wUploadLeft],a ; distinguish new render from same-pose HUD refresh
+.runtimeCopy:
+    ld hl,wRuntimeMap
+    ld de,wImage
+    ld bc,DEMO_VIEW_SIZE
+    call CopyRAM
+    ld a,[wRuntimeCount]
+    ld [wTotalArtCount],a
+    ld a,[wPopupFlag]
+    and a
+    jr z,.runtimeCount
+    ld a,[wRuntimeCount]
+    ld [wPopupOutside],a
+    call ComposePopup
+.runtimeCount:
+    ld a,[wUploadLeft]
+    and a
+    jr z,.noDecode
+    ; Runtime base art may already have been streamed during generation.
+    ld a,[wUploadedTiles]
+    ld b,a
+    ld a,[wTotalArtCount]
+    sub b
+    ld [wUploadLeft],a
+    ld a,[wRuntimeCount]
+    ld [wDecodedTiles],a
+    ld a,[wPopupFlag]
+    and a
+    jr nz,.runtimePopup
+    ld a,1
+    ld [wDecodeDone],a
+    jr .noDecode
+.runtimePopup:
+    ld a,[wPopupBank]
+    ld [wUploadBank],a
+    xor a
+    ld [wPopupBank],a
+    ld [wDecodeDone],a
+    ld a,[wPopupSource]
+    ld [wDecodeSource],a
+    ld a,[wPopupSource+1]
+    ld [wDecodeSource+1],a
+    ld a,[wRuntimeCount]
+    swap a
+    ld b,a
+    and $f0
+    ld [wDecodeDest],a
+    ld a,b
+    and $0f
+    add HIGH(wDecodedArt)
+    ld [wDecodeDest+1],a
 .noDecode:
     ld a,[wFloorRendering]
     and a
@@ -3035,10 +3157,23 @@ BuildImage:
 .normalText:
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
-    call TextPointer
-    ld de, wImage+DEMO_VIEW_SIZE
-    ld bc, DEMO_TEXT_SIZE
+    ; Start with the one shared empty frame, then decode the selected
+    ; caption's glyph codes directly from its ROM bank.
+    ld hl,DemoTextFrame
+    ld de,wImage+DEMO_VIEW_SIZE
+    ld bc,DEMO_TEXT_SIZE
     call CopyRAM
+    call TextPointer
+    ld a,[hli]
+    and a
+    jr z,.captionRows
+    ld a,DEMO_TEXT_ARROW_CORNER
+    ld [wImage+DEMO_VIEW_SIZE+DEMO_TEXT_SIZE-1],a
+.captionRows:
+    FOR R,4
+        ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*(2+2*R)+1
+        call ComposeTextRow
+    ENDR
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
     ld a,[wState]
@@ -3114,106 +3249,134 @@ BuildImage:
     call DrawStamina
     jp DrawCrystal
 
-DrawToolList:
-    ld a,BANK(DemoToolRows)
-    ld [MBC5_ROM_BANK_LO],a
-    ld a,[wCursor]
-    and $fc
-    ld b,a
-    ld a,[wToolCount]
-    sub b
-    cp 5
-    jr c,.count
-    ld a,4
-.count:
-    push af
-    ld a,b
-    ld hl,wToolList
+GlobalPose:
+    ld a,[wLocation]
+    add a
+    ld hl,MapGlobalId
     call OffsetHL
-    ld de,wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS+1)
-.row:
     ld a,[hli]
-    push hl
-    dec a
-    ; Multiply zero-based id by 40 (two complete 20-tile rows).
+    ld h,[hl]
     ld l,a
-    ld h,0
     add hl,hl
     add hl,hl
-    ld b,h
-    ld c,l
-    add hl,hl
-    add hl,hl
-    add hl,bc
-    add hl,hl
-    ld bc,DemoToolRows
-    add hl,bc
-    ld bc,DEMO_ROW_WIDTH*2
-    call CopyRAM
+    ld a,[wFacing]
+    jp OffsetHL
+
+; HL=view index. Return HL=map in selected ROM bank, B=private count, C=bank.
+ReadViewArt:
+    ld a,BANK(DemoViewBanks)
+    ld [MBC5_ROM_BANK_LO],a
+    push hl
+    ld de,DemoViewCounts
+    add hl,de
+    ld b,[hl]
     pop hl
-    pop af
-    dec a
-    jr z,.done
-    push af
-    jr .row
-.done:
-    ld a,1
+    push hl
+    ld de,DemoViewBanks
+    add hl,de
+    ld c,[hl]
+    pop hl
+    add hl,hl
+    ld de,DemoViews
+    add hl,de
+    ld a,[hli]
+    ld h,[hl]
+    ld l,a
+    ld a,c
     ld [MBC5_ROM_BANK_LO],a
     ret
 
-; A labelled ten-step gauge in the upper-left.
-DrawStamina:
-    ld a,[wState]
-    cp ST_EXPLORE
-    jr z,.visible
-    cp ST_CHASE
-    jr z,.visible
-    cp ST_HIDE
-    ret nz
-.visible:
-    ld hl,DemoStaminaRows
-    ld de,STAMINA_HUD_WIDTH
-    ld a,[wStamina]
-.offset:
-    and a
-    jr z,.copy
-    add hl,de
+ComposePopup:
+    ld a,[wViewPending]
+    ld l,a
+    ld a,[wViewPending+1]
+    ld h,a
+    call ReadViewArt
+    ld a,c
+    ld [wPopupBank],a
+    ld a,[wPopupOutside]
+    add b
+    ld [wTotalArtCount],a
+    push hl
+    ld bc,DEMO_POPUP_Y*DEMO_ROW_WIDTH+DEMO_POPUP_X
+    add hl,bc
+    ld de,wImage+DEMO_POPUP_Y*DEMO_ROW_WIDTH+DEMO_POPUP_X
+    ld a,DEMO_POPUP_H
+.row:
+    push af
+    ld b,DEMO_POPUP_W
+.col:
+    ld a,[hli]
+    bit 7,a
+    jr nz,.shared
+    ld c,a
+    ld a,[wPopupOutside]
+    add c
+.shared:
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.col
+    ld bc,DEMO_ROW_WIDTH-DEMO_POPUP_W
+    add hl,bc
+    ld a,e
+    add c
+    ld e,a
+    jr nc,.next
+    inc d
+.next:
+    pop af
     dec a
-    jr .offset
-.copy:
-    ld de,wImage
-    ld bc,STAMINA_HUD_WIDTH
-    jp CopyRAM
+    jr nz,.row
+    pop hl
+    ld de,DEMO_VIEW_SIZE
+    add hl,de
+    ld a,l
+    ld [wPopupSource],a
+    ld a,h
+    ld [wPopupSource+1],a
+    ret
 
-DrawSpottedWarning:
-    ld a,[wState]
-    cp ST_CHASE
-    ret nz
-    ld a,[wGhostWarn]
-    and a
-    jr nz,.renderWarning
-    ld a,[wGhostCount]
-    cp 2
-    ret nz
-    ld a,[wGhostWarn2]
-    and a
+ ; Text code stream: HL=source, DE=base glyph start in WRAM.
+; The two combining marks go in the tile row directly above their glyph.
+ComposeTextRow:
+    ld a,[hli]
+    cp $7f
     ret z
-.renderWarning:
-    ld hl,DemoSpottedRow
-    ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
-    ld a,[wMenu]
-    cp MENU_ROOM_COMMAND
-    jr z,.upper
-    cp MENU_ITEM_SELECT
-    jr z,.upper
-    cp MENU_ITEM_ALL
-    jr nz,.render
-.upper:
-    ld de,wImage+DEMO_ROW_WIDTH ; four text rows are occupied
-.render:
-    ld bc,DEMO_ROW_WIDTH*2
-    jp CopyRAM
+    cp DEMO_TEXT_DAKUTEN
+    jr z,.mark
+    cp DEMO_TEXT_HANDAKUTEN
+    jr z,.mark
+    cp 10
+    jr nc,.glyph
+    ld b,a
+    ld a,[wPopupOutside]
+    add b
+.glyph:
+    ld [de],a
+    inc de
+    jr ComposeTextRow
+.mark:
+    push hl
+    ld h,d
+    ld l,e
+    ld bc,-DEMO_ROW_WIDTH
+    add hl,bc
+    ld [hl],a
+    pop hl
+    jr ComposeTextRow
 
+; DE=destination, B=number of tiles to erase. Preserve HL.
+BlankTextTiles:
+    ld a,DEMO_TRANSPARENT_TILE
+.loop:
+    ld [de],a
+    inc de
+    dec b
+    jr nz,.loop
+    ret
+
+; A labelled ten-step gauge in the upper-left.
 ; The orb and heartbeat share the distance bands but have separate tempos.
 ; Sample after movement, including the ghost's own move, before any new beat.
 CrystalTick:
@@ -3559,31 +3722,6 @@ CommitSpirit:
     ld a,LCDCF_OBJON
     ret
 
-DrawCompass:
-    ld a,[wState]
-    cp ST_CHASE
-    jr z,.draw
-    cp ST_HIDE
-    jr z,.draw
-    cp ST_EXPLORE
-    ret nz
-.draw:
-    ; Navigation/visibility use each building's local drawing grid.
-    ; The compass reports that grid's orientation in the whole inn.
-    ld a,[wMapRegion]
-    ld hl,DemoRegionTurns
-    call OffsetHL
-    ld a,[wFacing]
-    add [hl]
-    and 3
-    add a
-    add a
-    ld hl,DemoCompass
-    call OffsetHL
-    ld de,wImage+DEMO_ROW_WIDTH-3
-    ld bc,3
-    jp CopyRAM
-
 ; A = cell. Z if either active ghost occupies it.
 GhostAtCell:
     push bc
@@ -3608,48 +3746,6 @@ GhostAtCell:
     or 1
 .out:
     pop bc
-    ret
-
-DrawSpirit:
-    ld a,[wGhostMode]
-    and a
-    ret z
-    ld a,[wState]
-    cp ST_EXPLORE
-    jr z,.visible
-    cp ST_CHASE
-    ret nz
-.visible:
-    call RoomExitDirection
-    ret nz
-    ld a,[wFacing]
-    ld e,a
-    ld d,1
-    ld a,[wLocation]
-.ray:
-    ld l,a
-    ld h,0
-    add hl,hl
-    add hl,hl
-    ld bc,MapSightNeighbors
-    add hl,bc
-    ld a,e
-    call OffsetHL
-    ld a,[hl]
-    cp $ff
-    ret z ; walls, closed doors/fusuma and map exits block vision
-    ld b,a
-    call GhostAtCell
-    jr z,.found
-    inc d
-    ld a,d
-    cp DEMO_SPIRIT_RANGE+1
-    ret nc
-    ld a,b
-    jr .ray
-.found:
-    ld a,d
-    ld [wSpiritDepth],a
     ret
 
 TextPointer:
@@ -3850,6 +3946,27 @@ DecodeArtChunk:
     jr nz,.next
     jr .save
 .done:
+    ld a,[wPopupBank]
+    and a
+    jr z,.allDone
+    ld [wUploadBank],a
+    xor a
+    ld [wPopupBank],a
+    ld a,[wPopupSource]
+    ld l,a
+    ld a,[wPopupSource+1]
+    ld h,a
+    ld a,[wPopupOutside]
+    swap a
+    ld b,a
+    and $f0
+    ld e,a
+    ld a,b
+    and $0f
+    add HIGH(wDecodedArt)
+    ld d,a
+    jr .save
+.allDone:
     ld a,1
     ld [wDecodeDone],a
 .save:
@@ -3869,6 +3986,16 @@ DecodeArtChunk:
     swap a
     and $0f
     or b
+    ld c,a
+    ld a,[wPopupBank]
+    and a
+    ld a,c
+    jr z,.readyCount
+    ld a,[wPopupOutside]
+    cp c
+    jr c,.readyCount
+    ld a,c
+.readyCount:
     ld [wDecodedTiles],a
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
@@ -3877,6 +4004,12 @@ DecodeArtChunk:
 ; Stream private tiles into the inactive addressing window and the
 ; composition into the inactive map. Shared text tiles never change.
 UploadArt:
+    ld a,[wRuntimePending]
+    and a
+    jr z,.normalBudget
+    ld b,8
+    jr .maximum
+.normalBudget:
     ; Leave time for the three tilemap rows on a combined VBlank.
     ; Once those rows are done, the remaining VBlanks only stream art.
     ld b,4
@@ -3936,6 +4069,9 @@ UploadArt:
     ret
 
 DrawStep:
+    ld a,[wRuntimePending]
+    and a
+    jp nz,UploadArt
     ld a,[wDrawRow]
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
     ret z
@@ -4017,6 +4153,9 @@ CopyRows:
     dec b
     jp nz, CopyRows
     ret
+
+INCLUDE "runtime-render.inc"
+INCLUDE "runtime-route.inc"
 
 INCLUDE "prototype.inc"
 
