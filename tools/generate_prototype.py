@@ -638,6 +638,39 @@ def subject_art(subject):
         figure,mask = seated_character(subject.split(':',1)[1],38)
         im.paste(figure,((VIEW_WIDTH-figure.width)//2,56-figure.height),mask)
         return im
+    if subject == 'box:striped':
+        # A long wooden chest viewed from above, with bands across the lid.
+        # Strong edges distinguish lid, front, and shaded right side.
+        d = ImageDraw.Draw(im)
+        d.polygon(((48,30),(63,19),(112,19),(112,44),(98,55),(48,55)),fill=3)
+        d.polygon(((50,30),(63,21),(110,21),(97,30)),fill=0)
+        d.polygon(((99,32),(110,23),(110,43),(99,52)),fill=2)
+        grain=photo('wainscot',(48,20)).point([1,1,2,2]+[2]*252)
+        im.paste(grain,(50,33))
+        for x in (57,70,83):
+            d.polygon(((x,29),(x+12,21),(x+16,21),(x+4,29)),fill=2)
+            d.rectangle((x,33,x+4,37),fill=2)
+        d.line((49,38,97,38),fill=3)
+        d.line((100,37,110,29),fill=3)
+        d.rectangle((70,40,78,49),fill=3)
+        d.rectangle((71,41,77,47),fill=0)
+        d.ellipse((73,42,75,44),fill=3)
+        d.line((74,44,74,46),fill=3)
+        return im
+    if subject == 'match-packet':
+        # A small paper sleeve and a partly withdrawn tray, with individual
+        # heads. No striped wooden chest or keyhole in the acquisition image.
+        d = ImageDraw.Draw(im)
+        d.polygon(((52,33),(61,24),(109,24),(109,42),(99,52),(52,52)),fill=3)
+        d.polygon(((54,33),(62,26),(85,26),(77,34)),fill=0)
+        d.rectangle((54,35,77,49),fill=1)
+        d.line(((56,38),(75,38),(75,46),(56,46),(56,38)),fill=3)
+        d.polygon(((79,34),(87,26),(107,26),(99,34)),fill=1)
+        d.polygon(((80,38),(100,38),(106,32),(106,40),(98,48),(80,48)),fill=2)
+        for y in (37,41,45):
+            d.line((81,y,96,y),fill=0)
+            d.rectangle((96,y-1,98,y+1),fill=3)
+        return im
     if subject in ('closet','shoji','notice'):
         return im
     if ':' in subject:
@@ -652,15 +685,9 @@ def subject_art(subject):
             ImageDraw.Draw(mask).polygon(((10,0),(35,0),(40,8),(46,16),(45,35),(39,38),(6,38),(0,33),(0,16),(6,8)),fill=255)
             im.paste(art,(57,17),mask)
         else:
-            place('matchbox' if kind=='box' else 'lantern',
-                  (61,33) if kind=='box' else (48,45),56)
+            place('lantern',(48,45),56)
         dr = ImageDraw.Draw(im)
-        if kind=='box':
-            dr.rectangle((72,31,90,40),fill=1,outline=3)
-            if mark=='striped':
-                for x in range(75,90,3):
-                    dr.line((x,32,x,39),fill=3)
-        elif kind == 'lantern':
+        if kind == 'lantern':
             dr.rectangle((73,31,89,43),fill=1,outline=3)
             if mark == 'moon':
                 dr.ellipse((77,33,85,41),fill=3)
@@ -1261,6 +1288,8 @@ def generate(out):
                          for cell in ROOM_SPECS for d in range(4)}
     for cell in sorted(ROOM_SPECS):
         choices = room_subjects(cell)
+        if cell == 4:
+            choices += ['match-packet'] # art-only slot, not a menu target
         if choices:
             subject_views[cell] = []
             for subject in choices:

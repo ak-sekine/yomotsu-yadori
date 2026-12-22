@@ -1623,6 +1623,15 @@ GiveMatch:
     ld hl,DemoTextMatchLocked
     jp ShowHint
 .collect:
+    ld a,[wReturned]
+    ld b,a
+    ld a,[wInventory]
+    or b
+    and ITEM_MATCH
+    ld hl,DemoTextMatchEmpty
+    jp nz,ShowHint
+    ld a,5 ; art-only slot following the four inspection targets
+    ld [wRoomSubject],a
     ld hl,DemoTextGotMatch
     ld b,ITEM_MATCH
     jp Collect
@@ -1637,8 +1646,7 @@ UseBoxKey:
     res BOX_KEY_BIT,[hl]
     set BOX_OPEN_BIT,[hl]
     ld hl,DemoTextMatchUnlocked
-    ld b,ITEM_MATCH
-    jp Collect
+    jp ShowHint
 CheckMatchShelf:
     ld a,[wPuzzleBits+2]
     bit 2,a

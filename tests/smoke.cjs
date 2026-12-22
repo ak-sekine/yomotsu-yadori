@@ -1394,7 +1394,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wGhostRng',2);
   use(4,4,3);
   assert.equal(val('wGhostMode'),3,'compatible use can reveal the room as well');
-  assert.equal(val('wInventory'),1,'the actual tool action still resolves');
+  assert.equal(val('wMechanisms')&17,16,'the key is spent and the box is open');
+  assert.equal(val('wInventory'),0,'the match is taken on a separate inspection');
   for (const [enemy,mode] of [[153,3],[155,5]]) {
     setupGhost(4,enemy,0,41,245);
     emu._emulator_write_mem(e,symbol('wPuzzleBits')+2,0);

@@ -183,7 +183,16 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  place(localId(153));place(4);
  assert.equal(get('wPuzzleBits',2)&6,2,'stepping out does not reset the shelf');
  coveredMenu();puzzle(4,0,0);assert.equal(get('wPuzzleBits',2)&6,6);
- use(4,4,3);assert.equal(get('wInventory'),1);
+ inspect(4,3);
+ assert.equal(get('wRoomSubject'),4,'locked inspection shows the wooden box');
+ use(4,4,3);
+ assert.equal(get('wRoomSubject'),4,'unlocking shows the wooden box');
+ assert.equal(get('wInventory'),0,'key unlocks without picking up the matches');
+ inspect(4,3);
+ assert.equal(get('wInventory'),1);
+ assert.equal(get('wRoomSubject'),5,'pickup shows the separate matchbox');
+ inspect(4,3);
+ assert.equal(get('wRoomSubject'),4,'the emptied box still uses the wooden box art');
 
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
  lorePanel(188,2,'LoreNewGhosts');lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
