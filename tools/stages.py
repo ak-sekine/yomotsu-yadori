@@ -119,17 +119,87 @@ def _annex(region, x0, y0, width, height, entries, section, kind, room_label):
             GUEST_ROOMS.add(cell)
 
 
-# Guest, kitchen, and old wings each gain two complete loop corridors.
-# Do not obscure existing doors, shoji, ornaments or chapter thresholds.
-for region,x0,entries,kind,room_label in (
-        (1,0,((3,4),(5,4)),'fusuma','きゃくしつ。'),
-        (2,7,((9,4),(12,4)),'wooddoor','ちゅうぼうの ものおき。'),
-        (3,14,((14,4),(17,4)),'fusuma','きゅうかんの きゃくしつ。')):
-    _annex(region,x0,7,6,5,entries,1,kind,room_label)
-    _annex(region,x0,14,6,5,((x0+1,11),(x0+4,11)),2,kind,room_label)
+# Guest wing: regular guest-room blocks around two courtyards.
+_annex(1,0,7,6,5,((3,4),(5,4)),1,'fusuma','きゃくしつ。')
+_annex(1,0,14,6,5,((1,11),(4,11)),2,'fusuma','きゃくしつ。')
 
-# Final wing has the existing compact ritual corridor plus one wider loop.
-_annex(4,34,7,6,7,((34,4),(36,4)),1,'fusuma','みおくりとうの こべや。')
+
+def _line(a,b):
+    """Inclusive orthogonal corridor segment in a wing's own grid."""
+    x,y=a
+    u,v=b
+    assert x==u or y==v
+    return {(i,j) for i in range(min(x,u),max(x,u)+1)
+                  for j in range(min(y,v),max(y,v)+1)}
+
+
+def _chain(*corners):
+    return set().union(*(_line(a,b) for a,b in zip(corners,corners[1:])))
+
+
+def _custom_annex(region,x0,paths,rooms,kind,label,counts):
+    """Author each wing independently; keep stable room and map-local IDs.
+
+    Room tuples specify (x,y,door x,door y), never an implicit adjacency.
+    Keep the section counts so event IDs and previously obtained keys
+    continue to address the same objects. The earlier hub and entrance
+    section are deliberately retained.
+    """
+    corridors=sorted((p for p in paths if p[1]>4),key=lambda p:(p[1],p[0]))
+    assert len(corridors)==sum(counts) and len(rooms)==8*len(counts)
+    for section,count in enumerate(counts,1):
+        for x,y in corridors[:count]:
+            _corridor((x+x0,y),region,section)
+        corridors=corridors[count:]
+        for x,y,dx,dy in rooms[8*(section-1):8*section]:
+            pos,entry=(x+x0,y),(dx+x0,dy)
+            assert (dx,dy) in paths and abs(x-dx)+abs(y-dy)==1
+            cell=_append_cell(pos,region)
+            ROOM_SPECS[cell]=(entry,kind)
+            EXPANSION_ROOMS[cell]=(region,section,label)
+            EXPANSION_CLOSETS[cell]=((0,-1),(1,0),(0,1),(-1,0)).index((x-dx,y-dy))
+            if 'きゃくしつ。' in label:
+                GUEST_ROOMS.add(cell)
+
+
+# Kitchen: long supply/service aisles linked with cross-passages, with
+# a compact delivery loop off one aisle. Doors lead to work and storage
+# rooms rather than another identical courtyard.
+kitchen = (_chain((2,4),(2,12),(1,12),(1,18),(2,18)) |
+           _chain((5,4),(5,12),(6,12),(6,15),(5,15),(5,18)) |
+           set().union(*(_line((2,y),(5,y)) for y in (7,12,18))) |
+           _chain((2,8),(0,8),(0,12),(2,12)))
+_custom_annex(2,7,kitchen,[
+    (0,7,0,8),(3,6,2,6),(4,9,5,9),(1,11,0,11),
+    (6,11,5,11),(2,13,1,13),(6,7,5,7),(1,6,2,6),
+    (2,14,1,14),(5,14,6,14),(6,16,5,16),(0,17,1,17),
+    (2,16,1,16),(4,15,5,15),(2,19,2,18),(5,19,5,18),
+], 'wooddoor','ちゅうぼうの ものおき。',(22,22))
+
+
+# Old wing: a staggered, irregular passage; sight lines change repeatedly,
+# with a side loop and a transverse escape route in the deeper section.
+old = (_chain((0,4),(0,10),(2,10),(2,18),(6,18),(6,14),
+              (5,14),(5,8),(3,8),(3,4)) |
+       _line((2,13),(5,13)) |
+       _chain((2,15),(0,15),(0,17),(2,17)) | {(1,16)})
+_custom_annex(3,14,old,[
+    (1,6,0,6),(2,6,3,6),(4,6,3,6),(1,9,0,9),
+    (4,9,5,9),(6,10,5,10),(3,12,2,12),(1,11,2,11),
+    (6,12,5,12),(1,14,1,15),(4,14,4,13),(5,16,6,16),
+    (3,17,2,17),(6,19,6,18),(3,19,3,18),(4,19,4,18),
+], 'fusuma','きゅうかんの きゃくしつ。',(22,22))
+
+
+# Farewell wing: offset figure-eight of passages around preparation rooms,
+# with a cross-passage near the ritual room at the far end.
+farewell = (_chain((0,4),(0,10),(2,10),(2,4)) |
+            _chain((2,8),(5,8),(5,12),(2,12),(2,10)) |
+            _line((2,11),(5,11)))
+_custom_annex(4,34,farewell,[
+    (1,6,0,6),(3,6,2,6),(1,9,0,9),(4,9,5,9),
+    (3,9,3,8),(5,13,5,12),(2,13,2,12),(4,13,4,12),
+], 'fusuma','みおくりとうの こべや。',(26,))
 
 # Put required objects in the new wings, not just optional clue and
 # refuge rooms. Swap coordinates/doorway specs so quest and script IDs
@@ -160,7 +230,7 @@ for room in ADDITIONAL_LOCKED_REFUGES:
 # down the local drawing grid. Give each its own north-edge entrance,
 # then orient that grid as a whole in the inn's world. The final wing
 # already extends south. Keeping the local grid intact preserves the
-# exact room topology, wall textures, sight lines and pursuit distances.
+# local room topology and doorway direction.
 STAGE_GATES = tuple(_append_cell(pos,r) for r,pos in enumerate(
     ((2,-1),(10,-1),(15,-1),(34,1)),1))
 # Local direction + this clockwise quarter-turn = world direction.
@@ -379,7 +449,7 @@ for i,room in enumerate(ANNEX_GUEST_ROOMS):
 GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)
 
 # Keep shelter below half the room count in each exploration wing. Spread
-# unlocked closets along both loops and keep them close enough to reach
+# unlocked closets along the routes and keep them close enough to reach
 # from the noisy objectives. Preserve one optional, keyed refuge per wing.
 WING_CLOSETS = {
     1: frozenset((0,18,19,129,131,132,156,159,160,162,163)),
@@ -397,3 +467,22 @@ assert all(room in CLOSETS and REGIONS[room] == i
            for i,room in enumerate(LOCKED_REFUGES,1))
 assert all(room in CLOSETS and REGIONS[room] == i
            for i,room in enumerate(ADDITIONAL_LOCKED_REFUGES,1))
+
+
+def floor_map_names():
+    """Use the same world-order room numbers for the map and dialogue."""
+    from collections import Counter
+    names={}
+    for region in range(5):
+        members=[c for c,r in enumerate(REGIONS) if r==region]
+        raw={c:ARRIVALS[c].removesuffix('。') for c in members}
+        room_names=Counter(raw[c] for c in members if c in ROOM_SPECS)
+        numbers=Counter()
+        for c in sorted(members,key=lambda c:WORLD_CELLS[c][::-1]):
+            name=raw[c]
+            if c in ROOM_SPECS and ('きゃくしつ' in name or room_names[name]>1):
+                key='きゃくしつ' if 'きゃくしつ' in name else name
+                numbers[key]+=1
+                name=f'{name} {numbers[key]}'
+            names[c]=name
+    return names

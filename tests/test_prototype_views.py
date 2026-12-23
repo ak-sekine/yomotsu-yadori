@@ -1067,6 +1067,32 @@ class PrototypeViewTests(unittest.TestCase):
             for c in corridors & EXPANSION_CORRIDORS.keys():
                 self.assertEqual(reachable({c}),corridors-{c})
 
+    def test_wing_corridor_layouts_are_not_rotated_copies(self):
+        from stages import REGIONS, ROOM_SPECS, EXPANSION_CORRIDORS
+        def signature(cells):
+            variants=[]
+            for swap in (False,True):
+                for sx in (-1,1):
+                    for sy in (-1,1):
+                        pts=[(sx*(y if swap else x),sy*(x if swap else y)) for x,y in cells]
+                        l,t=min(x for x,y in pts),min(y for x,y in pts)
+                        variants.append(tuple(sorted((x-l,y-t) for x,y in pts)))
+            return min(variants)
+        for subset in (set(range(len(CELLS)))-ROOM_SPECS.keys(),set(EXPANSION_CORRIDORS)):
+            shapes=[signature([CELLS[c] for c in subset if REGIONS[c]==r]) for r in range(1,5)]
+            self.assertEqual(len(set(shapes)),4,'each exploration route has its own geometry')
+
+    def test_exchange_clues_match_current_map_names(self):
+        from stages import LOCKED_REFUGES, ADDITIONAL_LOCKED_REFUGES, floor_map_names
+        from puzzles import CLUES
+        names=floor_map_names()
+        for i,(a,b) in enumerate(zip(LOCKED_REFUGES,ADDITIONAL_LOCKED_REFUGES)):
+            prefix,first=names[a].rsplit(' ',1)
+            other,second=names[b].rsplit(' ',1)
+            self.assertEqual(prefix,other)
+            self.assertEqual(CLUES[f'ExchangeThanks{i}'][1:3],
+                             (prefix,f'{first}と {second}の かぎだよ。'))
+
     def test_exactly_one_exchange_per_exploration_wing(self):
         from stages import EXCHANGE_GUEST_ROOMS, ANNEX_GUEST_ROOMS, REGIONS
         from puzzles import ROOM_TARGETS, EXCHANGES, TOOL_LABELS

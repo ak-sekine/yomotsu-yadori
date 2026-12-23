@@ -6,7 +6,7 @@ import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_REFUGES
-from stages import ADDITIONAL_LOCKED_REFUGES, REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART
+from stages import ADDITIONAL_LOCKED_REFUGES, REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, floor_map_names
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from boundary_trim import WAIST_Y, ambient_surface, ambient_wall, shade_fixture, shade_door, room_ceiling, room_floor
@@ -1139,23 +1139,6 @@ def floor_map_layout(region):
 def floor_map_windows(width,height):
     return ((x,y) for y in range(max(1,height-FLOOR_ROWS+1))
             for x in range(max(1,width-FLOOR_COLS+1)))
-
-
-def floor_map_names():
-    names = {}
-    for region in range(len(FLOOR_MAP_TITLES)):
-        coords,_=floor_map_layout(region)
-        raw={c:ARRIVALS[c].removesuffix('。') for c in coords}
-        room_names=Counter(raw[c] for c in coords if c in ROOM_SPECS)
-        numbers=Counter()
-        for c in sorted(coords,key=lambda c:coords[c][::-1]):
-            name=raw[c]
-            if c in ROOM_SPECS and ('きゃくしつ' in name or room_names[name]>1):
-                key='きゃくしつ' if 'きゃくしつ' in name else name
-                numbers[key]+=1
-                name=f'{name} {numbers[key]}'
-            names[c]=name
-    return names
 
 
 def floor_map_box(x,y,px,py,step):

@@ -67,11 +67,14 @@ def cell_spans(g,edge,far_kinds):
                     else:
                         kind=edge[at,k]
                         if z>=g['DOOR_FAR_DEPTH']:kind=far_kinds[kind]
-                        out.append((u,v,geo*4+rel,kind))
+                        out.append((u,v,geo*3+min(rel,2),kind))
             visit(c,0,0,0,160)
             assert out[0][0]==0 and out[-1][1]==160 and all(a[1]==b[0] for a,b in zip(out,out[1:]))
             spans[c,d]=out
-    assert len(coords)<64
+    # Three visible faces per cell (front, right, left) rather than
+    # four headings; this leaves room for up to 85 geometry nodes
+    # while keeping each span and key byte-sized.
+    assert len(coords)<=85
     data=[]
     for x,z in coords:
         data.append((*cuts(x,z),coords.get((x-1,z),255),coords.get((x,z+1),255),coords.get((x+1,z),255),int(z>=g['DOOR_FAR_DEPTH'])))

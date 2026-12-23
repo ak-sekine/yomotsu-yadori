@@ -267,13 +267,16 @@ for n,room in enumerate(ANNEX_GUEST_ROOMS):
 requests = (('はらが へった。','おにぎりが たべたい。'),
             ('ひとふろ あびたい。','てぬぐいが ほしい。'),
             ('ねむくて たまらない。','まくらが ほしい。'))
-# Map numbers for the original and additional refuge, in wing order.
-exchange_destinations = (
-    ('きゃくしつ', '1と 10'),
-    ('ちゅうぼうの ものおき', '12と 1'),
-    ('きゅうかんの きゃくしつ', '3と 11'),
-    ('みおくりとうの こべや', '1と 3'),
-)
+# Resolve the actual room numbers rather than leaving stale clues when
+# the architecture changes. Both rooms share the same map label prefix.
+from stages import LOCKED_REFUGES, ADDITIONAL_LOCKED_REFUGES, floor_map_names
+_map_names=floor_map_names()
+exchange_destinations=[]
+for first,second in zip(LOCKED_REFUGES,ADDITIONAL_LOCKED_REFUGES):
+    prefix,a=_map_names[first].rsplit(' ',1)
+    other,b=_map_names[second].rsplit(' ',1)
+    assert prefix==other and a.isdecimal() and b.isdecimal()
+    exchange_destinations.append((prefix,f'{a}と {b}'))
 for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
     assert room == EXCHANGE_GUEST_ROOMS[i]
     wing_room, room_numbers = exchange_destinations[i]

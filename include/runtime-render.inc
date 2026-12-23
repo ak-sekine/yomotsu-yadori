@@ -425,12 +425,19 @@ RuntimeCellStep:
     add hl,de
     ld a,[wCellJobHi]
     ld [hli],a
+    ; Pack the three actually visible faces: front=0,right=1,left=2.
+    ; This supports up to 85 geometry nodes in a one-byte span key.
     ld a,[wCellJobGeo]
+    ld c,a
     add a
-    add a
+    add c
     ld c,a
     ld a,[wCellJobEdge]
-    or c
+    cp 3
+    jr nz,.face
+    dec a
+.face:
+    add c
     ld [hli],a
     ld [hl],b
     ld hl,wCellSpanCount

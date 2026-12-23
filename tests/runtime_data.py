@@ -58,7 +58,7 @@ for c in range(n):
     else:
      k=(rom[wall+edge//2]>>(4*(edge%2)))&15
      if far:k=rom[offset('DemoFarDoorKinds')+k]
-     spans.append((u,v,geo*4+rel,k))
+     spans.append((u,v,geo*3+min(rel,2),k))
   visit(local,0,0,160)
   assert spans[0][0]==0 and spans[-1][1]==160 and all(a[1]==b[0] for a,b in zip(spans,spans[1:]))
   for x in range(20):
