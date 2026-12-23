@@ -59,7 +59,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   place(exit);const heading=(direction+[0,2,3,1,0][get('wMapRegion')])%4;advance(direction);run(30);assert.equal(get('wFacing'),heading,'world heading is continuous returning to the hub');
   assert.equal(get('wMapRegion'),0);assert.equal(get('wReturned'),required);assert.equal(get('wInventory'),required);assert.equal(get('wGhostCount'),0);
  };
- const retry=()=>{set('wState',5);set('wCaughtWait',180);set('wDirty',1);for(let n=0;get('wCaughtWait')||get('wDrawRow')!==18||get('wDirty');n++){assert.ok(n<260);run(1)}press('A');run(30);assert.equal(get('wMapRegion'),0)};
+ const retry=()=>{set('wState',5);set('wCaughtWait',90);set('wDirty',1);for(let n=0;get('wCaughtWait')||get('wDrawRow')!==18||get('wDirty');n++){assert.ok(n<260);run(1)}press('A');run(30);assert.equal(get('wMapRegion'),0)};
  const inspect=(cell,target)=>{place(cell);assert.equal(get('wMenu'),0);seq('A','A');for(let i=0;i<target;i++)press('down');press('A');run(20)};
  const option=i=>{for(let j=0;j<i;j++)press('down');press('A');run(20)};
  const puzzle=(c,t,...options)=>options.forEach(i=>{inspect(c,t);option(i)});

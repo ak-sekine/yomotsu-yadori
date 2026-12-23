@@ -818,8 +818,11 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   // retry text and that mashing any button cannot skip or pause it.
   verifyView(); panelShows('CaughtWait'); run(1); shot('caught-wait');
   const waitStart=val('wCaughtWait');
-  assert.ok(waitStart>=160 && waitStart<=180,'full hold starts at the image swap');
-  keys('A','A','start','select','up','down','left','right','B');
+  assert.ok(waitStart>=70 && waitStart<=90,'full hold starts at the image swap');
+  for (const key of ['A','A','start','select','up','down','left','right','B']) {
+    const set = emu['_set_joyp_' + key];
+    set(e,1); run(2); set(e,0); run(2);
+  }
   assert.equal(val('wState'),5); assert.equal(val('wPaused'),0); assert.equal(val('wFloorOpen'),0);
   assert.ok(val('wCaughtWait')>0); panelShows('CaughtWait');
   // Hold A across the moment the prompt is shown. It must not retry

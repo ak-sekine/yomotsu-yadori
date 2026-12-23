@@ -32,7 +32,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const retryAfterDefeat=()=>{
   // Simulate the defeated state so this test concentrates on SRAM.
   // The real collision, capture audio and lockout are exercised in smoke.cjs.
-  set('wState',5);set('wCaughtWait',180);set('wDirty',1);
+  set('wState',5);set('wCaughtWait',90);set('wDirty',1);
   press('A');assert.equal(get('wState'),5,'early retry is ignored');
   for(let n=0; get('wCaughtWait')||get('wDrawRow')!==18||get('wDirty');n++){
    assert.ok(n<260,'capture prompt appears'); run(1);

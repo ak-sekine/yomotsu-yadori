@@ -73,7 +73,7 @@ DEF START_PATROL_FRAMES EQU 150
 DEF PATROL_STEP_FRAMES EQU 78
 DEF CHASE_STEP_FRAMES EQU 24
 DEF SPOTTED_WAIT_FRAMES EQU 120
-DEF CAUGHT_WAIT_FRAMES EQU 180 ; three seconds after the capture view is visible
+DEF CAUGHT_WAIT_FRAMES EQU 90 ; one and a half seconds after the capture view is visible
 DEF STAMINA_MAX EQU 10
 DEF STAMINA_REST_FRAMES EQU 72
 DEF STAMINA_REGEN_FRAMES EQU 36
@@ -537,7 +537,7 @@ UpdateDemo:
     call HiddenInput
     jr .tick
 CaughtInput:
-    ; Count three seconds from the VBlank that actually commits the
+    ; Count the lockout from the VBlank that actually commits the
     ; capture image, not from the contact while its tiles are uploading.
     ld a,[wDirty]
     and a
