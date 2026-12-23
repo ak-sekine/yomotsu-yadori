@@ -2,7 +2,13 @@
 (() => {
   const BASE = 0xc700;
   const MAGIC = 0x48;
-  const HEART_GAIN = 16;
+  const HEART_GAIN = 5;
+  // Start close to the actual valve sound, not the quiet lead-in.
+  // Retain the recorded pitch and timing of each impact.
+  const HEART_STRIKES = [
+    {start: 0.034, duration: 0.055, body: 0.023},
+    {start: 0.042, duration: 0.050, body: 0.020},
+  ];
   const HEART_CEILING = 0.94;
   const HUB_VERSION = typeof document === 'undefined' ? '' :
     new URL(document.currentScript.src).search;
@@ -183,12 +189,32 @@
       return buffer;
     }
 
+    shapeHeartbeat(context, encoded, rate, cue) {
+      const original = this.decode(context, encoded, rate).getChannelData(0);
+      const {start, duration, body} = HEART_STRIKES[cue];
+      const offset = Math.round(start * rate);
+      const length = Math.round(duration * rate);
+      const buffer = context.createBuffer(1, length, rate);
+      const pcm = buffer.getChannelData(0);
+      pcm.set(original.subarray(offset, offset + length));
+      this.limitHeartbeat(buffer, rate);
+      // A brief fade avoids a click. Apply the decay AFTER limiting,
+      // otherwise the limiter makes the quiet tail loud again.
+      for (let i = 0; i < pcm.length; ++i) {
+        const t = duration * i / (pcm.length - 1);
+        const attack = Math.sin(Math.min(t / 0.003, 1) * Math.PI / 2);
+        const release = Math.cos(Math.max(0, (t - body) / (duration - body)) * Math.PI / 2);
+        pcm[i] *= attack * attack * release * release;
+      }
+      return buffer;
+    }
+
     prepare(context) {
       const samples = window.YOMOTSU_HEART_SAMPLES;
       if (!samples || samples.pcm.length !== 2) return false;
       try {
-        this.buffers = samples.pcm.map(encoded =>
-          this.limitHeartbeat(this.decode(context, encoded, samples.rate), samples.rate));
+        this.buffers = samples.pcm.map((encoded, cue) =>
+          this.shapeHeartbeat(context, encoded, samples.rate, cue));
         this.context = context;
         return true;
       } catch (_) {

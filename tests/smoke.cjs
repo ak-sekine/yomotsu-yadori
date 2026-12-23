@@ -984,24 +984,23 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),1);
   assert.equal(shots.length,1,'first cue plays exactly once');
-  assert.equal(shots[0].outputGain,16,'heartbeat uses the increased playback gain');
+  assert.equal(shots[0].outputGain,5,'heartbeat uses the transient-focused playback gain');
   const assertHeartVolume = (shot, cue) => {
-    const old = Buffer.from(audioEnv.window.YOMOTSU_HEART_SAMPLES.pcm[cue],'base64');
-    const samples = shot.buffer.samples;
-    let oldSquares=0, newSquares=0, peak=0;
-    for(let i=0;i<samples.length;i++) {
-      const original=old.readInt16LE(2*i)/32768;
-      const played=samples[i]*shot.outputGain;
-      oldSquares+=original*original;
-      newSquares+=played*played;
-      peak=Math.max(peak,Math.abs(played));
-      assert.ok(!original || Math.sign(played)===Math.sign(original),'limiting preserves waveform polarity');
+    const source = Buffer.from(audioEnv.window.YOMOTSU_HEART_SAMPLES.pcm[cue],'base64');
+    const samples = shot.buffer.samples, rate = shot.buffer.rate;
+    const offset = Math.round(rate * [0.034,0.042][cue]);
+    const peak = Math.max(...samples.map(x => Math.abs(x * shot.outputGain)));
+    const rms = (lo,hi) => Math.sqrt(samples.slice(lo,hi).reduce(
+      (sum,x) => sum+(x*shot.outputGain)**2,0)/(hi-lo));
+    assert.equal(samples.length,Math.round(rate * [0.055,0.050][cue]),'each strike is roughly half the former length');
+    assert.ok(peak>0.90 && peak<=0.941,'strong but not clipped impact');
+    assert.ok(rms(0,Math.round(rate*0.020))>[0.66,0.60][cue],'strong first 20 ms');
+    assert.ok(rms(samples.length-Math.round(rate*0.010),samples.length)<0.12,'fast decay to silence');
+    assert.ok(Math.abs(samples[0])<1e-6 && Math.abs(samples.at(-1))<1e-6,'no discontinuity at either end');
+    for(let i=1;i<samples.length-1;i++) {
+      const original=source.readInt16LE(2*(i+offset));
+      assert.ok(!original || Math.sign(samples[i])===Math.sign(original),'shaping preserves recorded waveform polarity');
     }
-    assert.ok(Math.sqrt(newSquares/oldSquares)>1.4,'each beat gains at least 40% RMS amplitude');
-    // RMS of the previously deployed, already-limited playback.
-    const previousRms=[0.556563,0.374660][cue];
-    assert.ok(Math.sqrt(newSquares/samples.length)>previousRms*(cue===0?1.17:1.6),'beat is louder than the prior Web mix');
-    assert.ok(peak<=0.941,'boosted heartbeat has headroom and no digital clipping');
   };
   assertHeartVolume(shots[0],0);
   assert.equal(audioChannels(),0,'host renderer suppresses the duplicate native beat');
@@ -1011,7 +1010,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),2);
   assert.equal(shots.length,2,'second cue plays once, on the original game clock');
-  assert.equal(shots[1].outputGain,16);
+  assert.equal(shots[1].outputGain,5);
   assertHeartVolume(shots[1],1);
   assert.notEqual(shots[0].buffer,shots[1].buffer,'beats have separate sample data');
   setVal('wEnemy',0); // sqrt(41) at this player location, still inside the orb range
