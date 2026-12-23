@@ -29,6 +29,16 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(29)};
  const seq=(...s)=>s.forEach(press);
  const diary=()=>seq('A','A','A');
+ const retryAfterDefeat=()=>{
+  // Simulate the defeated state so this test concentrates on SRAM.
+  // The real collision, capture audio and lockout are exercised in smoke.cjs.
+  set('wState',5);set('wCaughtWait',180);set('wDirty',1);
+  press('A');assert.equal(get('wState'),5,'early retry is ignored');
+  for(let n=0; get('wCaughtWait')||get('wDrawRow')!==18||get('wDirty');n++){
+   assert.ok(n<260,'capture prompt appears'); run(1);
+  }
+  press('A');
+ };
  const payload=()=>Buffer.from(Array.from({length:addr('wProgressEnd')-addr('wPuzzleBits')},(_,i)=>read(addr('wPuzzleBits')+i)));
  boot();
  assert.equal(get('wState'),7);
@@ -39,7 +49,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  for(let i=0;i<5;i++)press('A');
  assert.equal(get('wState'),0);assert.equal(get('wLocation'),80);
  // Without saving, a defeat restarts the prologue and clears progress.
- set('wInventory',1);set('wState',5);press('A');
+ set('wInventory',1);retryAfterDefeat();
  assert.equal(get('wState'),4);assert.equal(get('wInventory'),0);
  for(let i=0;i<5;i++)press('A');
  diary();seq('down','A');
@@ -50,8 +60,8 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  diary();press('A');assert.equal(get('wUseExistingSave'),1);
  const save1=readSram();
  assert.equal(save1[0],0x59);
- for(const [key,v] of Object.entries({wInventory:7,wReturned:3,wPuzzleBits:99,wClosetOpened:0,wSupplies:4,wExchangeDone:2,wFacing:1,wState:5}))set(key,v);
- press('A');assert.equal(get('wState'),0);assert.equal(get('wLocation'),80);
+ for(const [key,v] of Object.entries({wInventory:7,wReturned:3,wPuzzleBits:99,wClosetOpened:0,wSupplies:4,wExchangeDone:2,wFacing:1}))set(key,v);
+ retryAfterDefeat();assert.equal(get('wState'),0);assert.equal(get('wLocation'),80);
  assert.deepEqual(payload(),first,'capture rolls back every persisted progression byte');
  assert.equal(get('wFacing'),3,'capture restores the recorded facing');
  boot(save1);seq('down','A');
@@ -75,7 +85,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  save2[0x44]^=0xff;
  boot(save2);seq('down','A');assert.deepEqual(payload(),first,'damaged latest save falls back to the other slot');
  boot(save1);press('A');for(let i=0;i<5;i++)press('A');
- set('wState',5);press('A');assert.equal(get('wState'),4,'new game does not restore an older playthrough on defeat');
+ retryAfterDefeat();assert.equal(get('wState'),4,'new game does not restore an older playthrough on defeat');
  boot(readSram());seq('down','A');assert.deepEqual(payload(),first,'starting again does not erase previous data before recording');
  // Real SRAM passes through the same storage adapter the Web page uses.
  const diaryStorage=require(path.join(root,'build/web/diary-storage.js'));

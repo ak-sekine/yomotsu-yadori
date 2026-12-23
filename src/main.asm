@@ -73,6 +73,7 @@ DEF START_PATROL_FRAMES EQU 150
 DEF PATROL_STEP_FRAMES EQU 78
 DEF CHASE_STEP_FRAMES EQU 24
 DEF SPOTTED_WAIT_FRAMES EQU 120
+DEF CAUGHT_WAIT_FRAMES EQU 180 ; three seconds after the capture view is visible
 DEF STAMINA_MAX EQU 10
 DEF STAMINA_REST_FRAMES EQU 72
 DEF STAMINA_REGEN_FRAMES EQU 36
@@ -98,6 +99,7 @@ wLocation:: ds 1
 wMapRegion:: ds 1 ; current chapter, IDs are chapter-local
 wFacing:: ds 1
 wState:: ds 1
+wCaughtWait:: ds 1 ; count only after the capture image has reached the display
 wIntroPage:: ds 1
 wTitleMessage:: ds 1
 wUseExistingSave:: ds 1
@@ -408,6 +410,7 @@ ResetPrologue:
     ld [wFacing],a
     xor a
     ld [wIntroPage], a
+    ld [wCaughtWait],a
     ld [wHasCrystal],a
     ld [wCrystalFrame],a
     ld [wCrystalHalf],a
@@ -480,6 +483,8 @@ UpdateDemo:
     ld a,[wState]
     cp ST_TITLE
     jp z,TitleInput
+    cp ST_CAUGHT
+    jp z,CaughtInput ; even START/SELECT must not interrupt the capture cue
     ld a,[wFloorOpen]
     and a
     jp nz,FloorInput
@@ -510,8 +515,6 @@ UpdateDemo:
     ret z
     cp ST_HIDE
     jr z, .hidden
-    cp ST_CAUGHT
-    jr z, .retry
     xor a
     ld [wActionNoise],a
     call RecoverStamina
@@ -533,10 +536,34 @@ UpdateDemo:
     call RecoverStamina
     call HiddenInput
     jr .tick
-.retry:
-    ld a, [wJoyPressed]
+CaughtInput:
+    ; Count three seconds from the VBlank that actually commits the
+    ; capture image, not from the contact while its tiles are uploading.
+    ld a,[wDirty]
+    and a
+    ret nz
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    ret nz
+    ld hl,wCaughtWait
+    ld a,[hl]
+    and a
+    jr z,.ready
+    ld a,[wViewActive]
+    cp LOW(DEMO_CAPTURE_VIEW)
+    ret nz
+    ld a,[wViewActive+1]
+    cp HIGH(DEMO_CAPTURE_VIEW)
+    ret nz
+    dec [hl]
+    ret nz
+    jp Refresh ; reveal the A-button instruction, then wait for the swap
+.ready:
+    ; A fresh edge only, after the prompt has reached VRAM. Buttons
+    ; pressed or held while locked are consumed by Input_Update normally.
+    ld a,[wJoyPressed]
     and PAD_A
-    jp nz, RetryStage
+    jp nz,RetryStage
     ret
 
 TickWorld:
@@ -2657,6 +2684,9 @@ Caught:
     xor a
     ld [wFloorOpen],a
     ld [wMenu], a
+    ld [wPaused],a
+    ld a,CAUGHT_WAIT_FRAMES
+    ld [wCaughtWait],a
     ld a, ST_CAUGHT
     ld [wState], a
     call ResetHeartbeatRange
@@ -2754,7 +2784,7 @@ HeartbeatFirst:
     and a
     jr z,.native
     ld a,1
-    jr HeartbeatNotifyHost
+    jr HeartbeatHostStart
 .native:
     ld hl,HeartbeatCurveFirst
     jr HeartbeatStart
@@ -2763,7 +2793,7 @@ HeartbeatSecond:
     and a
     jr z,.native
     ld a,2
-    jr HeartbeatNotifyHost
+    jr HeartbeatHostStart
 .native:
     ld hl,HeartbeatCurveSecond
 HeartbeatStart:
@@ -2787,6 +2817,19 @@ HeartbeatStart:
     ei
     ret
 
+HeartbeatHostStart:
+    ; When the browser takes over during an existing native strike,
+    ; stop the CH3 envelope before issuing the recorded cue. Do not
+    ; emit a separate stop event or cut any other sound channel.
+    push af
+    di
+    xor a
+    ldh [rHeartTAC],a
+    ldh [rHeartIE],a
+    ldh [rAUD3LEVEL],a
+    ld a,$77
+    ldh [rAUDVOL],a
+    pop af
 HeartbeatNotifyHost:
     ld [wHeartHostCue],a
     ld hl,wHeartHostSerial
@@ -2921,6 +2964,8 @@ BuildImage:
     and a
     jr nz,.ordinary
     ld a,[wMenu]
+    cp MENU_DIARY
+    jr z,.subject ; keep the selected desk visible in the diary menu
     cp MENU_PUZZLE_START
     jr nc,.subject
     and a
@@ -3776,6 +3821,10 @@ TextPointer:
     jr z, .intro
     cp ST_CAUGHT
     jr nz,.notCaught
+    ld hl,DemoTextCaughtWait
+    ld a,[wCaughtWait]
+    and a
+    ret nz
     ld hl,DemoTextCaught
     ld a,[wUseExistingSave]
     and a

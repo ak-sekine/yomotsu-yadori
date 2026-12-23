@@ -17,10 +17,12 @@ def main():
     db(out, [(a << 4) | b for a, b in zip(wave[::2], wave[1::2])])
 
     # At 256 envelope steps per second: reach the body in ~12 ms,
-    # then lose energy quickly so the oscillator is heard as a hit.
+    # then lose energy so the oscillator is heard as a hit. The peak is
+    # already the DMG maximum; strengthen the body and decay within the
+    # existing seven-frame separation between the two beats.
     for name, hz, levels in (
-        ("First", 116, [0, 4, 6, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6, 5, 4, 3, 2, 1, 0, 0]),
-        ("Second", 106, [0, 4, 6, 7, 7, 7, 7, 7, 7, 6, 5, 4, 3, 2, 1, 0, 0]),
+        ("First", 116, [0, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 1, 0, 0]),
+        ("Second", 106, [0, 6, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6, 5, 4, 4, 3, 3, 2, 1, 0, 0]),
     ):
         period = 2048 - round(65536 / hz)
         out.append(f"HeartbeatCurve{name}:")

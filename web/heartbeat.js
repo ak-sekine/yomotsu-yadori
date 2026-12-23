@@ -2,7 +2,7 @@
 (() => {
   const BASE = 0xc700;
   const MAGIC = 0x48;
-  const HEART_GAIN = 4;
+  const HEART_GAIN = 16;
   const HEART_CEILING = 0.94;
   const HUB_VERSION = typeof document === 'undefined' ? '' :
     new URL(document.currentScript.src).search;
@@ -160,12 +160,12 @@
     }
 
     // Raise the body of the existing recordings without clipping their peaks.
-    // Look ahead 3 ms and release over about 5 ms; a smooth gain envelope
+    // Look ahead 0.75 ms and release over about 2.5 ms; a smooth gain envelope
     // retains the low-frequency waveform rather than hard-clipping it.
     limitHeartbeat(buffer, rate) {
       const pcm = buffer.getChannelData(0);
-      const radius = Math.max(1, Math.round(rate * 0.003));
-      const release = 1 - Math.exp(-1 / (rate * 0.005));
+      const radius = Math.max(1, Math.round(rate * 0.00075));
+      const release = 1 - Math.exp(-1 / (rate * 0.0025));
       const peaks = new Float32Array(pcm.length);
       for (let i = 0; i < pcm.length; ++i) {
         let peak = 0;
@@ -246,5 +246,6 @@
       this.lastOutput = '録音';
     }
   }
+  GameHeartbeat.heartGain = HEART_GAIN;
   window.GameHeartbeat = GameHeartbeat;
 })();

@@ -1317,7 +1317,7 @@ def generate(out):
         mat=[
             [edge(1,1)]+[edge(1,0)]*18+[edge(1,1,right=True)],
             *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(TEXT_LINES*2)]),
-            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Caught','HubMapFound') or name.startswith('Intro')))],
+            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Caught','CaughtNoSave','HubMapFound') or name.startswith('Intro')))],
         ]
         for r,line in enumerate(lines):
             i=1
@@ -1656,7 +1656,7 @@ def generate(out):
         return result+[0x7f]
     def text_panel(name,slots):
         data=captions[name]
-        return [int(name in ('Caught','HubMapFound') or name.startswith('Intro'))]+[
+        return [int(name in ('Caught','CaughtNoSave','HubMapFound') or name.startswith('Intro'))]+[
             b for i in range(TEXT_LINES) for b in
             text_line(data[(1+2*i)*cols:(3+2*i)*cols],slots)]
     mark1,mark2 = [shared[glyph(MARKS[ch])] for ch in ('\u3099','\u309a')]

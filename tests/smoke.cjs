@@ -331,7 +331,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const targets = mapWord('MapRoomSubjectViews',2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
     const apparatusMenu = val('wMenu') === 37 + roomCount + val('wPuzzleId');
-    let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu) && !val('wPaused')
+    const diaryMenu = val('wMenu') === 37 + roomCount + 1;
+    let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu || diaryMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
     if(subject && val('wMapRegion')===4 && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
     // Opening conversation uses the existing host target portrait,
@@ -453,7 +454,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   }
   assert.equal(val('wFacing'),2);
   assert.equal(val('wGhostMode'),0,'the hub starts safe');
-  inspect(0); run(24); panelShows('Diary',1);
+  inspect(0); run(24); panelShows('Diary',1); verifyView();
+  assert.equal(val('wRoomSubject'),1,'desk art remains visible while choosing whether to record');
+  assert.equal(val('wPopupFlag'),1,'the diary choices overlay the desk inspection picture');
+  shot('diary-desk-choices');
   press('A'); run(24); panelShows('DiarySaved');
   for (const [target,text] of [[1,'Screen'],[3,'Scroll']]) {
     check(80,target); panelShows(text); verifyView();
@@ -476,6 +480,13 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostCount:1,wGhostMode2:0,wGhostWarn2:0,wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
         wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
+  };
+
+  const waitCaughtReady = () => {
+    for(let n=0;val('wCaughtWait') || val('wDrawRow')!==viewRows+textRows || val('wDirty');n++){
+      assert.ok(n<260,'capture prompt becomes ready'); run(1);
+    }
+    assert.equal(val('wState'),5);
   };
 
   // SELECT opens a floor map without moving the player. The cursor
@@ -654,7 +665,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wState'),5,'capture still occurs while viewing the map');
   assert.equal(val('wFloorOpen'),0,'capture dismisses the map');
   assert.equal(val('wFloorRendering'),0,'the map overlay is no longer rendering');
-  press('A'); run(36); // Dismiss the capture screen and stop its sound.
+  waitCaughtReady(); press('A'); run(36); // Dismiss the capture screen and stop its sound.
 
   // Button-driven room noise: LFSR seed 2 gives a hearing roll of 1;
   // seed 113 gives a miss. The warning leaves time to react even nearby.
@@ -788,6 +799,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wSpiritActive'),0);
   background();
   assert.deepEqual(spiritOam(),Buffer.alloc(24),'all ghost sprites are actually cleared before the capture screen is committed');
+  waitCaughtReady();
   press('A'); run(30);
   assert.equal(val('wLocation'),80,'capture restores the diary in the first guest room');
   assert.equal(read(0xff26)&8,0,'capture impact stops on retry');
@@ -795,6 +807,30 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   panelShows('Arrival80');
   background();
   assert.deepEqual(spiritOam(),Buffer.alloc(24),'retry leaves no stale ghost for the next crystal-ball view');
+
+  // The preceding OAM stress test deliberately changes upload counters.
+  // Exercise the new lockout again from an ordinary, unmodified capture.
+  setupGhost(25,26,1,25,245,1);
+  run(30); verifyView();
+  setVal('wEnemy',25); run(1);
+  assert.equal(val('wState'),5);
+  // Once the close-up is visible, confirm the first message has no
+  // retry text and that mashing any button cannot skip or pause it.
+  verifyView(); panelShows('CaughtWait'); run(1); shot('caught-wait');
+  const waitStart=val('wCaughtWait');
+  assert.ok(waitStart>=160 && waitStart<=180,'full hold starts at the image swap');
+  keys('A','A','start','select','up','down','left','right','B');
+  assert.equal(val('wState'),5); assert.equal(val('wPaused'),0); assert.equal(val('wFloorOpen'),0);
+  assert.ok(val('wCaughtWait')>0); panelShows('CaughtWait');
+  // Hold A across the moment the prompt is shown. It must not retry
+  // until released and pressed again, even after the image is ready.
+  emu._set_joyp_A(e,1);
+  waitCaughtReady(); panelShows('Caught'); run(1); shot('caught-ready');
+  run(12); assert.equal(val('wState'),5,'held A cannot dismiss ready capture');
+  emu._set_joyp_A(e,0); run(2);
+  press('A'); run(30);
+  assert.equal(val('wState'),0);
+  assert.equal(val('wLocation'),80);
 
   const setPulse = (frames=0) => {
     setVal('wCrystalFrame',frames);
@@ -945,7 +981,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),1);
   assert.equal(shots.length,1,'first cue plays exactly once');
-  assert.equal(shots[0].outputGain,4,'heartbeat uses the increased playback gain');
+  assert.equal(shots[0].outputGain,16,'heartbeat uses the increased playback gain');
   const assertHeartVolume = (shot, cue) => {
     const old = Buffer.from(audioEnv.window.YOMOTSU_HEART_SAMPLES.pcm[cue],'base64');
     const samples = shot.buffer.samples;
@@ -960,8 +996,8 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     }
     assert.ok(Math.sqrt(newSquares/oldSquares)>1.4,'each beat gains at least 40% RMS amplitude');
     // RMS of the previously deployed, already-limited playback.
-    const previousRms=[0.46523,0.27382][cue];
-    assert.ok(Math.sqrt(newSquares/samples.length)>previousRms*1.15,'beat is louder than the prior Web mix');
+    const previousRms=[0.556563,0.374660][cue];
+    assert.ok(Math.sqrt(newSquares/samples.length)>previousRms*(cue===0?1.17:1.6),'beat is louder than the prior Web mix');
     assert.ok(peak<=0.941,'boosted heartbeat has headroom and no digital clipping');
   };
   assertHeartVolume(shots[0],0);
@@ -972,7 +1008,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   hostTick();
   assert.equal(val('wHeartHostCue'),2);
   assert.equal(shots.length,2,'second cue plays once, on the original game clock');
-  assert.equal(shots[1].outputGain,4);
+  assert.equal(shots[1].outputGain,16);
   assertHeartVolume(shots[1],1);
   assert.notEqual(shots[0].buffer,shots[1].buffer,'beats have separate sample data');
   setVal('wEnemy',0); // sqrt(41) at this player location, still inside the orb range
@@ -1277,8 +1313,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(currentView(),hiddenView(0)+1,'a patrol entering later also appears');
   press('A'); run(24);
   assert.equal(val('wState'),5,'coming out on the same tile applies normal contact');
-  panelShows('Caught');
-  verifyView(); verifyCrystal(); shot('caught-closet-closeup');
+  verifyView(); panelShows('CaughtWait'); verifyCrystal(); shot('caught-closet-closeup');
 
   setupGhost(0,68,1,68,80,4);
   setVal('wFacing',2); setVal('wGhostSearchCount',0); run(20);
@@ -1328,11 +1363,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   const occupied=hiddenView(14)+1;
   assert.equal(val('wViewActive')+(read(symbol('wViewActive')+1)<<8),occupied,'secondary ghost visible through closet gap');
   press('A'); run(24); assert.equal(val('wState'),5,'emerging with second ghost present causes capture');
-  press('A'); run(24); assert.equal(val('wGhostCount'),0,'retry removes both ghosts');
+  waitCaughtReady(); press('A'); run(24); assert.equal(val('wGhostCount'),0,'retry removes both ghosts');
   setupGhost(30,29,1,30,1,2); run(24);
-  panelShows('Caught');
-  verifyView(); verifyCrystal(); shot('caught-corridor-closeup');
-  setVal('wReturned',1); setVal('wInventory',3); press('A');
+  verifyView(); panelShows('CaughtWait'); verifyCrystal(); shot('caught-corridor-closeup');
+  setVal('wReturned',1); setVal('wInventory',3); waitCaughtReady(); press('A');
   assert.equal(val('wLocation'),80);
   assert.equal(val('wInventory'),0,'retry restores the inventory from the diary');
   assert.equal(val('wReturned'),0,'post-save chapter returns are also undone');
@@ -1563,14 +1597,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   run(35); hostTick();
   assert.equal(shots.at(-1),capture,'waiting on the capture screen never restarts the cue');
   assert.notEqual(capture.stopped,true,'stopping heartbeat never cuts off cue C');
-  press('A'); hostTick();
+  waitCaughtReady(); press('A'); hostTick();
   assert.equal(capture.stopped,true,'restarting stops the old capture cue');
   setupGhost(30,29,1,30,1,2); run(24);
   hostTick(); hostTick();
   assert.equal(rend.capturePlays,2,'another capture triggers one fresh cue');
   rend.step(null,null); hostTick();
   assert.equal(rend.capturePlays,2,'foreground resume never replays the capture');
-  press('A'); hostTick();
+  waitCaughtReady(); press('A'); hostTick();
   setVal('wCaughtHostEnabled',0);
 
   console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the ritual route without exchanges runs in exchanges.cjs.');

@@ -1,4 +1,4 @@
-// Package the exact game samples as standard PCM WAV for direct playback,
+// Package the exact game samples and playback gain as standard PCM WAV,
 // independently of the emulator or Web Audio context.
 (() => {
   const players = [
@@ -25,7 +25,27 @@
     view.setUint16(34, 16, true);
     tag(36, 'data');
     view.setUint32(40, frames * 2, true);
-    const clips = samples.pcm.map(b => Uint8Array.from(atob(b), c => c.charCodeAt(0)));
+    let clips = samples.pcm.map(b => Uint8Array.from(atob(b), c => c.charCodeAt(0)));
+    if (samples === window.YOMOTSU_HEART_SAMPLES && window.GameHeartbeat) {
+      // Use the real game's decoder/limiter; the comparison WAV must
+      // not be quieter than the actual in-game sample.
+      const heart = new window.GameHeartbeat(null, null);
+      const context = {createBuffer: (_, length, rate) => {
+        const pcm = new Float32Array(length);
+        return {getChannelData: () => pcm};
+      }};
+      if (heart.prepare(context)) {
+        clips = heart.buffers.map(buffer => {
+          const pcm = buffer.getChannelData(0);
+          const bytes = new Uint8Array(pcm.length * 2);
+          const samplesView = new DataView(bytes.buffer);
+          for (let i = 0; i < pcm.length; ++i) {
+            samplesView.setInt16(i * 2, Math.round(pcm[i] * window.GameHeartbeat.heartGain * 32767), true);
+          }
+          return bytes;
+        });
+      }
+    }
     for (let pair = 0; pair < 3; ++pair) {
       const offset = 0.05 + pair * 0.62;
       for (let beat = 0; beat < 2; ++beat) {
