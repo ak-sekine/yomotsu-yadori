@@ -269,10 +269,10 @@ for home,stage,need in GATES:
     PORTALS[home] = (*stage,need)
     PORTALS[stage] = (*home,0)
 SPAWNS = (255,5,10,16,95)
-CLOSETS = {0:2,5:0,9:2,14:0,16:2,97:2,HUB_GUEST_WEST:0,HUB_GUEST_EAST:0, **{i:0 for i in range(18,25)}, **EXPANSION_CLOSETS}
-for room in RELOCATED_ROOMS:
-    if room in CLOSETS:
-        CLOSETS[room] = _opposite_door(room)
+# Derive every cupboard wall from the final room/door coordinates, including
+# the original rooms. Entry remains fixed on its mapped corridor edge.
+CLOSETS = {room: _opposite_door(room) for room in
+           (0,5,9,14,16,97,HUB_GUEST_WEST,HUB_GUEST_EAST,*range(18,25),*EXPANSION_CLOSETS)}
 # Decorations are attached to a particular map cell and wall direction.
 # Each window belongs to the same solid wall from every camera angle.
 SHOJI_EDGES = {

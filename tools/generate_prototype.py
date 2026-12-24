@@ -315,11 +315,11 @@ def wall_for(cell, start):
     return next((d % 4 for d in range(start, start+4)
                  if neighbor(CELLS[cell], d) == NO_CELL), None)
 
-PROP_FACES = {cell: wall_for(cell, 0) for cell in PROPS}
-HIDE_FACES = {cell: wall_for(cell, start) for cell, start in CLOSETS.items()}
-for cell in CLOSETS.keys() & PROPS.keys():
-    if HIDE_FACES[cell] == PROP_FACES[cell]:
-        HIDE_FACES[cell] = wall_for(cell, HIDE_FACES[cell]+1)
+HIDE_FACES = dict(CLOSETS)
+assert all(neighbor(CELLS[cell],d)==NO_CELL for cell,d in HIDE_FACES.items())
+PROP_FACES = {cell: next((d for d in range(4)
+                        if neighbor(CELLS[cell],d)==NO_CELL and d!=HIDE_FACES.get(cell)), None)
+              for cell in PROPS}
 assert all(d is not None for d in (*PROP_FACES.values(), *HIDE_FACES.values()))
 ART = {(c,PROP_FACES[c]):wall_art(kind) for c,(_,kind) in PROPS.items()}
 ART.update({(c,d):wall_art('closet') for c,d in HIDE_FACES.items()})

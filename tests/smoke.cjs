@@ -1213,21 +1213,22 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostGoal'),32);
   face(1); press('up');
   assert.equal(val('wLocation'),19);
-  assert.equal(roomExit(19),3,'side-wall fixture room opens west');
-  assert.equal(closetFacing(19),2,'its north-wall closet looks south');
-  face(0); run(40); shot('closet-wood-front');
+  assert.equal(roomExit(19),3,'room opens west');
+  assert.equal(closetFacing(19),3,'its east-wall closet looks west toward the door');
+  face(1); run(40); shot('closet-wood-front');
   hideInCloset();
-  assert.equal(val('wFacing'),2,'the hero turns to look outward from the closet');
-  compassShows(2);
-  run(145);
+  assert.equal(val('wFacing'),3,'the hero turns to look outward from the closet');
+  run(24); // allow the new hidden scene and compass to finish drawing
+  compassShows(3);
+  run(121);
   assert.equal(val('wState'),3,'do not emerge automatically during a remote search');
   assert.equal(val('wGhostMode'),4,'the ghost still checks its assigned search locations');
   panelShows('Hidden'); verifyCrystal(); shot('closet-orb');
   press('A'); run(24);
   assert.equal(val('wState'),2);
   panelShows('RecoveredSearching');
-  assert.equal(val('wFacing'),2,'emerging still faces south, not the doorway or old direction');
-  compassShows(2);
+  assert.equal(val('wFacing'),3,'emerging faces the doorway, away from the closet');
+  compassShows(3);
   keys('A'); run(24); panelShows('RoomCommands',0);
   press('B'); leaveRoom(); run(24);
   assert.equal(val('wLocation'),36,'the room exit is usable again');
@@ -1260,17 +1261,17 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wFacing'),closetFacing(0),'emerging faces away from the closet');
   verifyCrystal();
 
-  // Check a real perpendicular doorway: the same west-side ghost moves
-  // from left on the north-facing view to right on the south-facing view.
+  // Check a west-opening room: the west-side ghost moves from left
+  // on the north-facing view to straight ahead while hiding.
   setupGhost(19,36,1,19,235,3);
   face(0); run(24);
   checkBrightOrb(5);
   hideInCloset(); run(24);
   assert.equal(val('wState'),3);
-  checkBrightOrb(10); compassShows(2); shot('closet-side-orb');
+  checkBrightOrb(3); compassShows(3); shot('closet-side-orb');
   press('A'); run(24);
-  checkBrightOrb(10); compassShows(2);
-  assert.equal(val('wFacing'),2);
+  checkBrightOrb(3); compassShows(3);
+  assert.equal(val('wFacing'),3);
 
   // The ghost can enter the room without seeing or catching the covered
   // player. The crystal warns in all four quadrants at the fastest rate.

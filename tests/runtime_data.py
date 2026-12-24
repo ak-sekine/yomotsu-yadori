@@ -36,6 +36,14 @@ def map_array(region,name):
  b=offset('MapData'+str(region))
  return b+(sym['MapOverlayEnd'][1] if name=='MapWallKinds' else sym[name][1])-sym['MapOverlay'][1]
 n=word(offset('DemoGlobalCellCount'));diff=[];nd=0;maxprivate=0
+closets=0
+for c in range(n):
+ r=rom[offset('DemoGlobalRegions')+c];local=rom[offset('DemoGlobalToLocal')+c]
+ facing=rom[map_array(r,'MapClosetFacing')+local]
+ if facing!=255:
+  assert facing==rom[map_array(r,'MapRoomExits')+local], (c,facing)
+  closets+=1
+assert closets==42, closets
 for c in range(n):
  r=rom[offset('DemoGlobalRegions')+c];local=rom[offset('DemoGlobalToLocal')+c]
  sight=map_array(r,'MapSightNeighbors');wall=map_array(r,'MapWallKinds')

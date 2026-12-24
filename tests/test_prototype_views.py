@@ -972,6 +972,24 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertEqual(TRACE(tuple(WALLS(c,d)),79)[:2], (c,d))
                 self.assertIn(3, RENDER(c,d).crop((45,15,115,47)).tobytes(), 'door has visible art')
 
+    def test_all_closets_are_opposite_the_actual_doorway(self):
+        from stages import CLOSETS, ROOM_SPECS, AT
+        g=MODEL
+        self.assertEqual(len(CLOSETS),42)
+        for cell,(entry,kind) in ROOM_SPECS.items():
+            door=g['doorway_heading'](cell)
+            fixtures=g['room_fixtures'](cell)
+            with self.subTest(cell=cell):
+                self.assertEqual([k for d,k in fixtures if d==door],[kind])
+                self.assertIn((AT[entry],door^2),g['DOOR_ART'])
+                self.assertEqual(len({d for d,_ in fixtures}),len(fixtures))
+                if cell in CLOSETS:
+                    self.assertEqual(CLOSETS[cell],door^2)
+                    self.assertEqual(g['HIDE_FACES'][cell],door^2)
+                    self.assertIn((door^2,'closet'),fixtures)
+                else:
+                    self.assertNotIn('closet',[k for _,k in fixtures])
+
     def test_wooden_door_keeps_the_photographed_slab(self):
         from collections import Counter
         from photo_art import wooddoor
