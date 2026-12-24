@@ -196,7 +196,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  assert.equal(get('wRoomSubject'),4,'the emptied box still uses the wooden box art');
 
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
- lorePanel(188,2,'LoreNewGhosts');lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
+ lorePanel(6,0,'ReadKitchen');lorePanel(188,2,'LoreNewGhosts');lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
  checkRefuge(1,189,10,3,216,84,1,1);
  inspect(9,0);use(10,5,2);inspect(7,3);
  puzzle(8,0,0);use(8,7,0);puzzle(8,0,0);use(8,5,0);assert.equal(get('wInventory'),3);

@@ -235,7 +235,7 @@ for _room,(_region,_section,_label) in EXPANSION_ROOMS.items():
 
 # Each wing has exactly one trade. Other resident conversations
 # offer route or apparatus hints without granting tools or changing state.
-from stages import ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, EXCHANGE_GUEST_ROOMS
+from stages import ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, EXCHANGE_GUEST_ROOMS, floor_map_names
 EXCHANGES = (
     (126,127,'おにぎり','へやの かぎ','wClosetKeys',0),
     (216,10,'てぬぐい','へやの かぎ','wClosetKeys',1),
@@ -248,7 +248,7 @@ TOOL_LABELS += tuple(e[2] for e in EXCHANGES) + NEW_REWARDS
 ordinary_guest_hints = {
     1: ('「まるの ふだは',' ひきだしの なかだ。',' とめぐを おくへ おしな」'),
     2: ('「かぎばこは このさきだ。',' まるの ふだで おおいを',' はずせるらしい」'),
-    3: ('「びんを さがすなら',' ひがしの ものおきだ。',' つかう まえに すすぎな」'),
+    3: ('「びんを さがすなら', f' {floor_map_names()[9].split()[-1]}ばんの ものおきだ。',' つかう まえに すすぎな」'),
     5: ('「あぶらの そうこは',' いちばん おくだ。',' きれいな びんで くみな」'),
     6: ('「とだなの ひもは',' しろ、くろの じゅんだ。',' おおきい おもりも いる」'),
     7: ('「しんを きる つくえは',' ひがしの きゃくしつだ。',' ひとゆびの ながさに しな」'),
@@ -269,7 +269,7 @@ requests = (('はらが へった。','おにぎりが たべたい。'),
             ('ねむくて たまらない。','まくらが ほしい。'))
 # Resolve the actual room numbers rather than leaving stale clues when
 # the architecture changes. Both rooms share the same map label prefix.
-from stages import LOCKED_REFUGES, ADDITIONAL_LOCKED_REFUGES, floor_map_names
+from stages import LOCKED_REFUGES, ADDITIONAL_LOCKED_REFUGES
 _map_names=floor_map_names()
 exchange_destinations=[]
 for first,second in zip(LOCKED_REFUGES,ADDITIONAL_LOCKED_REFUGES):

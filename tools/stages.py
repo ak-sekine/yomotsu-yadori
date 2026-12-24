@@ -174,7 +174,7 @@ _custom_annex(2,7,kitchen,[
     (6,11,5,11),(2,13,1,13),(6,7,5,7),(1,6,2,6),
     (2,14,1,14),(5,14,6,14),(6,16,5,16),(0,17,1,17),
     (2,16,1,16),(4,15,5,15),(2,19,2,18),(5,19,5,18),
-], 'wooddoor','ちゅうぼうの ものおき。',(22,22))
+], 'wooddoor','ものおき。',(22,22))
 
 
 # Old wing: a staggered, irregular passage; sight lines change repeatedly,
@@ -486,3 +486,7 @@ def floor_map_names():
                 name=f'{name} {numbers[key]}'
             names[c]=name
     return names
+
+# Resolve the bottle clue from its actual room number, including after renumbering.
+_bottle_room = floor_map_names()[9].split()[-1]
+TEXT['ReadKitchen'] = (*TEXT['ReadKitchen'][:3], f' びんは {_bottle_room}ばんの ものおきに」')

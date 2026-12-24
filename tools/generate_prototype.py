@@ -1260,7 +1260,8 @@ def generate(out):
     digit_slot={tile_id:i for i,tile_id in enumerate(digit_tiles)}
     # Numbered captions are shown only on the corresponding subject view.
     # Reserve the same private slots in all four viewing directions.
-    numbered_subjects={'SocketDescription':(5,'keybox'), 'ReadLaundry':(3,'note-desk')}
+    numbered_subjects={'SocketDescription':(5,'keybox'), 'ReadLaundry':(3,'note-desk'),
+                       'ReadKitchen':(6,'note-desk'), 'LoreOldHint3':(186,'note-desk')}
     numbered_caption_slots={}
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
@@ -1652,7 +1653,7 @@ def generate(out):
     room_target_panels = {"MatchKeyCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset","ItemKey"}
     for name,data in captions.items():
         if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text and name not in tool_rows and name not in floor_panels:
-            parts += [f'DemoText{name}:',db(text_panel(name,shared))]
+            parts += [f'DemoText{name}:',db(text_panel(name,{**shared,**numbered_caption_slots.get(name,{})}))]
     cols = VIEW_WIDTH//TILE_SIZE
     parts += ['DemoSpottedRow:',db(text_line(captions['SpottedWarning'][7*cols:9*cols],shared)),
               f'ASSERT TOOL_COUNT == {len(TOOL_LABELS)}','DemoToolRows:',

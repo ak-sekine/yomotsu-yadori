@@ -131,6 +131,18 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertNotIn('きゃくの いる へや',names[216])
         self.assertTrue(names[216].startswith('きゃくしつ '))
 
+    def test_kitchen_storage_room_names_and_clues(self):
+        from stages import REGIONS, ROOM_SPECS, ARRIVALS, TEXT, floor_map_names
+        from puzzles import CLUES
+        names=floor_map_names()
+        rooms=[c for c in ROOM_SPECS if REGIONS[c]==2 and 'ものおき' in ARRIVALS[c]]
+        self.assertEqual(len(rooms),14)
+        self.assertTrue(all(ARRIVALS[c]=='ものおき。' for c in rooms))
+        self.assertEqual(sorted(int(names[c].split()[-1]) for c in rooms),list(range(1,15)))
+        number=names[9].split()[-1]
+        self.assertIn(f'{number}ばんの ものおき',TEXT['ReadKitchen'][-1])
+        self.assertIn(f'{number}ばんの ものおき',CLUES['LoreOldHint3'][2])
+
     def test_floor_maps_cover_the_inn_and_fit_the_display(self):
         names=MODEL['floor_map_names']()
         self.assertEqual(len(names),len(CELLS))
