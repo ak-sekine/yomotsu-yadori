@@ -592,7 +592,8 @@ def subject_art(subject):
 
     # Simple articles use photographic silhouettes; puzzle props below
     # keep the readable marks, knobs and fittings over the photo base.
-    prop_sizes={'tray':(64,27), 'linen-basket':(57,34), 'weight':(30,38),
+    prop_sizes={'tray':(64,27), 'linen-basket':(57,34), 'comb-basket':(57,34),
+                'soap-basket':(57,34), 'key-basket':(57,34), 'weight':(30,38),
                 'bells':(65,42), 'windbreak':(62,42), 'altar':(54,48),
                 'wick':(61,23), 'weight-box':(61,41)}
     if subject in prop_sizes:

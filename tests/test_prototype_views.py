@@ -131,6 +131,19 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertNotIn('きゃくの いる へや',names[216])
         self.assertTrue(names[216].startswith('きゃくしつ '))
 
+    def test_baskets_distinguish_towel_soap_and_nonessential_objects(self):
+        from puzzles import ROOM_TARGETS, TOOL_LABELS, EXCHANGES, CLUES
+        self.assertEqual(TOOL_LABELS[6],'てぬぐい')
+        self.assertEqual(EXCHANGES[1][2],'せっけん')
+        self.assertEqual(ROOM_TARGETS[7][3],('かご','TakeCloth','linen-basket'))
+        self.assertEqual(ROOM_TARGETS[10][3],('かご','ExchangePickup1','soap-basket'))
+        self.assertEqual(ROOM_TARGETS[3][3],('かご','TakeDrawerKey','key-basket'))
+        self.assertTrue(all(art=='comb-basket' for targets in ROOM_TARGETS.values()
+                            for _,action,art in targets if action=='Cloth'))
+        self.assertIn('てぬぐい', ''.join(CLUES['FilterClue']))
+        self.assertIn('せっけん', ''.join(CLUES['ExchangeAsk1']))
+        self.assertNotIn('ぬの', ''.join(CLUES['Cloth']))
+
     def test_kitchen_storage_room_names_and_clues(self):
         from stages import REGIONS, ROOM_SPECS, ARRIVALS, TEXT, floor_map_names
         from puzzles import CLUES
@@ -1018,7 +1031,7 @@ class PrototypeViewTests(unittest.TestCase):
                 labels=[entry[0] for entry in targets]
                 self.assertEqual(len(set(labels)),4)
                 self.assertFalse(any('メモ' in label or 'の ふだ' in label or label in (
-                    'あきびん','あぶらを こす ぬの','おおきい おもり','とうろうの しん',
+                    'あきびん','てぬぐい','せっけん','おおきい おもり','とうろうの しん',
                     'やどちょう','やどの ちず','おくりびの おふだ') for label in labels))
         cases=((0,1,'ゆのみ','Cup','teacup'),
                (18,1,'つくえ','KnobClue','note-desk'),
@@ -1029,7 +1042,7 @@ class PrototypeViewTests(unittest.TestCase):
                (5,3,'ゆのみ','Cup','teacup'),
                (0,3,'しょうじ','Screen','shoji'),
                (9,0,'とだな','TakeBottle','bottle-cabinet'),
-               (10,3,'かご','ExchangePickup1','linen-basket'),
+               (10,3,'かご','ExchangePickup1','soap-basket'),
                (14,0,'つくえ','PrepareWick','wick-desk'),
                (24,1,'どうぐばこ','TakeWeight','weight-box'))
         for room,index,label,handler,art in cases:

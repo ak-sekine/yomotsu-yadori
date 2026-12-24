@@ -101,6 +101,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   assert.equal(get('wClosetOpened')&secondMask,0);
   if(!verifyClosets)return;
   inspect(localId(source),sourceTarget);
+  if(i===1){use(8,12,0);assert.equal(held(1),1,'soap cannot be used as a filter');}
   trade(i,localId(guest));
   assert.equal(get('wClosetKeys')&mask,mask,'exchange gives the refuge key');
   assert.equal(get('wExchangeRewards'),0,'exchange grants no essential key');
@@ -199,6 +200,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  lorePanel(6,0,'ReadKitchen');lorePanel(188,2,'LoreNewGhosts');lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
  checkRefuge(1,189,10,3,216,84,1,1);
  inspect(9,0);use(10,5,2);inspect(7,3);
+ use(localId(216),7,0);assert.equal(get('wSupplies')&1,1,'guest does not take the essential towel');
  puzzle(8,0,0);use(8,7,0);puzzle(8,0,0);use(8,5,0);assert.equal(get('wInventory'),3);
 
  returnHub(localId(319),0,3);enter(3,85,3,3);

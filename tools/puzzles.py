@@ -8,8 +8,8 @@ PUZZLES = (
     ('ひきだし', ('うえ','まんなか','した'), (1,), ('まんなかの ひきだしに','まるの ふだが あった。')),
     ('ふだうけ', ('まる','さんかく','しかく'), (0,), ('まるの ふだを さした。','かぎばこの おおいが はずれた。')),
     ('かぎばこの つまみ', ('ひだり','まんなか','みぎ'), (0,2,1), ('かぎばこの ふたが あいた。',)),
-    ('そそぎぐちの ふた', ('ふたを はずす',), (0,), ('ねじの ふたを はずした。','ぬのを はさめそうだ。')),
-    ('あぶらの こしき', ('ぬの','いた','かみ'), (0,), ('ぬのを こしきに しいた。',)),
+    ('そそぎぐちの ふた', ('ふたを はずす',), (0,), ('ねじの ふたを はずした。','てぬぐいを はさめそうだ。')),
+    ('あぶらの こしき', ('てぬぐい','いた','かみ'), (0,), ('てぬぐいを こしきに しいた。',)),
     ('おもい とだな', ('もちあげる',), (0,), ('とだなを もちあげた。','なかに かぎが みえる。')),
     ('しんを きる', ('ながさを そろえる',), (0,), ('しんを きりそろえた。',)),
     ('しょうじを あける', ('ひらく',), (0,), ('ひがしの しょうじを あけた。','かぜが にしへ ぬけていく。')),
@@ -26,7 +26,7 @@ PUZZLES = (
     ('おもい たな', ('もういちど ずらす',), (0,), ('たなを もうすこし ずらした。','しまの はこに てが とどく。')),
 )
 TOOL_LABELS = ('マッチ', 'とうゆ', 'とうろう', 'はこの かぎ', 'あきびん',
-               'とうろうの しん', 'あぶらを こす ぬの', 'おおきい おもり', 'まるの ふだ', 'くらの かぎ')
+               'とうろうの しん', 'てぬぐい', 'おおきい おもり', 'まるの ふだ', 'くらの かぎ')
 CLUES = {
     'StoreKeyReady': ('おもりを かけた。','とだなの とびらが あいた。'),
     'GotStoreKey': ('くらの かぎを とった。',),
@@ -51,8 +51,8 @@ CLUES = {
     'SocketDescription': ('かぎばこに まるい あなが ある。','そばに ふだが ある。',
                           '「まるの ふだは',' 16ばんの きゃくしつに」'),
     'CoverOpen': ('まるの ふだを さした。','かぎばこの おおいが はずれた。'),
-    'GotCloth': ('かごの なかに','あぶらを こせそうな','ぬのが あった。','ぬのを とった。'),
-    'FilterReady': ('そそぎぐちに ぬのを はさんだ。',),
+    'GotCloth': ('かごの なかに','きれいな てぬぐいが あった。','てぬぐいを とった。'),
+    'FilterReady': ('そそぎぐちに てぬぐいを はさんだ。',),
     'GotWeight': ('どうぐばこの なかに','おおきい おもりが あった。','おもりを とった。'),
     'UseBottleHere': ('やまの しるしの かめだ。','きれいな びんで くめそうだ。'),
     'UseBottleRinse': ('おけに みずが はってある。','びんを すすげそうだ。'),
@@ -75,7 +75,7 @@ CLUES = {
     'KnobClue': ('つくえの なかに メモが ある。','「つまみは ひだり、みぎ、','さいごに まんなか」',),
     'GuestBox': ('「しまの はこに マッチ。','かぎが なければ あかない」',),
     'PipeClue': ('しょうじの さんに メモが ある。','「かめの そそぎぐちの ふたは','ねじしき。まわして はずす」',),
-    'FilterClue': ('たなに メモが おいてある。','「あぶらは ぬので こす。','いたは とおさず、','かみは すぐ やぶれる」',),
+    'FilterClue': ('たなに メモが おいてある。','「あぶらは きれいな てぬぐいで',' こしてから びんに いれる」',),
     'CordClue': ('ゆのみの したに メモが ある。','「しろを さきに ひき、','つぎに くろを ひく」',),
     'WickClue': ('おぼんの うらに メモが ある。','「とうろうの しんは','ひとゆびの ながさに きる。','ながいと すすで くもる」',),
     'LanternClue': ('かけじくの うらに メモが ある。','「おくりびには','つきの しるしの とうろう。','ほしの しるしは かざり」',),
@@ -90,7 +90,7 @@ CLUES = {
     'NeedCover': ('かぎばこに おおいが ある。','あう ふだを さそう。',),
     'NeedKeyBox': ('かぎばこが しまっている。','つまみが みっつ ある。',),
     'NeedPipe': ('かめの そそぎぐちの ふたが','しまっている。',),
-    'NeedFilter': ('かめの そそぎぐちに','ぬのを はさめそうだ。',),
+    'NeedFilter': ('かめの そそぎぐちに','てぬぐいを はさめそうだ。',),
     'NeedCord': ('とだなの ひもが からまり、','おもりを かけられない。',),
     'NeedTrim': ('ながいままの しんは','とうろうに はいらない。',),
     'NeedAir': ('まず しょうじを あけて','かぜの むきを たしかめよう。',),
@@ -105,7 +105,7 @@ CLUES = {
     'WrongLantern': ('ほしの とうろうは','あぶらを いれる ところが ない。',),
     'WrongPuzzle': ('ちがうようだ。','てがかりを さがそう。',),
     'NextPuzzle': ('ひとつ できた。','つぎを えらぼう。',),
-    'Cloth': ('かごに たたんだ ぬのが ある。','すみに やどの しるしが ある。',),
+    'Cloth': ('かごに きの くしが ある。','めの あらい くしだ。',),
     'Shelf': ('たなの うえに ほこりが','うすく つもっている。',),
     'Desk': ('ふるい つくえだ。','てまえだけ すりへっている。',),
     'Screen': ('しょうじの かみが','ところどころ やぶれている。',),
@@ -129,7 +129,7 @@ SCREEN=t('しょうじ','Screen','shoji')
 CUP=t('ゆのみ','Cup','teacup')
 LAMP=t('あかり','Lamp','lantern')
 SCROLL=t('かけじく','Scroll','notice')
-CLOTH=t('かご','Cloth','linen-basket')
+CLOTH=t('かご','Cloth','comb-basket')
 BASIN=t('おけ','Basin','bucket')
 TRAY=t('おぼん','Tray','tray')
 
@@ -238,7 +238,7 @@ for _room,(_region,_section,_label) in EXPANSION_ROOMS.items():
 from stages import ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, EXCHANGE_GUEST_ROOMS, floor_map_names
 EXCHANGES = (
     (126,127,'おにぎり','へやの かぎ','wClosetKeys',0),
-    (216,10,'てぬぐい','へやの かぎ','wClosetKeys',1),
+    (216,10,'せっけん','へやの かぎ','wClosetKeys',1),
     (282,251,'まくら','へやの かぎ','wClosetKeys',2),
     (310,311,'おにぎり','へやの かぎ','wClosetKeys',3),
 )
@@ -265,7 +265,7 @@ for n,room in enumerate(ANNEX_GUEST_ROOMS):
     ROOM_TARGETS[room]=(t('きゃく',action,art),CLOSET,DESK,CUP)
 
 requests = (('はらが へった。','おにぎりが たべたい。'),
-            ('ひとふろ あびたい。','てぬぐいが ほしい。'),
+            ('ひとふろ あびたい。','せっけんが ほしい。'),
             ('ねむくて たまらない。','まくらが ほしい。'))
 # Resolve the actual room numbers rather than leaving stale clues when
 # the architecture changes. Both rooms share the same map label prefix.
@@ -291,8 +291,8 @@ for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
         targets[3]=t('たな','ExchangePickup2','shelf')
         ROOM_TARGETS[source]=tuple(targets)
         continue
-    if i == 1: # kitchen linen basket contains the bath towel
-        ROOM_TARGETS[source] = tuple(t(label,'ExchangePickup1',art) if label=='かご' else (label,action,art)
+    if i == 1: # kitchen basket contains soap for the bathing guest
+        ROOM_TARGETS[source] = tuple(t(label,'ExchangePickup1','soap-basket') if label=='かご' else (label,action,art)
                                      for label,action,art in ROOM_TARGETS[source])
     else:
         ROOM_TARGETS[source] = (CLOSET,t('おぼん',f'ExchangePickup{i}','tray'),DESK,CUP)
@@ -419,14 +419,14 @@ ROOM_TARGETS[162]=(t('かけじく','LockedGuestScroll','notice'),CLOSET,
 
 
 # Store compulsory tools in usable furniture outside the locked refuges.
-ROOM_TARGETS[3] = (*ROOM_TARGETS[3][:3], t('かご','TakeDrawerKey','linen-basket'))
+ROOM_TARGETS[3] = (*ROOM_TARGETS[3][:3], t('かご','TakeDrawerKey','key-basket'))
 CLUES['DrawerKeyFound'] = ('かごの なかに かぎが ある。','ひきだしの かぎを とった。')
 ROOM_TARGETS[7] = (*ROOM_TARGETS[7][:3], t('かご','TakeCloth','linen-basket'))
 ROOM_TARGETS[101] = (*ROOM_TARGETS[101][:2], t('たな','TakeShutterKey','shelf'),ROOM_TARGETS[101][3])
 _retired = {'CatchClue':SCREEN, 'DrawerClue':CUP, 'CordClue':CUP,
             'VentClue':DESK, 'LidClue':DESK, 'FillClue':TRAY}
 if 'LoreOldHint1' in CLUES:
-    CLUES['LoreOldHint1'] = ('つくえの すみに','よごれた ぬのが ある。',)
+    CLUES['LoreOldHint1'] = ('つくえの すみに','かわいた すみが ついている。',)
 for room, targets in ROOM_TARGETS.items():
     ROOM_TARGETS[room] = targets = tuple(_retired.get(t[1], t) for t in targets)
     if room not in CLOSETS and CLOSET in targets:
