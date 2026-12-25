@@ -65,7 +65,6 @@ DEF GHOST_LISTEN EQU 5
 DEF GHOST_LISTEN_WAIT EQU 6
 DEF NOISE_CHANCE_LIMIT EQU 9 ; 8 of the 255 nonzero LFSR states
 DEF NOISE_NEAR_RANGE EQU 2 ; straight-line distance from player
-DEF NOISE_MAX_RANGE EQU 5
 DEF NOISE_LISTEN_WAIT_FRAMES EQU 78
 DEF GHOST_SIGHT EQU 5
 DEF rDIV EQU $FF04
@@ -2317,7 +2316,8 @@ GhostHearAction:
     ld a,[wEnemy]
     call SquaredEnemyDistance
     pop bc
-    cp NOISE_MAX_RANGE * NOISE_MAX_RANGE + 1
+    ; Hearing and heartbeat always use the same outer radius.
+    cp HEARTBEAT_RANGE * HEARTBEAT_RANGE + 1
     ret nc
     cp NOISE_NEAR_RANGE * NOISE_NEAR_RANGE + 1
     jr nc,.investigate
