@@ -716,6 +716,21 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostGoal'),41,'a missed roll preserves the patrol route');
   assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
 
+  // The new threshold is exactly 24 of the 255 nonzero LFSR states.
+  setupGhost(1,41,1,40,245);
+  setVal('wGhostRng',48); // next roll = 24, highest successful roll
+  inspect(0);
+  assert.equal(val('wGhostRng'),24);
+  assert.equal(val('wGhostMode'),5,'roll 24 attracts the patrol');
+  assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
+  setupGhost(1,41,1,40,245);
+  setVal('wGhostRng',50); // next roll = 25, first unsuccessful roll
+  inspect(0);
+  assert.equal(val('wGhostRng'),25);
+  assert.equal(val('wGhostMode'),1,'roll 25 preserves the patrol');
+  assert.equal(val('wGhostGoal'),40);
+  assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
+
   setupGhost(1,41,1,40,245);
   setVal('wGhostRng',2);
   inspect(0);
