@@ -1384,6 +1384,7 @@ def generate(out):
     stamina_cells = [gauge_tile(i) for i in range(3)]
     stamina_label = [glyph(GLYPHS[ch]) for ch in 'たいりょく']+[blank]
     stamina = [*stamina_cells,*stamina_label]
+    noise_notice = [blank]+[glyph(GLYPHS[ch]) if ch != " " else blank for ch in "ものおとを たてた！"]+[blank]
     def orb_quadrants(level):
         # Sprite color 0 is transparent, preserving the scene at the corners.
         im = Image.new('L',(16,16),0)
@@ -1415,7 +1416,7 @@ def generate(out):
     pen=ImageDraw.Draw(frame)
     pen.line(((2,5),(2,2),(5,2)),fill=3)
     frame_tile=tile(frame.tobytes())
-    captions_used = {cursor,*figure_tiles,*compass,*stamina,*crystal_tiles,*arrows,frame_tile}.union(*map(set, captions.values()))
+    captions_used = {cursor,*figure_tiles,*compass,*stamina,*noise_notice,*crystal_tiles,*arrows,frame_tile}.union(*map(set, captions.values()))
     captions_used.difference_update(digit_tiles)
     assert len(captions_used)<=128
     freq=Counter(t for scene in scenes if scene is not None for t in set(scene))
@@ -1657,6 +1658,8 @@ def generate(out):
             parts += [f'DemoText{name}:',db(text_panel(name,{**shared,**numbered_caption_slots.get(name,{})}))]
     cols = VIEW_WIDTH//TILE_SIZE
     parts += ['DemoSpottedRow:',db(text_line(captions['SpottedWarning'][7*cols:9*cols],shared)),
+              f'DEF DEMO_NOISE_NOTICE_WIDTH EQU {len(noise_notice)}',
+              'DemoNoiseNotice:',db([shared[k] for k in noise_notice]), 'DemoNoiseNoticeEnd:',
               f'ASSERT TOOL_COUNT == {len(TOOL_LABELS)}','DemoToolRows:',
               dw([f'DemoToolCode{i}' for i in range(len(TOOL_LABELS))])]
     for i,name in enumerate(tool_rows):

@@ -39,6 +39,20 @@ DrawToolList:
     push af
     jr .row
 
+DrawNoiseNotice:
+    ld a,[wNoiseNotice]
+    and a
+    ret z
+    ld a,[wState]
+    cp ST_HIDE+1
+    ret nc
+    ; Use the bottom strip of the illustration, outside the inspection
+    ; popup, compass, stamina gauge and crystal. Preserve the whole text panel.
+    ld hl,DemoNoiseNotice
+    ld de,wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS-1)
+    ld bc,DEMO_NOISE_NOTICE_WIDTH
+    jp CopyRAM
+
 DrawSpottedWarning:
     ld a,[wState]
     cp ST_CHASE

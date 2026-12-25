@@ -252,6 +252,15 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     const start=romOffset('DemoSpottedRow');
     return decoder.readRow(start).row;
   };
+  const noticeRow=rom.subarray(romOffset('DemoNoiseNotice'),romOffset('DemoNoiseNoticeEnd'));
+  const noiseNoticeShows = shown => {
+    for(let f=0;f<48;f++){
+      const actual=Buffer.from(background().slice(7*width,7*width+noticeRow.length));
+      if(actual.equals(noticeRow)===shown)return;
+      run(1);
+    }
+    assert.equal(Buffer.from(background().slice(7*width,7*width+noticeRow.length)).equals(noticeRow),shown,'hearing notice reaches or leaves the display');
+  };
   const compassShows = heading => {
     const start=romOffset('DemoCompass')+((heading+[0,2,3,1,0][val('wMapRegion')])%4)*4;
     const expected=rom.subarray(start,start+3);
@@ -373,6 +382,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       for(let n=0;n<160;n++){
         const x=n%20,y=Math.floor(n/20);
         if(y===0&&(x<11||x>=17))continue; // live HUD
+        if(y===7&&x<noticeRow.length&&val('wNoiseNotice')) { assert.equal(screen[n],noticeRow[x]); continue; }
         if(y===1&&val('wState')===2&&(val('wGhostWarn')||val('wGhostWarn2'))&&[16,30,33].includes(val('wMenu')))continue;
         let expected;
         if(popup&&x>=6&&x<14&&y>=1&&y<7){
@@ -405,6 +415,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
       // is still being refreshed. Wait for that exact HUD to catch up.
       for(let f=0; f<24 && !Buffer.from(background().slice(0,11)).equals(staminaRow(val('wStamina'))); f++) run(1);
       expected.set(staminaRow(val('wStamina')),0);
+      if(val('wNoiseNotice'))expected.set(noticeRow,7*width);
     }
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
@@ -479,7 +490,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     hero=localId(hero); enemy=localId(enemy); goal=localId(goal);
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostCount:1,wGhostMode2:0,wGhostWarn2:0,wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
-        wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
+        wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wNoiseNotice:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
   const waitCaughtReady = () => {
@@ -687,6 +698,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wGhostGoal'),1);
   assert.equal(val('wGhostWarn'),1);
   assert.equal(val('wEnemy'),2);
+  assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
   const noiseWarning=val('wTimer');
   run(noiseWarning-1);
   assert.equal(val('wEnemy'),2,'hearing does not cause instant capture');
@@ -702,12 +714,14 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   inspect(0);
   assert.equal(val('wGhostWarn'),0,'a missed roll does not cause a warning');
   assert.equal(val('wGhostGoal'),41,'a missed roll preserves the patrol route');
+  assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
 
   setupGhost(1,41,1,40,245);
   setVal('wGhostRng',2);
   inspect(0);
   assert.equal(val('wGhostMode'),5,'a heard action within five straight-line tiles attracts the patrol');
   assert.equal(val('wGhostGoal'),2,'distant hearing targets the corridor, never the room');
+  assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
   assert.equal(val('wGhostWarn'),0);
   assert.equal(val('wState'),0);
   for (const expected of [40,39,38,2]) {
@@ -715,6 +729,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wEnemy'),expected);
   }
   assert.equal(val('wGhostMode'),6,'the ghost listens at the doorway before giving up');
+  assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
   run(val('wTimer')-1);
   assert.equal(val('wEnemy'),2,'the ghost waits outside the room');
   setVal('wGhostRng',2); // first normal patrol roll would lead straight into room 1
@@ -754,6 +769,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   setVal('wGhostRng',2);
   inspect(0);
   assert.equal(val('wGhostMode'),1,'sqrt(37) tiles exceeds both radii');
+  assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
   assert.equal(val('wGhostGoal'),40);
   setupGhost(0,37,0,41,245);
   setVal('wGhostRng',2);
@@ -1536,6 +1552,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   assert.equal(val('wMechanisms'),1,'using the crystal never consumes the key');
   assert.equal(val('wInventory'),0,'using the crystal does not open the box');
   assert.equal(val('wGhostRng'),1,'using the crystal rolls once for noise');
+  assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
   for (const [enemy,seed,result,mode] of [
     [153,113,128,1], [153,64,32,1], [153,2,1,3], [155,2,1,5],
   ]) {
@@ -1567,6 +1584,7 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wGhostMode'),1,'reading the warning does not shove the shelf');
     press('A'); run(6);
     assert.equal(val('wGhostMode'),mode,'confirmed loud push is heard despite a missed ordinary roll');
+    assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
     assert.equal(read(symbol('wPuzzleBits')+2)&6,2);
     assert.equal(read(0xff26)&8,0,'physical puzzle noise is simulated, not an audible static effect');
   }

@@ -66,6 +66,7 @@ DEF GHOST_LISTEN_WAIT EQU 6
 DEF NOISE_CHANCE_LIMIT EQU 9 ; 8 of the 255 nonzero LFSR states
 DEF NOISE_NEAR_RANGE EQU 2 ; straight-line distance from player
 DEF NOISE_LISTEN_WAIT_FRAMES EQU 78
+DEF NOISE_NOTICE_FRAMES EQU 120
 DEF GHOST_SIGHT EQU 5
 DEF rDIV EQU $FF04
 DEF START_PATROL_FRAMES EQU 150
@@ -190,6 +191,7 @@ wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wSpiritDepth:: ds 1 ; pending OAM pose
 wSpiritActive:: ds 1 ; current OAM pose
 wActionNoise:: ds 1
+wNoiseNotice:: ds 1 ; frames remaining for the hearing notification
 wMoveSoundFrames:: ds 1
 wMoveSoundNext:: ds 2
 wStamina:: ds 1
@@ -410,6 +412,7 @@ ResetPrologue:
     xor a
     ld [wIntroPage], a
     ld [wCaughtWait],a
+    ld [wNoiseNotice],a
     ld [wHasCrystal],a
     ld [wCrystalFrame],a
     ld [wCrystalHalf],a
@@ -566,6 +569,13 @@ CaughtInput:
     ret
 
 TickWorld:
+    ld hl,wNoiseNotice
+    ld a,[hl]
+    and a
+    jr z,.ghosts
+    dec [hl]
+    call z,Refresh
+.ghosts:
     call GhostTickAll
     jp CrystalTick
 
@@ -870,6 +880,7 @@ ResetZone:
     ld [wRoomSubject],a
     ld [wState],a
     ld [wGhostWarn],a
+    ld [wNoiseNotice],a
     ld [wGhostMode],a
     ld [wGhostMode2],a
     ld [wGhostCount],a
@@ -2319,6 +2330,10 @@ GhostHearAction:
     ; Hearing and heartbeat always use the same outer radius.
     cp HEARTBEAT_RANGE * HEARTBEAT_RANGE + 1
     ret nc
+    push af
+    ld a,NOISE_NOTICE_FRAMES
+    ld [wNoiseNotice],a
+    pop af
     cp NOISE_NEAR_RANGE * NOISE_NEAR_RANGE + 1
     jr nc,.investigate
     ; The room was pinpointed, not visually tracked. Keep this position
@@ -2674,6 +2689,7 @@ RouteReturn:
 
 Caught:
     xor a
+    ld [wNoiseNotice],a
     ld [wFloorOpen],a
     ld [wMenu], a
     ld [wPaused],a
@@ -3282,6 +3298,7 @@ BuildImage:
     ; Fall through so the fourth line remains visible even in a menu.
 
 .hud:
+    call DrawNoiseNotice
     call DrawSpottedWarning
     call DrawStamina
     jp DrawCrystal
