@@ -64,8 +64,8 @@ DEF GHOST_SEARCH EQU 4
 DEF GHOST_LISTEN EQU 5
 DEF GHOST_LISTEN_WAIT EQU 6
 DEF NOISE_CHANCE_LIMIT EQU 9 ; 8 of the 255 nonzero LFSR states
-DEF NOISE_NEAR_STEPS EQU 1 ; steps to the doorway, plus one into the room
-DEF NOISE_MAX_STEPS EQU 4
+DEF NOISE_NEAR_RANGE EQU 2 ; straight-line distance from player
+DEF NOISE_MAX_RANGE EQU 5
 DEF NOISE_LISTEN_WAIT_FRAMES EQU 78
 DEF GHOST_SIGHT EQU 5
 DEF rDIV EQU $FF04
@@ -2311,14 +2311,15 @@ GhostHearAction:
     cp NOISE_CHANCE_LIMIT
     ret nc
 .distanceStart:
+    ; Distance is Euclidean, like the crystal and heartbeat. Retain the
+    ; doorway for a distant investigation; only the hearing radius changes.
+    push bc
     ld a,[wEnemy]
-    call PathNoiseDistance
-    cp $ff
-    ret z
-    ld c,a
-.heard:
-    ld a,c
-    cp NOISE_NEAR_STEPS+1
+    call SquaredEnemyDistance
+    pop bc
+    cp NOISE_MAX_RANGE * NOISE_MAX_RANGE + 1
+    ret nc
+    cp NOISE_NEAR_RANGE * NOISE_NEAR_RANGE + 1
     jr nc,.investigate
     ; The room was pinpointed, not visually tracked. Keep this position
     ; while the player has the same warning window as a sighting.
@@ -2662,15 +2663,6 @@ PathWarm: ; Goal stays valid while the movement timer counts down.
     call RouteFindBudget
     jr RouteReturn
 
-PathNoiseDistance: ; A = start, B = doorway; bounded distance or FF.
-    push bc
-    push de
-    push af
-    ld a,BANK(RouteNext)
-    ld [MBC5_ROM_BANK_LO],a
-    pop af
-    ld c,NOISE_MAX_STEPS
-    call RouteFind
 RouteReturn:
     push af
     ld a,1

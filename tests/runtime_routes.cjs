@@ -1,6 +1,6 @@
-// Exercise the actual assembled PathStep/PathNoiseDistance routines on every
+// Exercise the actual assembled PathStep/SquaredEnemyDistance routines on every
 // valid source/target pair. Diagnostic copy replaces only Main's boot code;
-// production ROM is unchanged. The expected result is independent forward BFS.
+// production ROM is unchanged. Independent oracles cover BFS and squared Euclidean distance.
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
 const root=path.join(__dirname,'..');
 const rom=fs.readFileSync(path.join(root,'build/yomotsu-yadori.gb'));
@@ -24,7 +24,7 @@ emit(0x57,abs(0xfa,to),0x47,abs(0xfa,from),0x4f,0x7a,0xfe,0x02,0x28,0);
 const noiseJump=code.length-1;
 emit(0x79,abs(0xcd,addr('PathStep')),0x18,0);const afterJump=code.length-1;
 const noise=boot+code.length;
-emit(0x79,abs(0xcd,addr('PathNoiseDistance')));
+emit(0x78,abs(0xea,addr('wLocation')),0x79,abs(0xcd,addr('SquaredEnemyDistance')));
 const after=boot+code.length;
 emit(abs(0xea,result),0x3e,0x03,abs(0xea,mailbox),abs(0xc3,loop));
 for(const [i,t] of [[waitJump,loop],[doneJump,loop],[noiseJump,noise],[afterJump,after]])code[i]=(t-(boot+i+1))&255;
@@ -74,12 +74,14 @@ function oracle(neighbors,start){
     else hotWorst=Math.max(hotWorst,cycles);
    }
   }
-  // Bound the hearing search even on cold caches: test every origin/dest.
-  // Clearing tags per query makes the far cases exercise the actual limit.
+  // Check the exact squared distance shared by orb, heartbeat and hearing
+  // for every pair, independent of access through corridors and doors.
+  const xy=addr('MapCrystalXY')-dest+src;
   for(const a of cells)for(const b of cells){
-   write(addr('wRouteRegion0'),255);write(addr('wRouteRegion1'),255);
    const [actual,cycles]=run(a,b,2);noise++;
-   const d=expected.get(a).dist[b];assert.equal(actual,d<=4?d:255,`noise region ${r}: ${a}->${b}`);
+   const dx=rom[xy+2*a]-rom[xy+2*b],dy=rom[xy+2*a+1]-rom[xy+2*b+1];
+   const d=Math.min(dx*dx,100)+Math.min(dy*dy,100);
+   assert.equal(actual,d,`squared distance region ${r}: ${a}->${b}`);
    noiseWorst=Math.max(noiseWorst,cycles);
   }
   timing.push([r,regionWorst]);console.log('route region',r,'cells',cells.length,'max cold cycles',regionWorst);
