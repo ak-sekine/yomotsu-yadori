@@ -86,6 +86,7 @@ DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
 DEF CRYSTAL_CLOSEST_FRAMES EQU 16
 DEF HEARTBEAT_RANGE EQU 6
+DEF HEARTBEAT_DATA_SIZE EQU 87 ; 5 blocks of 17 bytes, two terminators
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 104
@@ -223,6 +224,7 @@ wBgSelect:: ds 1
 wImageTileMode:: ds 1
 wDrawRow:: ds 1
 wImage:: ds DEMO_ROW_WIDTH * (DEMO_VIEW_ROWS + DEMO_TEXT_ROWS)
+wHintWait:: ds 1 ; bit 7 waiting for draw, low bits visible frames
 
 SECTION "Runtime projection scratch", WRAM0
 wRuntimeMap:: ds 160
@@ -273,6 +275,12 @@ wCaughtHostActive:: ds 1
 wHubHost:: ds 1
 wHubWanted:: ds 1
 wHubNative:: ds 1
+
+; Cache samples at boot so the timer ISR never changes the ROM bank.
+SECTION "Heartbeat sample cache", WRAMX[$dc91], BANK[1]
+wHeartbeatSamples:: ds HEARTBEAT_DATA_SIZE
+ASSERT @ <= $dd00
+ASSERT MapOverlayEnd <= wHeartbeatSamples
 
 ; Decode outside VBlank into a 2 KiB staging buffer. The map uses
 ; WRAMX; this buffer and the Web audio mailbox remain independent.
@@ -384,7 +392,11 @@ Main:
     ; tile upload: short presses are otherwise missed during 3D rendering.
     call Input_Update
     di ; keep VBlank transfers within their hardware deadline
-    call DrawStep
+    ; A PCM interrupt can overlap the VBlank edge. Never start a full
+    ; tile transfer late enough to run into the visible period.
+    ldh a,[rLY]
+    cp 145
+    call c,DrawStep
     ei
     call MoveSoundTick
     call UpdateDemo
@@ -423,6 +435,7 @@ ResetPrologue:
     ld [wTimer], a
     ld [wHint], a
     ld [wHint+1], a
+    ld [wHintWait],a
     ld [wShowArrival], a
     ld [wMenu], a
     ld [wRoomSubject],a
@@ -1046,6 +1059,30 @@ RoomExitDirection:
 Navigation:
     ld a, [wJoyPressed]
     ld b, a
+    ; A result may still be rendering its picture/text in the back
+    ; buffer. Consume A edges until it is visible for several frames.
+    ; Directional movement, world ticks, pause, and map remain live.
+    ld a,[wRoomSubject]
+    and a
+    jr z,.ready
+    ld hl,wHintWait
+    ld a,[hl]
+    and a
+    jr z,.ready
+    bit 7,a
+    jr z,.count
+    ld a,[wDirty]
+    and a
+    jr nz,.lock
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    jr nz,.lock
+    res 7,[hl] ; once on screen, do not stall on later HUD refreshes
+.count:
+    dec [hl]
+.lock:
+    res 4,b
+.ready:
     bit 1, b ; left
     jr z, .notLeft
     ld a, [wFacing]
@@ -2026,6 +2063,8 @@ ShowBankedHint:
     ld [wHint],a
     ld a,h
     ld [wHint+1],a
+    ld a,$80|6 ; wait for draw, then 100 ms before accepting a new A edge
+    ld [wHintWait],a
     jp Refresh
 
 MACRO menu_record
@@ -2722,8 +2761,8 @@ HiddenInput:
     ld [wShowArrival],a
     jp ShowHint
 
-; CH3 plays a single damped pressure transient per hit. Stop before
-; wave RAM wraps, so there is no sustained pitched oscillator.
+; CH3 streams the two recorded heart sounds as 4-bit PCM blocks.
+; Playback runs entirely on the DMG APU; the timer advances wave RAM.
 SoundInit:
     xor a
     ld [wMoveSoundFrames],a
@@ -2750,16 +2789,15 @@ SoundInit:
     xor a
     ldh [rAUD3ENA],a
     ldh [rAUD3LEVEL],a
-    ld hl,HeartbeatWave
-    ld de,_AUD3WAVERAM
-    ld b,16
-.wave:
-    ld a,[hli]
-    ld [de],a
-    inc de
-    dec b
-    jr nz,.wave
-    ; Leave CH3 off until the first actual strike.
+    ; Copy ROMX data once before enabling interrupts.
+    ld a,BANK(HeartbeatFirstSamplesROM)
+    ld [MBC5_ROM_BANK_LO],a
+    ld hl,HeartbeatFirstSamplesROM
+    ld de,wHeartbeatSamples
+    ld bc,HEARTBEAT_DATA_SIZE
+    call CopyRAM
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
     ret
 
 ResetHeartbeatRange:
@@ -2771,84 +2809,29 @@ StopHeartbeat:
     ldh [rHeartTAC],a
     ldh [rHeartIE],a
     ldh [rAUD3LEVEL],a
+    ldh [rAUD3ENA],a
     ld a,$77 ; leave the capture cue at its existing volume
     ldh [rAUDVOL],a
-    ld a,[wHeartHostCue]
-    and a
-    ret z
-    push hl
-    xor a
-    call HeartbeatNotifyHost
-    pop hl
     ret
 
 HeartbeatFirst:
-    ld a,[wHeartHostEnabled]
-    and a
-    jr z,.native
-    ld a,1
-    jr HeartbeatHostStart
-.native:
-    ld hl,HeartbeatCurveFirst
+    ld hl,wHeartbeatSamples
     jr HeartbeatStart
 HeartbeatSecond:
-    ld a,[wHeartHostEnabled]
-    and a
-    jr z,.native
-    ld a,2
-    jr HeartbeatHostStart
-.native:
-    ld hl,HeartbeatCurveSecond
+    ld hl,wHeartbeatSamples + (HeartbeatSecondSamplesROM - HeartbeatFirstSamplesROM)
 HeartbeatStart:
     call StopHeartbeat
-    ; Disable the DAC before retriggering: DMG wave RAM corruption is
-    ; possible only when an already-running wave channel is retriggered.
-    xor a
-    ldh [rAUD3ENA],a
-    ld a,$80
-    ldh [rAUD3ENA],a
-    ; Hardware length limits the pulse even if the CPU is busy.
-    ld a,249 ; (256 - 249) / 256 Hz = at most 27.3 ms
-    ldh [rAUD3LEN],a
-    ld a,[hli]
-    ldh [rAUD3LOW],a
-    ld a,[hli]
-    or $c0 ; trigger and enable length counter
-    push af
     call HeartbeatControlStep
-    ld a,$20
-    ldh [rAUD3LEVEL],a
-    pop af
-    ldh [rAUD3HIGH],a
     ldh a,[rHeartIF]
     res 2,a
     ldh [rHeartIF],a
-    ld a,$f0 ; 4096 / 16 = 256 control updates per second
+    ld a,$80 ; 4096 / 128 = 32 PCM blocks per second, 32 samples each
     ldh [rHeartTMA],a
     ldh [rHeartTIMA],a
     ld a,4
     ldh [rHeartIE],a
     ldh [rHeartTAC],a
     ei
-    ret
-
-HeartbeatHostStart:
-    ; When the browser takes over during an existing native strike,
-    ; stop the CH3 envelope before issuing the recorded cue. Do not
-    ; emit a separate stop event or cut any other sound channel.
-    push af
-    di
-    xor a
-    ldh [rHeartTAC],a
-    ldh [rHeartIE],a
-    ldh [rAUD3LEVEL],a
-    ld a,$77
-    ldh [rAUDVOL],a
-    pop af
-HeartbeatNotifyHost:
-    ld [wHeartHostCue],a
-    ld hl,wHeartHostSerial
-    inc [hl]
     ret
 
 HeartbeatControlInterrupt:
@@ -2864,14 +2847,41 @@ HeartbeatControlInterrupt:
     reti
 
 HeartbeatControlStep:
-    ld a,[hli]
-    cp $ff
+    ld a,[hli] ; channel level, or zero at end of strike
+    and a
     jp z,StopHeartbeat
-    ldh [rAUDVOL],a
+    push bc
+    push af
+    ; Never write DMG wave RAM or trigger while the old DAC is active.
+    xor a
+    ldh [rAUD3ENA],a
+    ; Unroll the tiny copy to bound interrupt latency.
+    ld c,LOW(_AUD3WAVERAM)
+    ld b,4
+.copy:
+    REPT 4
+        ld a,[hli]
+        ldh [c],a
+        inc c
+    ENDR
+    dec b
+    jr nz,.copy
     ld a,l
     ld [wHeartbeatControl],a
     ld a,h
     ld [wHeartbeatControl+1],a
+    ld a,$80
+    ldh [rAUD3ENA],a
+    ; 1024 samples/sec: 32 samples every 31.25ms.
+    xor a
+    ldh [rAUD3LOW],a
+    ld a,247 ; safety cap (9 length ticks) if the timer is delayed
+    ldh [rAUD3LEN],a
+    pop af
+    ldh [rAUD3LEVEL],a
+    ld a,$c0 ; zero frequency register, trigger with length enabled
+    ldh [rAUD3HIGH],a
+    pop bc
     ret
 
 INCLUDE "heartbeat.inc"
@@ -4077,7 +4087,7 @@ UploadArt:
 .normalBudget:
     ; Leave time for the three tilemap rows on a combined VBlank.
     ; Once those rows are done, the remaining VBlanks only stream art.
-    ld b,4
+    ld b,3
     ld a,[wDrawRow]
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS+1
     jr nz,.maximum

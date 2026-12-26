@@ -60,6 +60,13 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
                      Buffer.from(emu.HEAP8.buffer, ptr, size));
   };
   const press = key => {
+    // Ordinary scripted actions wait for a readable inspection;
+    // the explicit rapid-press regression below uses raw joypad edges.
+    for(let n=0;key==='A' && [0,2].includes(val('wState')) &&
+         !val('wMenu') && val('wRoomSubject') && val('wHintWait') &&
+         !val('wFloorOpen') && !val('wPaused');n++){
+      assert.ok(n<120,'inspection acknowledgment becomes available');run(1);
+    }
     const set = emu['_set_joyp_' + key];
     set(e, 1);
     run(2);
@@ -687,6 +694,28 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wFloorRendering'),0,'the map overlay is no longer rendering');
   waitCaughtReady(); press('A'); run(36); // Dismiss the capture screen and stop its sound.
 
+  // Confirm, then mash before the response has actually reached the
+  // screen. Edges during the render and visible grace must be lost.
+  const mashInspection = () => {
+    emu._set_joyp_A(e,1); run(1);
+    assert.equal(val('wMenu'),0);
+    assert.ok(val('wHintWait')>0);
+    emu._set_joyp_A(e,0); run(1);
+    for (let i=0;i<4;i++) {
+      emu._set_joyp_A(e,1); run(1);
+      assert.equal(val('wMenu'),0,'early A cannot dismiss inspection');
+      emu._set_joyp_A(e,0); run(1);
+    }
+    emu._set_joyp_A(e,1); run(1);
+    assert.equal(val('wMenu'),0);
+    for(let n=0; val('wHintWait'); n++) {
+      assert.ok(n<120,'inspection eventually becomes readable'); run(1);
+      assert.equal(val('wMenu'),0,'holding A during the grace does not dismiss the response');
+    }
+    run(2);
+    emu._set_joyp_A(e,0); run(1);
+  };
+
   // Button-driven room noise: LFSR seed 2 gives a hearing roll of 1;
   // seed 113 gives a miss. The warning leaves time to react even nearby.
   setupGhost(1,2,1,41,245);
@@ -795,6 +824,15 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wGhostMode'),1,'sqrt(37) tiles exceeds both radii');
   assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
   assert.equal(val('wGhostGoal'),40);
+  // A normal object inspection in an active wing remains readable
+  // despite crystal redraws. The patrol timer continues through the lock.
+  setupGhost(1,41,1,40,245);
+  keys('A','A'); run(24);
+  const inspectTimer=val('wTimer');
+  mashInspection(); panelShows('ReadRoom'); verifyView();
+  assert.ok(val('wTimer')<inspectTimer,'inspection protection does not pause the patrol');
+  press('A'); run(24); panelShows('RoomCommands',0);
+
   setupGhost(0,37,0,41,245);
   setVal('wGhostRng',2);
   inspect(0);
@@ -987,13 +1025,18 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     setVal('wHeartbeatFrame',half);
     run(1);
     assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
-    assert.equal(read(0xff06),0xf0,'timer updates only the slow envelope');
-    assert.ok((read(0xff24)&7)>=5,'first strike has a strong onset');
-    run(6);
-    assert.equal(audioChannels(),0,'one-shot pressure transient ends before the next beat');
+    assert.equal(read(0xff06),0x80,'timer streams 32-sample PCM blocks at 32 Hz');
+    assert.equal(read(0xff24)&7,7,'PCM body plays at full master volume');
+    const pcmPointer=()=>val('wHeartbeatControl')+(read(symbol('wHeartbeatControl')+1)<<8);
+    const initialBlock=pcmPointer();
+    run(2);
+    assert.ok(pcmPointer()>initialBlock,'later recorded waveform blocks actually play');
+    assert.equal(audioChannels(),4,'low body continues after the first transient');
+    run(4);
+    assert.equal(audioChannels(),0,'recorded first strike ends before the second beat');
     assert.deepEqual(Array.from({length:16},(_,i)=>read(0xff30+i)),
-      Array.from(rom.subarray(romOffset('HeartbeatWave'),romOffset('HeartbeatWave')+16)),
-      'retriggering from a disabled DAC preserves wave RAM');
+      Array.from(rom.subarray(romOffset('HeartbeatFirstSamplesEndROM')-16,romOffset('HeartbeatFirstSamplesEndROM'))),
+      'final recorded block is copied to wave RAM intact');
     run(1);
     assert.equal(audioChannels(),4,'the second low beat starts');
     run(half-8);
@@ -1268,6 +1311,11 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   for(let f=0; f<300 && val('wEnemy')!==0; f++) run(1);
   assert.equal(val('wEnemy'),0);
   run(8);
+  // The ghost arrival can coincide with an in-flight slit-frame swap.
+  // Assert the actual occupied view and its orb, not a stale back buffer.
+  for(let n=0;currentView()!==hiddenView(0)+1;n++){
+    assert.ok(n<80,'occupied slit view reaches display');run(1);
+  }
   assert.equal(val('wState'),3);
   panelShows('Hidden'); verifyCrystal();
   setPulse();
@@ -1367,8 +1415,11 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   shot('hub-host-before-inspection');
   keys('A','A'); run(24); panelShows('Inspect81',0); verifyView();
   assert.equal(val('wRoomSubject'),0,'selecting the inspect command does not reveal the host');
-  press('A'); run(24); panelShows('Host1'); verifyView();
+  mashInspection(); panelShows('Host1'); verifyView();
   assert.equal(val('wRoomSubject'),1,'selecting the person shows their portrait with the response');
+  press('A'); run(24); panelShows('RoomCommands',0);
+  press('B'); run(24);
+  press('A'); press('A'); press('A'); run(24); panelShows('Host1'); verifyView();
   shot('hub-host');
   const oldView=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
   press('right'); run(24); verifyView();

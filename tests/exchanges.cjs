@@ -17,7 +17,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const run=n=>{const end=emu._emulator_get_ticks_f64(e)+n*70224;for(let i=0;emu._emulator_get_ticks_f64(e)<end;i++){assert.ok(i<n*5+30);emu._emulator_run_until_f64(e,end)}};
  const get=(name,offset=0)=>emu._emulator_read_mem(e,addr(name)+offset);
  const set=(name,v,offset=0)=>emu._emulator_write_mem(e,addr(name)+offset,v);
- const press=key=>{emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12)};
+ const press=key=>{for(let n=0;key==='A' && [0,2].includes(get('wState')) && !get('wMenu') && get('wRoomSubject') && get('wHintWait') && !get('wFloorOpen') && !get('wPaused');n++){assert.ok(n<120,'inspection acknowledgment becomes available');run(1)}emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12)};
  const seq=(...s)=>s.forEach(press);
  run(20);
  for(let i=0;i<6;i++)press('A');

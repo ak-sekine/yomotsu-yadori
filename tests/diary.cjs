@@ -26,7 +26,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const read=a=>emu._emulator_read_mem(e,a);
  const get=(name)=>read(addr(name));
  const set=(name,value)=>emu._emulator_write_mem(e,addr(name),value);
- const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(29)};
+ const press=k=>{for(let n=0;k==='A' && [0,2].includes(get('wState')) && !get('wMenu') && get('wRoomSubject') && get('wHintWait') && !get('wFloorOpen') && !get('wPaused');n++){assert.ok(n<120,'inspection acknowledgment becomes available');run(1)}emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(29)};
  const seq=(...s)=>s.forEach(press);
  const diary=()=>seq('A','A','A');
  const retryAfterDefeat=()=>{

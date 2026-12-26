@@ -46,7 +46,7 @@ obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc include/te
 obj/hub_music_data.inc: tools/generate_hub_music.py
 	$(PYTHON) tools/generate_hub_music.py asm $@
 
-obj/heartbeat.inc: tools/generate_heartbeat.py
+obj/heartbeat.inc: tools/generate_heartbeat.py assets/heartbeat-recording.json
 	$(PYTHON) tools/generate_heartbeat.py $@
 
 obj/prototype.inc: tools/generate_prototype.py tools/photo_art.py tools/runtime_projection.py tools/boundary_trim.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
