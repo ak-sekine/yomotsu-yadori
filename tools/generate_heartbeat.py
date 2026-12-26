@@ -1,4 +1,4 @@
-"""Generate a smooth DMG wave and fixed-pitch volume envelopes for two heart sounds."""
+"""Generate a one-shot DMG pressure transient and two heart sound envelopes."""
 import math
 import sys
 from pathlib import Path
@@ -9,19 +9,24 @@ def db(out, values):
 
 def main():
     out = ["HeartbeatWave:"]
-    # A rounded pressure pulse, with only a small second harmonic.
+    # CH3 plays the wave only ONCE at about 33 Hz (30 ms). The samples
+    # describe a damped low-frequency pressure impact, not a repeating
+    # musical note. Start/end at the center value to reduce clicks.
     wave = []
     for i in range(32):
-        phase = math.tau * i / 32
-        wave.append(round(7.5 + 6.65 * math.sin(phase) + 1.4 * math.sin(phase * 2)))
+        t = i / 32
+        attack = min(1, i / 2)
+        tail = min(1, (31 - i) / 6)
+        body = math.sin(math.tau * 2.9 * t) + 0.22 * math.sin(math.tau * 5.8 * t)
+        wave.append(max(0, min(15, round(8 + 9.2 * attack * tail * math.exp(-4.1 * t) * body))))
     db(out, [(a << 4) | b for a, b in zip(wave[::2], wave[1::2])])
 
-    # At 256 envelope steps per second: a fast, maximum-volume attack
-    # followed by a short decay. Finish well before the second beat;
-    # avoid turning the low oscillator into a sustained tone.
+    # Seven 256 Hz control steps = 27.3 ms. The pressure wave is already
+    # close to its midpoint by then; silence before the waveform wraps.
+    # The first strike is stronger than the second.
     for name, hz, levels in (
-        ("First", 116, [0, 7, 7, 7, 7, 7, 6, 6, 5, 4, 3, 2, 1, 0, 0, 0]),
-        ("Second", 106, [0, 7, 7, 7, 7, 6, 5, 4, 3, 2, 1, 0, 0]),
+        ("First", 34, [7, 7, 7, 7, 6, 4, 2]),
+        ("Second", 33, [6, 6, 6, 5, 4, 3, 1]),
     ):
         period = 2048 - round(65536 / hz)
         out.append(f"HeartbeatCurve{name}:")

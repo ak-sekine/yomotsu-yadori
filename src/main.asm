@@ -2722,8 +2722,8 @@ HiddenInput:
     ld [wShowArrival],a
     jp ShowHint
 
-; CH3 holds one low pitch per hit. The envelope alone is updated at
-; 256 Hz, with a short body and a decay instead of a pitch sweep.
+; CH3 plays a single damped pressure transient per hit. Stop before
+; wave RAM wraps, so there is no sustained pitched oscillator.
 SoundInit:
     xor a
     ld [wMoveSoundFrames],a
@@ -2759,12 +2759,7 @@ SoundInit:
     inc de
     dec b
     jr nz,.wave
-    ld a,$80
-    ldh [rAUD3ENA],a
-    ld a,$28
-    ldh [rAUD3LOW],a
-    ld a,$86 ; start once; retriggering active DMG CH3 can corrupt wave RAM
-    ldh [rAUD3HIGH],a
+    ; Leave CH3 off until the first actual strike.
     ret
 
 ResetHeartbeatRange:
@@ -2806,13 +2801,25 @@ HeartbeatSecond:
     ld hl,HeartbeatCurveSecond
 HeartbeatStart:
     call StopHeartbeat
-    ld a,[hli] ; pitch is set once per strike, with no retrigger or glide
+    ; Disable the DAC before retriggering: DMG wave RAM corruption is
+    ; possible only when an already-running wave channel is retriggered.
+    xor a
+    ldh [rAUD3ENA],a
+    ld a,$80
+    ldh [rAUD3ENA],a
+    ; Hardware length limits the pulse even if the CPU is busy.
+    ld a,249 ; (256 - 249) / 256 Hz = at most 27.3 ms
+    ldh [rAUD3LEN],a
+    ld a,[hli]
     ldh [rAUD3LOW],a
     ld a,[hli]
-    ldh [rAUD3HIGH],a
+    or $c0 ; trigger and enable length counter
+    push af
     call HeartbeatControlStep
     ld a,$20
     ldh [rAUD3LEVEL],a
+    pop af
+    ldh [rAUD3HIGH],a
     ldh a,[rHeartIF]
     res 2,a
     ldh [rHeartIF],a

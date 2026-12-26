@@ -988,15 +988,12 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     run(1);
     assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
     assert.equal(read(0xff06),0xf0,'timer updates only the slow envelope');
-    const bodyLevels = [read(0xff24)&7];
-    for (let frame = 0; frame < 3; ++frame) {
-      run(1);
-      bodyLevels.push(read(0xff24)&7);
-    }
-    assert.ok(Math.max(...bodyLevels)>=5,'first strike has a strong body');
-    assert.ok(bodyLevels.at(-1)<Math.max(...bodyLevels),'first strike is already decaying');
-    run(3);
-    assert.equal(audioChannels(),0,'short quiet gap inside the double beat');
+    assert.ok((read(0xff24)&7)>=5,'first strike has a strong onset');
+    run(6);
+    assert.equal(audioChannels(),0,'one-shot pressure transient ends before the next beat');
+    assert.deepEqual(Array.from({length:16},(_,i)=>read(0xff30+i)),
+      Array.from(rom.subarray(romOffset('HeartbeatWave'),romOffset('HeartbeatWave')+16)),
+      'retriggering from a disabled DAC preserves wave RAM');
     run(1);
     assert.equal(audioChannels(),4,'the second low beat starts');
     run(half-8);
