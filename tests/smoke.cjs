@@ -21,6 +21,15 @@ assert.equal(rom[0x14d], checksum);
 const player = fs.readFileSync(path.join(vendor, 'binjgb-simple.js'), 'utf8');
 assert.match(player, /ROM_FILENAME = '\.\/rom\/yomotsu-yadori\.gb'/);
 assert.doesNotMatch(player, /pocket.?sweeper/i);
+const webDir = path.join(root,'build/web');
+const html = fs.readFileSync(path.join(webDir,'index.html'),'utf8');
+assert.doesNotMatch(html,/heartbeat(?:-samples|-check)?\.js|capture-sample\.js|hub-bgm\.wav/);
+assert.doesNotMatch(player,/GameHeartbeat|stepHeartbeat|_emulator_write_mem|decodeAudioData|createGain/);
+for (const asset of ['hub-bgm.wav','heartbeat.js','heartbeat-samples.js','capture-sample.js','heartbeat-check.html','heartbeat-check.js','heartbeat-heavy.js']) {
+  assert.equal(fs.existsSync(path.join(webDir,asset)),false,'no replacement asset in published Web build: '+asset);
+}
+assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM output path from emulator');
+
 
 (async () => {
   const emu = await require(path.join(vendor, 'binjgb.js'))({
@@ -1009,92 +1018,10 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
   press('start');
   assert.equal(val('wPaused'),0);
 
-  // Exercise the Web renderer with the real ROM and a recording AudioContext.
-  const vm = require('node:vm');
-  const audioEnv = {window: {}, atob};
-  for (const f of ['heartbeat-samples.js', 'capture-sample.js', 'heartbeat.js']) {
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'build/web', f), 'utf8'), audioEnv);
-  }
-  const rend = new audioEnv.window.GameHeartbeat(emu, e);
-  const shots = [];
-  const ctx = {
-    state: 'running',
-    createBuffer: (_, length, rate) => {
-      const samples = new Float32Array(length);
-      return {samples, rate, getChannelData: () => samples};
-    },
-    createBufferSource: () => ({
-      connect(node) { this.outputGain = node.gain.value; }, disconnect() {},
-      start() { shots.push(this); },
-      stop() { this.stopped = true; this.onended(); }
-    }),
-    createGain: () => ({gain: {}, connect() {}, disconnect() {}}),
-  };
-  setupGhost(29,32,0,79,245);
-  run(24);
-  const hostTick = (context = ctx) => rend.step(context, null);
-  hostTick();
-  assert.equal(val('wHeartHostEnabled'),1);
-  setVal('wHeartbeatFrame',28);
-  run(1);
-  hostTick();
-  hostTick();
-  assert.equal(val('wHeartHostCue'),1);
-  assert.equal(shots.length,1,'first cue plays exactly once');
-  assert.equal(shots[0].outputGain,5,'heartbeat uses the transient-focused playback gain');
-  const assertHeartVolume = (shot, cue) => {
-    const source = Buffer.from(audioEnv.window.YOMOTSU_HEART_SAMPLES.pcm[cue],'base64');
-    const samples = shot.buffer.samples, rate = shot.buffer.rate;
-    const offset = Math.round(rate * [0.034,0.042][cue]);
-    const peak = Math.max(...samples.map(x => Math.abs(x * shot.outputGain)));
-    const rms = (lo,hi) => Math.sqrt(samples.slice(lo,hi).reduce(
-      (sum,x) => sum+(x*shot.outputGain)**2,0)/(hi-lo));
-    assert.equal(samples.length,Math.round(rate * [0.055,0.050][cue]),'each strike is roughly half the former length');
-    assert.ok(peak>0.90 && peak<=0.941,'strong but not clipped impact');
-    assert.ok(rms(0,Math.round(rate*0.020))>[0.66,0.60][cue],'strong first 20 ms');
-    assert.ok(rms(samples.length-Math.round(rate*0.010),samples.length)<0.12,'fast decay to silence');
-    assert.ok(Math.abs(samples[0])<1e-6 && Math.abs(samples.at(-1))<1e-6,'no discontinuity at either end');
-    for(let i=1;i<samples.length-1;i++) {
-      const original=source.readInt16LE(2*(i+offset));
-      assert.ok(!original || Math.sign(samples[i])===Math.sign(original),'shaping preserves recorded waveform polarity');
-    }
-  };
-  assertHeartVolume(shots[0],0);
-  assert.equal(audioChannels(),0,'host renderer suppresses the duplicate native beat');
-  assert.ok(shots[0].buffer.samples.some(x=>x*shots[0].outputGain>0.3));
-  assert.ok(shots[0].buffer.samples.length/shots[0].buffer.rate < 0.117);
-  run(7);
-  hostTick();
-  assert.equal(val('wHeartHostCue'),2);
-  assert.equal(shots.length,2,'second cue plays once, on the original game clock');
-  assert.equal(shots[1].outputGain,5);
-  assertHeartVolume(shots[1],1);
-  assert.notEqual(shots[0].buffer,shots[1].buffer,'beats have separate sample data');
-  setVal('wEnemy',0); // sqrt(41) at this player location, still inside the orb range
-  run(1);
-  hostTick();
-  assert.equal(val('wCrystalHalf'),76);
-  assert.equal(val('wHeartHostCue'),0,'leaving six tiles stops the Web cue');
-  assert.ok(shots[1].stopped,'an active sample stops on leaving range');
-  setupGhost(29,32,0,79,245);
-  run(24);
-  setVal('wHeartbeatFrame',28);
-  run(1);
-  hostTick();
-  press('start');
-  hostTick();
-  assert.ok(shots.at(-1).stopped,'an active sample stops on game pause');
-  press('start');
-  setupGhost(29,32,0,79,245);
-  run(24);
-  setVal('wHeartbeatFrame',28);
-  run(1);
-  const n = shots.length;
-  rend.step(null,null);
-  hostTick();
-  assert.equal(shots.length,n,'foreground resume does not replay missed beats');
-  setVal('wCaughtHostEnabled',0);
-  setVal('wHeartHostEnabled',0);
+  // Browser playback must not enable any host audio replacement.
+  assert.equal(val('wHeartHostEnabled'),0);
+  assert.equal(val('wCaughtHostEnabled'),0);
+  assert.equal(val('wHubHost'),0);
 
   for (const [cell,mask] of [[160,3],[76,10],[163,12],[28,5],[3,1],[32,8],[31,4]]) {
     checkPulse(cell,1,mask,false,cell===163 ? 2 : 0);
@@ -1642,32 +1569,5 @@ assert.doesNotMatch(player, /pocket.?sweeper/i);
     assert.equal(val('wState'),2);
     panelShows('Arrival30'); verifyCrystal();
   }
-  // Do capture audio last so a real retry cannot alter later map fixtures.
-  hostTick();
-  assert.equal(val('wCaughtHostEnabled'),1);
-  setupGhost(30,29,1,30,1,2); run(24);
-  assert.equal(val('wState'),5);
-  assert.equal(read(0xff26)&0x0b,0,'Web capture does not mix in the ROM cue');
-  const beforeCapture = shots.length;
-  hostTick(); hostTick();
-  assert.equal(shots.length,beforeCapture+1,'actual capture triggers exactly one Web shot');
-  const capture = shots.at(-1);
-  assert.equal(capture.outputGain,1);
-  assert.ok(capture.buffer.samples.length / capture.buffer.rate > 2.9);
-  assert.ok(capture.buffer.samples.subarray(24000,26000).some(x=>Math.abs(x) > .015),
-    'the sample has an audible tail after two seconds');
-  run(35); hostTick();
-  assert.equal(shots.at(-1),capture,'waiting on the capture screen never restarts the cue');
-  assert.notEqual(capture.stopped,true,'stopping heartbeat never cuts off cue C');
-  waitCaughtReady(); press('A'); hostTick();
-  assert.equal(capture.stopped,true,'restarting stops the old capture cue');
-  setupGhost(30,29,1,30,1,2); run(24);
-  hostTick(); hostTick();
-  assert.equal(rend.capturePlays,2,'another capture triggers one fresh cue');
-  rend.step(null,null); hostTick();
-  assert.equal(rend.capturePlays,2,'foreground resume never replays the capture');
-  waitCaughtReady(); press('A'); hostTick();
-  setVal('wCaughtHostEnabled',0);
-
   console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the ritual route without exchanges runs in exchanges.cjs.');
 })().catch(err => { console.error(err); process.exitCode=1; });

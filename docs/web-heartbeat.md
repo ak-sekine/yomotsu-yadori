@@ -1,4 +1,6 @@
-# Web版の心音
+# 旧Web版の心音・捕縛音（制作履歴）
+
+**2026年12月26日廃止。** Web版はROMのAPU出力のみを再生する。以下は旧音源の権利・制作履歴であり、現行のWeb配信仕様ではない。素材と再生コードはGit履歴の `fe85ec7` に残る。比較ページは配信対象から削除した。
 
 Web版の心音には [HROgg.ogg](https://commons.wikimedia.org/wiki/File:HROgg.ogg)
 （James Heilman, MD、[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）を使用。

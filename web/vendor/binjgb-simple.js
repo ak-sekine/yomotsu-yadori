@@ -450,7 +450,6 @@ class Emulator {
       if (event & EVENT_NEW_FRAME) {
         this.rewind.pushBuffer();
         this.video.uploadTexture();
-        if (!this.isRewinding) this.audio.stepHeartbeat();
       }
       if ((event & EVENT_AUDIO_BUFFER_FULL) && !this.isRewinding) {
         this.audio.pushBuffer();
@@ -718,7 +717,6 @@ class Audio {
     this.lastBufferFrames = 0;
     this.module = module;
     this.e = e;
-    this.heartbeat = window.GameHeartbeat ? new window.GameHeartbeat(module, e) : null;
     this.buffer = makeWasmBuffer(
         this.module, this.module._get_audio_buffer_ptr(e),
         this.module._get_audio_buffer_capacity(e));
@@ -788,12 +786,6 @@ class Audio {
     audioRetryEl.style.display = 'inline-block';
   }
 
-  stepHeartbeat() {
-    const context = this.started && !this.hidden && !this.intentionalSuspend
-      ? Audio.ctx : null;
-    this.heartbeat?.step(context, this.analyser);
-  }
-
   pushBuffer() {
     if (!this.started || !Audio.ctx || Audio.ctx.state !== 'running') { return; }
     const nowSec = Audio.ctx.currentTime;
@@ -827,7 +819,6 @@ class Audio {
   }
 
   pause() {
-    this.heartbeat?.stopAll();
     this.cancelRecovery();
     if (!this.started || !Audio.ctx) { return; }
     this.intentionalSuspend = true;
@@ -868,7 +859,6 @@ class Audio {
   }
 
   recreateContext() {
-    this.heartbeat?.stopAll();
     if (typeof AudioContext === 'undefined') return false;
     const oldContext = Audio.ctx;
     let newContext;
@@ -1059,7 +1049,6 @@ class Audio {
   }
 
   destroy() {
-    this.heartbeat?.stopAll();
     this.cancelRecovery();
     this.destroyed = true;
     if (Audio.ctx) Audio.ctx.removeEventListener('statechange', this.boundStateChange);
@@ -1077,14 +1066,13 @@ let audioDiagnosticRun = 0;
 function formatAudioDiagnostic() {
   const state = window.__yomotsuYadoriAudio;
   if (!state) return 'Audio diagnostics\nAudio state is not available yet.';
-  const heartbeat = emulator?.audio?.heartbeat;
   return [
     `Audio diagnostics (${state.version || 'unknown'})`,
     `Recovery: ${state.recoveryState || 'unknown'}; mode: ${state.recoveryMode || 'none'}; failure: ${state.recoveryFailure || 'none'}`,
     `Foreground suspend: ${state.foregroundSuspendState || 'none'}`,
     `Foreground resumes: ${state.foregroundResumeCount || 0}; retry taps: ${state.manualRetryClicks || 0}`,
     `Last resume: ${state.resumeResult || 'unknown'}`,
-    `心音: ${heartbeat?.lastOutput || '未再生'}（録音の再生回数: ${heartbeat?.recordedPlays ?? 0}）`,
+    'Audio source: Game Boy ROM (binjgb APU)',
     `Context: ${state.contextState || 'unknown'}; clock: ${typeof state.recoveryClockAfter === 'number' ? state.recoveryClockAfter.toFixed(3) : 'n/a'} s`,
     `Checks: clock=${state.recoveryClockCheck || 'n/a'}; buffer=${state.recoveryBufferCheck || 'n/a'}`,
     `Buffers: ${state.bufferPushes || 0} (+BUFFER_DELTA); level max: LEVEL_MAX; volume: ${typeof vm.volume === 'number' ? vm.volume.toFixed(2) : 'n/a'}`,
@@ -1123,7 +1111,6 @@ if (typeof audioDiagnosticsEl !== 'undefined' && audioDiagnosticsEl) audioDiagno
 function noteAudioPageHidden() {
   if (emulator && emulator.audio && !emulator.audio.hidden) {
     emulator.audio.hidden = true;
-    emulator.audio.heartbeat?.stopAll();
     emulator.audio.cancelRecovery();
   }
 }
