@@ -47,11 +47,11 @@ HubMusicTick:
     ld [MBC5_ROM_BANK_LO],a
     ld hl,wHubLead
     ld de,HubLeadScore
-    ld bc,$9512 ; CH1: stronger melody with gentle decay (NR12)
+    ld bc,$6512 ; CH1: melody with gentle decay (NR12)
     call HubMusicVoice
     ld hl,wHubBass
     ld de,HubBassScore
-    ld bc,$3417 ; CH2: quiet accompaniment (NR22)
+    ld bc,$5417 ; CH2: audible accompaniment with quicker decay (NR22)
     call HubMusicVoice
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
