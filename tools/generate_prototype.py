@@ -1827,7 +1827,7 @@ def generate(out):
             ('MapRoomExits',LOCAL_CELL_COUNT),('MapClosetFacing',LOCAL_CELL_COUNT),('MapLocationTargets',LOCAL_CELL_COUNT),
             ('MapResidentBanks',LOCAL_CELL_COUNT),('MapResidentPanels',2*LOCAL_CELL_COUNT),
             ('MapArrivalPanels',2*LOCAL_CELL_COUNT),('MapCrystalXY',2*LOCAL_CELL_COUNT),('MapHiddenViews',2*LOCAL_CELL_COUNT),
-            ('MapRoomSubjectViews',2*LOCAL_CELL_COUNT),('MapGlobalId',2*LOCAL_CELL_COUNT),('MapPatrolCount',1),('MapPatrolList',96),('MapRoomDoorSound',LOCAL_CELL_COUNT),('MapViewStyle',LOCAL_CELL_COUNT)]
+            ('MapRoomSubjectViews',2*LOCAL_CELL_COUNT),('MapGlobalId',2*LOCAL_CELL_COUNT),('MapPatrolCount',1),('MapPatrolList',24),('MapRoomDoorSound',LOCAL_CELL_COUNT),('MapViewStyle',LOCAL_CELL_COUNT)]
     parts+=['SECTION "Active chapter map", WRAMX[$d000], BANK[1]', 'MapOverlay:']
     for name,n in arrays: parts += [f'{name}: ds {n}']
     parts += ['MapOverlayEnd:', 'ASSERT MapOverlayEnd-MapOverlay <= $0f00',
@@ -1847,7 +1847,7 @@ def generate(out):
         # Patrol destinations are rooms only. Corridors remain available as
         # route tiles; refuge locks are checked dynamically by the ROM.
         candidates=[i for i,c in enumerate(cells) if c in ROOM_SPECS]
-        assert len(candidates)<=96 and max(candidates)<LOCAL_CELL_COUNT
+        assert len(candidates)<=24 and max(candidates)<LOCAL_CELL_COUNT
         for c in REGION_CELLS[r]:
             for d in range(4):
                 n=neighbor(CELLS[c],d)
@@ -1867,7 +1867,7 @@ def generate(out):
                   dw([str(hidden_views.get(c,len(CELLS)*4)) for c in cells]),
                   dw([f'RoomSubject{c}' if c in subject_views else '0' for c in cells]),
                   dw([str(c) for c in cells]),
-                  db([len(candidates),*candidates,*([255]*(96-len(candidates)))]),
+                  db([len(candidates),*candidates,*([255]*(24-len(candidates)))]),
                   db([room_sound(c) for c in cells]),
                   db([surface_style(globals(),c) if actual(c) else 0 for c in cells]),
                   f'ASSERT @ - MapData{r} == MapOverlayEnd-MapOverlay',

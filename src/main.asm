@@ -86,7 +86,8 @@ DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
 DEF CRYSTAL_CLOSEST_FRAMES EQU 16
 DEF HEARTBEAT_RANGE EQU 6
-DEF HEARTBEAT_DATA_SIZE EQU 87 ; 5 blocks of 17 bytes, two terminators
+DEF HEARTBEAT_FIRST_SIZE EQU 121 ; 6 cycles x 20 bytes + terminator
+DEF HEARTBEAT_SECOND_SIZE EQU 161 ; 8 cycles x 20 bytes + terminator
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 104
@@ -188,6 +189,7 @@ wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
 wCrystalDim:: ds 1
 wHeartbeatFrame:: ds 1 ; 0 = off; otherwise elapsed frames plus one
 wHeartbeatControl:: ds 2
+wHeartbeatGate:: ds 1 ; pending body timer reload; zero means load next cycle
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wSpiritDepth:: ds 1 ; pending OAM pose
 wSpiritActive:: ds 1 ; current OAM pose
@@ -277,10 +279,15 @@ wHubWanted:: ds 1
 wHubNative:: ds 1
 
 ; Cache samples at boot so the timer ISR never changes the ROM bank.
-SECTION "Heartbeat sample cache", WRAMX[$dc91], BANK[1]
-wHeartbeatSamples:: ds HEARTBEAT_DATA_SIZE
+SECTION "Heartbeat second cycle cache", WRAMX[$dc49], BANK[1]
+wHeartbeatSecondSamples:: ds HEARTBEAT_SECOND_SIZE
 ASSERT @ <= $dd00
-ASSERT MapOverlayEnd <= wHeartbeatSamples
+ASSERT MapOverlayEnd <= wHeartbeatSecondSamples
+
+SECTION "Heartbeat first cycle cache", WRAMX[$deca], BANK[1]
+wHeartbeatSamples:: ds HEARTBEAT_FIRST_SIZE
+ASSERT @ <= $df44 ; leave at least 188 bytes below the stack top
+ASSERT wRouteSavedTail1 < wHeartbeatSamples
 
 ; Decode outside VBlank into a 2 KiB staging buffer. The map uses
 ; WRAMX; this buffer and the Web audio mailbox remain independent.
@@ -2797,7 +2804,10 @@ SoundInit:
     ld [MBC5_ROM_BANK_LO],a
     ld hl,HeartbeatFirstSamplesROM
     ld de,wHeartbeatSamples
-    ld bc,HEARTBEAT_DATA_SIZE
+    ld bc,HEARTBEAT_FIRST_SIZE
+    call CopyRAM
+    ld de,wHeartbeatSecondSamples
+    ld bc,HEARTBEAT_SECOND_SIZE
     call CopyRAM
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
@@ -2808,60 +2818,51 @@ ResetHeartbeatRange:
     ld [wHeartbeatFrame],a
 StopHeartbeat:
     di
-    xor a
-    ldh [rHeartTAC],a
-    ldh [rHeartIE],a
-    ldh [rAUD3LEVEL],a
-    ldh [rAUD3ENA],a
-    ld a,$77 ; leave the capture cue at its existing volume
-    ldh [rAUDVOL],a
-    ret
-
-HeartbeatFirst:
-    ld hl,wHeartbeatSamples
-    jr HeartbeatStart
-HeartbeatSecond:
-    ld hl,wHeartbeatSamples + (HeartbeatSecondSamplesROM - HeartbeatFirstSamplesROM)
-HeartbeatStart:
-    di
-    xor a
-    ldh [rHeartTAC],a
-    ldh [rHeartIE],a
-    call HeartbeatControlStep
-    ldh a,[rHeartIF]
-    res 2,a
-    ldh [rHeartIF],a
-    ld a,$80 ; 4096 / 128 = 32 PCM blocks per second, 32 samples each
-    ldh [rHeartTMA],a
-    ldh [rHeartTIMA],a
-    ld a,4
-    ldh [rHeartIE],a
-    ldh [rHeartTAC],a
-    ei
-    ret
+    jp HeartbeatHoldQuiet
 
 HeartbeatControlInterrupt:
     push af
     push hl
+    push bc
+    xor a
+    ldh [rHeartTAC],a
+    ld a,[wHeartbeatGate]
+    and a
+    jr z,.next
+    call HeartbeatGateBody
+    jr .done
+.next:
     ld a,[wHeartbeatControl+1]
     ld h,a
     ld a,[wHeartbeatControl]
     ld l,a
     call HeartbeatControlStep
+.done:
+    pop bc
     pop hl
     pop af
     reti
 
 HeartbeatControlStep:
-    ld a,[hli] ; channel level, or zero at end of strike
+    ld a,[hli] ; gate reload (zero terminates strike)
     and a
     jp z,HeartbeatHoldQuiet
     push bc
-    push af
-    ; Never write DMG wave RAM or trigger while the old DAC is active.
+    push de
+    ld b,a
+    ld a,[hli]
+    ld [wHeartbeatGate],a
+    ld e,[hl]
+    inc hl
+    ld d,[hl]
+    inc hl
+    ; Gate CH3 at a midpoint for the brief safe wave-RAM transfer.
+    ldh a,[rAUDTERM]
+    and $bb
+    ldh [rAUDTERM],a
     xor a
     ldh [rAUD3ENA],a
-    ; Unroll the tiny copy to bound interrupt latency.
+    push bc
     ld c,LOW(_AUD3WAVERAM)
     ld b,4
 .copy:
@@ -2872,53 +2873,90 @@ HeartbeatControlStep:
     ENDR
     dec b
     jr nz,.copy
+    pop bc
     ld a,l
     ld [wHeartbeatControl],a
     ld a,h
     ld [wHeartbeatControl+1],a
     ld a,$80
     ldh [rAUD3ENA],a
-    ; 1024 samples/sec: 32 samples every 31.25ms.
-    xor a
-    ldh [rAUD3LOW],a
-    ld a,247 ; safety cap (9 length ticks) if the timer is delayed
-    ldh [rAUD3LEN],a
-    pop af
+    ld a,$20
     ldh [rAUD3LEVEL],a
-    ld a,$c0 ; period 0, trigger with length enabled
+    ld a,e
+    ldh [rAUD3LOW],a
+    ld a,d
+    or $80
     ldh [rAUD3HIGH],a
+    ld a,b
+    ld c,6 ; first-sample timing: 65536Hz
+    call HeartbeatArmTimer
+    pop de
     pop bc
     ret
 
-; Return to the neutral midpoint instead of silencing the DAC. A
-; stationary midpoint has no audible waveform; avoiding a full DC
-; drop at each beat removes the large ON/OFF clicks. Outside hearing
-; range, StopHeartbeat still shuts down the channel completely.
+; Both timer phases run independently of the frame/visual update.
 PUSHS
 SECTION "Heartbeat quiet midpoint", ROM0[$00c8]
 HeartbeatHoldQuiet:
     xor a
     ldh [rHeartTAC],a
     ldh [rHeartIE],a
-    ldh [rAUD3ENA],a
-    push bc
-    ld c,LOW(_AUD3WAVERAM)
-    ld b,16
-    ld a,$88
-.fill:
-    ldh [c],a
-    inc c
-    dec b
-    jr nz,.fill
-    pop bc
-    ld a,$80
-    ldh [rAUD3ENA],a
-    ld a,$20
+    ld [wHeartbeatGate],a
     ldh [rAUD3LEVEL],a
-    ld a,$80
-    ldh [rAUD3HIGH],a
+    ldh a,[rAUDTERM]
+    and $bb
+    ldh [rAUDTERM],a
+    xor a
+    ldh [rAUD3ENA],a
+    ret
+
+HeartbeatGateBody:
+    ; The DMG retains the previous sample when triggered. Unmute CH3
+    ; only after its first fetch. Preserve every other channel's routing.
+    ld b,a
+    xor a
+    ld [wHeartbeatGate],a
+    ldh a,[rAUDTERM]
+    or $44
+    ldh [rAUDTERM],a
+    ld a,b
+    ld c,4 ; body timing: 4096Hz
+    jp HeartbeatArmTimer
+
+HeartbeatStart:
+    di
+    xor a
+    ldh [rHeartTAC],a
+    ldh [rHeartIE],a
+    call HeartbeatControlStep
+    ei
     ret
 ASSERT @ <= $0100
+POPS
+
+PUSHS
+SECTION "Heartbeat start vectors", ROM0[$0040]
+HeartbeatFirst:
+    ld hl,wHeartbeatSamples
+    jp HeartbeatStart
+HeartbeatSecond:
+    ld hl,wHeartbeatSecondSamples
+    jp HeartbeatStart
+ASSERT @ <= $0050
+
+SECTION "Heartbeat timer setup", ROM0[$0053]
+HeartbeatArmTimer:
+    ldh [rHeartTMA],a
+    ldh [rHeartTIMA],a
+    ldh a,[rHeartIF]
+    res 2,a
+    ldh [rHeartIF],a
+    ld a,4
+    ldh [rHeartIE],a
+    ld a,c
+    ldh [rHeartTAC],a
+    ret
+ASSERT @ <= $0068
 POPS
 
 INCLUDE "heartbeat.inc"
@@ -3551,7 +3589,7 @@ HeartbeatRangeTick:
     inc [hl]
     cp c
     jr nc,.first
-    cp 7 ; second beat about 117 ms after the first
+    cp 10 ; second beat about 167 ms after the first (approved sample ~160 ms)
     jp z,HeartbeatSecond
     ret
 .first:
@@ -3974,7 +4012,14 @@ DecodeArtChunk:
     ld a,[wDecodeDone]
     and a
     ret nz
+    ; Leave a little more CPU time for two PCM interrupts per cycle.
+    ; Keep the old decode throughput whenever the audio timer is idle.
+    ldh a,[rHeartTAC]
+    bit 2,a
     ld a,200
+    jr z,.budget
+    ld a,160
+.budget:
     ld [wDecodeBudget],a
     ld a,[wUploadBank]
     ld [MBC5_ROM_BANK_LO],a

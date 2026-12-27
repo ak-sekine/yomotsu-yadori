@@ -962,7 +962,14 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     run(50);
     setPulse(frame);
     run(10);
+    // The timer IRQ can coincide with the safe VBlank upload window.
+    // Check the completed OAM swap, not a previous image still streaming.
+    for(let n=0;val('wDirty') || val('wDrawRow')!==viewRows+textRows;n++){
+      assert.ok(n<4,'orb refresh finishes within four extra frames');
+      run(1);
+    }
     assert.equal(val('wState'),0);
+    assert.equal(!!val('wCrystalDim'),dim,'orb phase remains independent of PCM interrupts');
     crystalShows(mask,dim);
   };
   const halfCycles=[16,24,34,54,64,76,90,108,128];
@@ -1028,31 +1035,43 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   run(12);
   assert.equal((read(0xff1c)>>5)&3,0,'no delayed second beat outside six tiles');
 
-  // The ROM recording should have a strong, rounded first beat and a
-  // distinguishably softer second beat, rather than matched impacts.
-  const heartRms = name => {
+  // Verify the exact approved waveform/period data, the two timer phases,
+  // and the softer second strike. No host-side audio replacement.
+  const approved=JSON.parse(fs.readFileSync(path.join(root,'assets/heartbeat-phase.json'),'utf8'));
+  const heartRms = (name,index) => {
     const begin=romOffset('Heartbeat'+name+'SamplesROM');
     const end=romOffset('Heartbeat'+name+'SamplesEndROM');
-    const values=[];
-    for(let i=begin;i<end;i+=17) {
-      assert.equal(rom[i],0x20);
-      for(let j=i+1;j<i+17;j++) values.push(rom[j]>>4,rom[j]&15);
-    }
-    assert.ok(values[0]===8 && values.at(-1)===8,
-      'recorded beat begins and ends at the quiet midpoint');
-    return Math.sqrt(values.reduce((sum,v)=>sum+(v-8)**2,0)/values.length);
+    const strikes=approved.strikes[index];
+    assert.equal(end-begin,strikes.length*20);
+    let sum=0, samples=0;
+    strikes.forEach((strike,k)=>{
+      const i=begin+k*20;
+      assert.ok(rom[i]>0 && rom[i+1]>0,'both timer intervals nonzero');
+      assert.equal(rom.readUInt16LE(i+2),strike.frequency);
+      assert.deepEqual([...rom.subarray(i+4,i+20)],strike.wave,'approved wave bytes');
+      assert.equal(rom[i+4],0x88);
+      assert.equal(rom[i+19],0x88);
+      const weight=2048-strike.frequency;
+      for(let j=i+4;j<i+20;j++){
+        sum+=((rom[j]>>4)-8)**2*weight+((rom[j]&15)-8)**2*weight;
+        samples+=2*weight;
+      }
+    });
+    assert.equal(rom[end],0,'strike terminates');
+    return Math.sqrt(sum/samples);
   };
-  const firstRms=heartRms('First'), secondRms=heartRms('Second');
-  assert.ok(firstRms>=3.5,'the first beat retains a strong low body');
-  assert.ok(secondRms/firstRms>=0.3 && secondRms/firstRms<=0.65,
-    'the second beat is audible but less percussive than the first');
+  const firstRms=heartRms('First',0), secondRms=heartRms('Second',1);
+  assert.ok(firstRms>=2,'first beat retains low body');
+  assert.ok(secondRms/firstRms>=0.3 && secondRms/firstRms<=0.8,'second beat is softer');
 
-  // Sample the actual APU channels, not just the distance/phase variables.
   const loudness = () => (read(0xff1c)>>5)&3;
   const audioChannels = () => read(0xff26)&(loudness() ? 12 : 8);
-  const stillMidpoint = () => {
-    assert.equal(audioChannels(),4,'wave DAC holds a constant silent midpoint');
-    assert.equal(read(0xff07)&4,0,'timer stops between beats');
+  const routingOther = () => assert.equal(read(0xff25)&0xbb,0xbb,'CH1/2/4 routing is preserved');
+  const quiet = () => {
+    assert.equal(audioChannels(),0,'wave is silent between strikes');
+    assert.equal(read(0xff25)&0x44,0,'wave routing is gated');
+    assert.equal(read(0xff07)&4,0,'timer stops between strikes');
+    routingOther();
   };
   for (const [enemy,half] of [[32,28],[2,64],[45,76]]) {
     setupGhost(29,enemy,0,79,245);
@@ -1061,26 +1080,32 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     setVal('wHeartbeatFrame',half);
     run(1);
     assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
-    assert.equal(read(0xff06),0x80,'timer streams 32-sample PCM blocks at 32 Hz');
-    assert.equal(read(0xff24)&7,7,'PCM body plays at full master volume');
+    assert.ok([4,6].includes(read(0xff07)&7),'timer gates first fetch and plays body');
+    assert.equal(read(0xff24)&7,7,'master volume unchanged');
+    routingOther();
     const pcmPointer=()=>val('wHeartbeatControl')+(read(symbol('wHeartbeatControl')+1)<<8);
     const initialBlock=pcmPointer();
     run(2);
-    assert.ok(pcmPointer()>initialBlock,'later recorded waveform blocks actually play');
-    assert.equal(audioChannels(),4,'low body continues after the first transient');
-    run(4);
-    stillMidpoint(); // first strike has ended, without dropping its DC bias
-    run(1);
-    assert.equal(audioChannels(),4,'the second low beat starts');
-    run(half-8);
-    stillMidpoint(); // quiet until the distance-dependent next beat
+    assert.ok(pcmPointer()>initialBlock,'later recorded waveform cycles actually play');
+    assert.equal(audioChannels(),4,'body continues after first transient');
+    routingOther();
+    run(6);
+    quiet(); // first strike ended, second has not yet started
+    run(2);
+    assert.equal(audioChannels(),4,'second beat starts at the approved rhythm');
+    assert.ok(pcmPointer()>=symbol('wHeartbeatSecondSamples')+20 && pcmPointer()<=symbol('wHeartbeatSecondSamples')+160);
+    routingOther();
+    run(7);
+    quiet();
+    run(half-18);
+    quiet();
     run(1);
     assert.equal(audioChannels(),4,'next beat follows the same distance band interval');
     setVal('wEnemy',60); // exactly ten tiles, while the first beat is active
     run(1);
-    assert.equal(audioChannels(),0,'leaving range stops even the current beat');
+    quiet();
     run(12);
-    assert.equal(audioChannels(),0,'no delayed second beat beyond range');
+    quiet();
   }
   setupGhost(29,32,0,79,245); run(24);
   setVal('wHeartbeatFrame',28); run(1); assert.equal(audioChannels(),4);
@@ -1090,6 +1115,23 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(audioChannels(),0,'no heartbeat while paused');
   press('start');
   assert.equal(val('wPaused'),0);
+
+  // Start a real fusuma cue while the first heartbeat is in progress.
+  setupGhost(29,3,0,79,245);
+  run(24);
+  setVal('wHeartbeatFrame',0);
+  emu._set_joyp_up(e,1);
+  for(let n=0;!val('wMoveSoundFrames');n++){
+    assert.ok(n<6,'movement cue begins promptly with heartbeat enabled');
+    run(1);
+  }
+  assert.equal(val('wLocation'),localId(160));
+  assert.ok(read(0xff26)&8,'CH4 still plays the real door effect');
+  assert.equal(audioChannels()&4,4,'CH3 concurrently plays the first strike');
+  routingOther();
+  emu._set_joyp_up(e,0); run(16);
+  assert.equal(val('wMoveSoundFrames'),0,'CH4 ends normally with the heartbeat timer');
+  routingOther();
 
   // Browser playback must not enable any host audio replacement.
   assert.equal(val('wHeartHostEnabled'),0);
@@ -1681,6 +1723,14 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     }
   }
   setVal('wClosetOpened',0);
+  // The first cache is below the stack; the second follows the chapter
+  // overlay. The complete test has used both pursuit caches and every map.
+  for(const [name,cache] of [['First','wHeartbeatSamples'],['Second','wHeartbeatSecondSamples']]){
+    const start=romOffset('Heartbeat'+name+'SamplesROM');
+    const end=romOffset('Heartbeat'+name+'SamplesEndROM')+1;
+    assert.deepEqual(Buffer.from(Array.from({length:end-start},(_,i)=>read(symbol(cache)+i))),
+      rom.subarray(start,end),'the cached cycles survive gameplay, map loads, route search and stack use');
+  }
 
   console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the ritual route without exchanges runs in exchanges.cjs.');
 })().catch(err => { console.error(err); process.exitCode=1; });
