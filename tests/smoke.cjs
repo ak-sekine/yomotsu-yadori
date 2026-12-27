@@ -165,9 +165,6 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
       assert.notEqual(actual[index], expected[index], 'selection marker is visible');
       actual[index] = expected[index];
     }
-    if (val('wState')===2 && (val('wGhostWarn') || (val('wGhostCount')===2 && val('wGhostWarn2'))) && !['RoomCommands','ItemAll'].includes(name)) {
-      expected.set(spottedRow(),7*width);
-    }
     if (!actual.equals(expected)) console.log({state:val("wState"), menu:val("wMenu"), timer:val("wTimer"), location:val("wLocation"), facing:val("wFacing"), matching: [...symbols.matchAll(/ DemoText(\w+)$/gm)].map(m=>m[1]).find(x=>{try{return actual.equals(panel(x))}catch{return false}})});
     assert.deepEqual(actual, expected, name);
   };
@@ -269,9 +266,17 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     }
     return Infinity; // different maps have no shared pursuit route
   };
-  const spottedRow = () => {
-    const start=romOffset('DemoSpottedRow');
-    return decoder.readRow(start).row;
+  const spottedRow=rom.subarray(romOffset('DemoSpottedNotice'),romOffset('DemoSpottedNoticeEnd'));
+  const spottedActive=()=>val('wState')===2 && (val('wGhostWarn') || (val('wGhostCount')===2 && val('wGhostWarn2')));
+  const spottedX=width-3-spottedRow.length;
+  const spottedY=()=>val('wNoiseNotice') ? 6 : 7;
+  const spottedNoticeShows=shown=>{
+    for(let f=0;f<48;f++){
+      const actual=Buffer.from(background().slice(spottedY()*width+spottedX,spottedY()*width+spottedX+spottedRow.length));
+      if(actual.equals(spottedRow)===shown)return;
+      run(1);
+    }
+    assert.equal(Buffer.from(background().slice(spottedY()*width+spottedX,spottedY()*width+spottedX+spottedRow.length)).equals(spottedRow),shown,'warning is right-aligned in the illustration');
   };
   const noticeRow=rom.subarray(romOffset('DemoNoiseNotice'),romOffset('DemoNoiseNoticeEnd'));
   const noiseNoticeShows = shown => {
@@ -404,7 +409,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
         const x=n%20,y=Math.floor(n/20);
         if(y===0&&(x<11||x>=17))continue; // live HUD
         if(y===7&&x<noticeRow.length&&val('wNoiseNotice')) { assert.equal(screen[n],noticeRow[x]); continue; }
-        if(y===1&&val('wState')===2&&(val('wGhostWarn')||val('wGhostWarn2'))&&[16,30,33].includes(val('wMenu')))continue;
+        if(spottedActive()&&y===spottedY()&&x>=spottedX&&x<spottedX+spottedRow.length) { assert.equal(screen[n],spottedRow[x-spottedX]); continue; }
         let expected;
         if(popup&&x>=6&&x<14&&y>=1&&y<7){
           const t=popupMap[n];expected=t<128?popupArt.subarray(t*16,t*16+16):rom.subarray(common+(t-128)*16,common+(t-128)*16+16);
@@ -437,6 +442,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
       for(let f=0; f<24 && !Buffer.from(background().slice(0,11)).equals(staminaRow(val('wStamina'))); f++) run(1);
       expected.set(staminaRow(val('wStamina')),0);
       if(val('wNoiseNotice'))expected.set(noticeRow,7*width);
+      if(spottedActive())expected.set(spottedRow,spottedY()*width+spottedX);
     }
     assert.deepEqual(Buffer.from(background().slice(0,viewTiles)),expected);
     const artBase=(read(0xff40)&16)?0x8000:0x9000;
@@ -741,7 +747,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wGhostGoal'),1);
   assert.equal(val('wGhostWarn'),1);
   assert.equal(val('wEnemy'),2);
-  assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
+  assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true); spottedNoticeShows(true);
   const noiseWarning=val('wTimer');
   run(noiseWarning-1);
   assert.equal(val('wEnemy'),2,'hearing does not cause instant capture');
@@ -1154,7 +1160,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   run(35);
   assert.equal(val('wGhostWarn'),1);
   assert.equal(val('wEnemy'),25,'discovery replaces an otherwise imminent patrol step with the warning');
-  panelShows('Arrival30'); shot('spotted-and-stamina');
+  panelShows('Arrival30'); spottedNoticeShows(true); shot('spotted-and-stamina');
   const warningRemaining=val('wTimer');
   assert.ok(warningRemaining>=80 && warningRemaining<=90,'warning window is 120 DMG frames');
   run(warningRemaining-2);
@@ -1167,6 +1173,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wEnemy'),27,'pursuit steps are much faster than patrol');
   assert.equal(val('wState'),2);
   panelShows('Arrival30');
+  spottedNoticeShows(false);
 
   setupGhost(26,70,0);
   setVal('wGhostMode',0);
@@ -1401,6 +1408,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wGhostMode2'),2);
   assert.equal(val('wGhostWarn2'),1);
   assert.equal(val('wState'),2);
+  spottedNoticeShows(true);
   assert.equal(val('wEnemy2'),75,'the second sighting has its own reaction grace');
   assert.equal(val('wSpiritDepth'),3,'visible second ghost on corridor');
   assert.equal(val('wCrystalHalf'),34,'the second ghost is the nearer target');

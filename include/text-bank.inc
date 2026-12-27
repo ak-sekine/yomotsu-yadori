@@ -67,28 +67,18 @@ DrawSpottedWarning:
     and a
     ret z
 .renderWarning:
-    ld de,wImage+DEMO_VIEW_SIZE+DEMO_ROW_WIDTH*7
-    ld a,[wMenu]
-    cp MENU_ROOM_COMMAND
-    jr z,.upper
-    cp MENU_ITEM_SELECT
-    jr z,.upper
-    cp MENU_ITEM_ALL
-    jr nz,.render
-.upper:
-    ld de,wImage+DEMO_ROW_WIDTH
+    ; Right-align the warning just to the left of the crystal.
+    ; If a noise notice is also visible, stack the warning one row
+    ; higher so neither message replaces the other or the text panel.
+    ld de,wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS-1)+DEMO_ROW_WIDTH-3-DEMO_SPOTTED_NOTICE_WIDTH
+    ld a,[wNoiseNotice]
+    and a
+    jr z,.render
+    ld de,wImage+DEMO_ROW_WIDTH*(DEMO_VIEW_ROWS-2)+DEMO_ROW_WIDTH-3-DEMO_SPOTTED_NOTICE_WIDTH
 .render:
-    push de
-    ld hl,DemoTextFrame+DEMO_ROW_WIDTH
-    ld bc,DEMO_ROW_WIDTH*2
-    call CopyRAM
-    pop hl
-    ld de,DEMO_ROW_WIDTH+1
-    add hl,de
-    ld d,h
-    ld e,l
-    ld hl,DemoSpottedRow
-    jp ComposeTextRow
+    ld hl,DemoSpottedNotice
+    ld bc,DEMO_SPOTTED_NOTICE_WIDTH
+    jp CopyRAM
 
 DrawCompass:
     ld a,[wState]
