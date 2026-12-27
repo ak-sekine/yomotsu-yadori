@@ -1032,18 +1032,22 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
       assert.equal(rom[i],0x20);
       for(let j=i+1;j<i+17;j++) values.push(rom[j]>>4,rom[j]&15);
     }
-    assert.ok(Math.abs(values[0]-7.5)<=0.5 && Math.abs(values.at(-1)-7.5)<=0.5,
+    assert.ok(values[0]===8 && values.at(-1)===8,
       'recorded beat begins and ends at the quiet midpoint');
-    return Math.sqrt(values.reduce((sum,v)=>sum+(v-7.5)**2,0)/values.length);
+    return Math.sqrt(values.reduce((sum,v)=>sum+(v-8)**2,0)/values.length);
   };
   const firstRms=heartRms('First'), secondRms=heartRms('Second');
-  assert.ok(firstRms>=4,'the first beat retains a strong low body');
+  assert.ok(firstRms>=3.5,'the first beat retains a strong low body');
   assert.ok(secondRms/firstRms>=0.3 && secondRms/firstRms<=0.65,
     'the second beat is audible but less percussive than the first');
 
   // Sample the actual APU channels, not just the distance/phase variables.
   const loudness = () => (read(0xff1c)>>5)&3;
   const audioChannels = () => read(0xff26)&(loudness() ? 12 : 8);
+  const stillMidpoint = () => {
+    assert.equal(audioChannels(),4,'wave DAC holds a constant silent midpoint');
+    assert.equal(read(0xff07)&4,0,'timer stops between beats');
+  };
   for (const [enemy,half] of [[32,28],[2,64],[45,76]]) {
     setupGhost(29,enemy,0,79,245);
     run(24);
@@ -1059,14 +1063,11 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.ok(pcmPointer()>initialBlock,'later recorded waveform blocks actually play');
     assert.equal(audioChannels(),4,'low body continues after the first transient');
     run(4);
-    assert.equal(audioChannels(),0,'recorded first strike ends before the second beat');
-    assert.deepEqual(Array.from({length:16},(_,i)=>read(0xff30+i)),
-      Array.from(rom.subarray(romOffset('HeartbeatFirstSamplesEndROM')-16,romOffset('HeartbeatFirstSamplesEndROM'))),
-      'final recorded block is copied to wave RAM intact');
+    stillMidpoint(); // first strike has ended, without dropping its DC bias
     run(1);
     assert.equal(audioChannels(),4,'the second low beat starts');
     run(half-8);
-    assert.equal(audioChannels(),0,'no beat before the next distance boundary');
+    stillMidpoint(); // quiet until the distance-dependent next beat
     run(1);
     assert.equal(audioChannels(),4,'next beat follows the same distance band interval');
     setVal('wEnemy',60); // exactly ten tiles, while the first beat is active

@@ -2823,7 +2823,10 @@ HeartbeatFirst:
 HeartbeatSecond:
     ld hl,wHeartbeatSamples + (HeartbeatSecondSamplesROM - HeartbeatFirstSamplesROM)
 HeartbeatStart:
-    call StopHeartbeat
+    di
+    xor a
+    ldh [rHeartTAC],a
+    ldh [rHeartIE],a
     call HeartbeatControlStep
     ldh a,[rHeartIF]
     res 2,a
@@ -2852,7 +2855,7 @@ HeartbeatControlInterrupt:
 HeartbeatControlStep:
     ld a,[hli] ; channel level, or zero at end of strike
     and a
-    jp z,StopHeartbeat
+    jp z,HeartbeatHoldQuiet
     push bc
     push af
     ; Never write DMG wave RAM or trigger while the old DAC is active.
@@ -2882,10 +2885,41 @@ HeartbeatControlStep:
     ldh [rAUD3LEN],a
     pop af
     ldh [rAUD3LEVEL],a
-    ld a,$c0 ; zero frequency register, trigger with length enabled
+    ld a,$c0 ; period 0, trigger with length enabled
     ldh [rAUD3HIGH],a
     pop bc
     ret
+
+; Return to the neutral midpoint instead of silencing the DAC. A
+; stationary midpoint has no audible waveform; avoiding a full DC
+; drop at each beat removes the large ON/OFF clicks. Outside hearing
+; range, StopHeartbeat still shuts down the channel completely.
+PUSHS
+SECTION "Heartbeat quiet midpoint", ROM0[$00c8]
+HeartbeatHoldQuiet:
+    xor a
+    ldh [rHeartTAC],a
+    ldh [rHeartIE],a
+    ldh [rAUD3ENA],a
+    push bc
+    ld c,LOW(_AUD3WAVERAM)
+    ld b,16
+    ld a,$88
+.fill:
+    ldh [c],a
+    inc c
+    dec b
+    jr nz,.fill
+    pop bc
+    ld a,$80
+    ldh [rAUD3ENA],a
+    ld a,$20
+    ldh [rAUD3LEVEL],a
+    ld a,$80
+    ldh [rAUD3HIGH],a
+    ret
+ASSERT @ <= $0100
+POPS
 
 INCLUDE "heartbeat.inc"
 INCLUDE "movement-sound.inc"
