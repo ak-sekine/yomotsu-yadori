@@ -1015,6 +1015,25 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   run(12);
   assert.equal((read(0xff1c)>>5)&3,0,'no delayed second beat outside six tiles');
 
+  // The ROM recording should have a strong, rounded first beat and a
+  // distinguishably softer second beat, rather than matched impacts.
+  const heartRms = name => {
+    const begin=romOffset('Heartbeat'+name+'SamplesROM');
+    const end=romOffset('Heartbeat'+name+'SamplesEndROM');
+    const values=[];
+    for(let i=begin;i<end;i+=17) {
+      assert.equal(rom[i],0x20);
+      for(let j=i+1;j<i+17;j++) values.push(rom[j]>>4,rom[j]&15);
+    }
+    assert.ok(Math.abs(values[0]-7.5)<=0.5 && Math.abs(values.at(-1)-7.5)<=0.5,
+      'recorded beat begins and ends at the quiet midpoint');
+    return Math.sqrt(values.reduce((sum,v)=>sum+(v-7.5)**2,0)/values.length);
+  };
+  const firstRms=heartRms('First'), secondRms=heartRms('Second');
+  assert.ok(firstRms>=4,'the first beat retains a strong low body');
+  assert.ok(secondRms/firstRms>=0.3 && secondRms/firstRms<=0.65,
+    'the second beat is audible but less percussive than the first');
+
   // Sample the actual APU channels, not just the distance/phase variables.
   const loudness = () => (read(0xff1c)>>5)&3;
   const audioChannels = () => read(0xff26)&(loudness() ? 12 : 8);

@@ -29,14 +29,19 @@ def strike(encoded, input_rate, start, blocks, strength, hold):
         a = source[i] if i < len(source) else 0
         b = source[i + 1] if i + 1 < len(source) else 0
         samples.append((a + (b - a) * (p - i)) / 32768)
-    # Source was already low-passed to 320 Hz. Keep that non-periodic
-    # pressure wave, increase its body without hard clipping, and taper.
+    # Preserve the natural rising pressure envelope instead of cutting
+    # directly to the loudest impact. Mild smoothing removes the sharp
+    # transient edges without turning the recording into a pitched tone.
+    smoothed = [
+        (samples[max(0, n - 1)] + 3 * sample + samples[min(count - 1, n + 1)]) / 5
+        for n, sample in enumerate(samples)
+    ]
     result = []
-    for n, sample in enumerate(samples):
+    for n, sample in enumerate(smoothed):
         t = n / RATE
-        attack = math.sin(min(1, t / .003) * math.pi / 2) ** 2
+        attack = math.sin(min(1, t / .009) * math.pi / 2) ** 2
         release = math.cos(max(0, (t - hold) / (count / RATE - hold)) * math.pi / 2) ** 2
-        signal = strength * math.tanh(sample * 3.4) * attack * release
+        signal = strength * math.tanh(sample * 3.0) * attack * release
         result.append(max(0, min(15, round(7.5 + 7.5 * signal))))
     return result
 
@@ -45,10 +50,11 @@ def main():
     source_path = Path(__file__).resolve().parents[1] / 'assets/heartbeat-recording.json'
     source = json.loads(source_path.read_text())
     out = ['PUSHS', 'SECTION "Heartbeat recording data", ROMX']
-    # Start near the strong valve closure; retain more low-frequency body
-    # than the former 27ms pulse. 93.75ms and 62.5ms, separated by 7 frames.
+    # Keep the gradual rise of S1 and a shorter, softer S2, so the pair
+    # reads as one heartbeat rather than two equally hard footfalls.
+    # Preserve the 93.75ms / 62.5ms playback and frame-based cadence.
     for name, encoded, start, blocks, strength, hold in zip(
-        ('First', 'Second'), source['pcm'], (.026, .036), (3, 2), (1, .92), (.043, .031)
+        ('First', 'Second'), source['pcm'], (.008, .027), (3, 2), (1, .63), (.060, .024)
     ):
         samples = strike(encoded, source['rate'], start, blocks, strength, hold)
         out.append(f"Heartbeat{name}SamplesROM:")
