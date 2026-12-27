@@ -240,12 +240,17 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     const base=romOffset('MapData'+region);
     const exits=base+symbol('MapRoomExits')-symbol('MapOverlay');
     const menus=base+symbol('MapLocationTargets')-symbol('MapOverlay');
+    const patrol=base+symbol('MapPatrolCount')-symbol('MapOverlay');
+    const patrolRooms=Array.from(rom.subarray(patrol+1,patrol+1+rom[patrol]));
+    const expectedRooms=[];
     for(let cell=0;cell<symbol('MapClosetFacing')-symbol('MapRoomExits');cell++) if(rom[exits+cell]!==255) {
       menuRooms.push([region,cell]);
+      expectedRooms.push(cell);
       const record=romOffset('ExtraMenuDefinitions')+(rom[menus+cell]-37)*16;
       assert.equal(rom[record+2],4,'four targets for room '+region+':'+cell);
       assert.ok([0,1,2,3].every(slot=>rom.readUInt16LE(record+3+2*slot)!==0));
     }
+    assert.deepEqual(patrolRooms,expectedRooms,'patrol candidates are precisely the rooms in region '+region);
   }
   assert.equal(menuRooms.length,roomCount);
   assert.equal(roomCount,87);
@@ -785,7 +790,9 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
   run(val('wTimer')-1);
   assert.equal(val('wEnemy'),2,'the ghost waits outside the room');
-  setVal('wGhostRng',2); // first normal patrol roll would lead straight into room 1
+  const noiseIndex=Array.from({length:mapByte('MapPatrolCount',0)},(_,i)=>mapByte('MapPatrolList',i)).indexOf(1);
+  assert.ok(noiseIndex>=0);
+  setVal('wGhostRng',noiseIndex ? 2*noiseIndex : 113); // first roll targets the noisy room
   run(2);
   assert.equal(val('wGhostMode'),1,'distant sound alone cannot enter the room');
   assert.notEqual(val('wGhostGoal'),1,'the first patrol leg leads away from the noisy room');
@@ -1636,5 +1643,35 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wState'),2);
     panelShows('Arrival30'); verifyCrystal();
   }
+  // Exercise the real retargeting state machine in every exploration
+  // map. Force the first RNG draw to each room in turn; unlocked rooms
+  // are accepted, the current room and locked refuges are rejected.
+  for(let region=1;region<=4;region++){
+    const rooms=menuRooms.filter(([r])=>r===region).map(([,cell])=>cell);
+    const locked=[rom[romOffset('DemoRefugeCells')+region-1],rom[romOffset('DemoRefugeCells')+region+3]];
+    assert.ok(locked.every(cell=>rooms.includes(cell)));
+    const current=rooms.find(cell=>!locked.includes(cell));
+    loadMapFixture(region);
+    const hero=globalId(current);
+    setupGhost(hero,hero,0,hero,1);
+    setVal('wState',3);
+    for(const open of [0,255]){
+      setVal('wClosetOpened',open);
+      for(let i=0;i<rooms.length;i++){
+        setVal('wGhostGoal',current);
+        setVal('wTimer',1);
+        setVal('wGhostRng',i ? 2*i : 113);
+        oneWorldTick();
+        const goal=val('wGhostGoal');
+        assert.equal(val('wGhostMode'),1);
+        assert.equal(val('wEnemy'),current);
+        assert.ok(rooms.includes(goal) && goal!==current,'new destination must be a different room');
+        if(!open) assert.ok(!locked.includes(goal),'locked refuge never becomes the goal');
+        if(rooms[i]!==current && (open || !locked.includes(rooms[i]))) assert.equal(goal,rooms[i]);
+      }
+    }
+  }
+  setVal('wClosetOpened',0);
+
   console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the ritual route without exchanges runs in exchanges.cjs.');
 })().catch(err => { console.error(err); process.exitCode=1; });

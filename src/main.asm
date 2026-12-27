@@ -2264,7 +2264,7 @@ PuzzleDoneText:
     ld l,a
     jp ShowBankedHint
 
-; Choose a destination other than the current tile. The LFSR seed comes
+; Choose an unlocked room other than the current tile. The LFSR seed comes
 ; from the hardware divider when the player starts/retries.
 NewPatrolGoal:
     ld d,$ff
@@ -2295,6 +2295,9 @@ NewPatrolGoal:
     ld a,[wEnemy]
     cp b
     jr z,.choose
+    ld a,b
+    call LockedRefugeMask
+    jr nz,.choose
     ld a,b
     ld [wGhostGoal],a
     jp Refresh

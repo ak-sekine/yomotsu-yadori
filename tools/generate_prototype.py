@@ -1842,7 +1842,9 @@ def generate(out):
     def dbexpr(values):
         return '\n'.join('    db '+','.join(values[k:k+20]) for k in range(0,len(values),20))
     for r,cells in enumerate(LOCAL_TO_GLOBAL):
-        candidates=[i for i,c in enumerate(cells) if actual(c)]
+        # Patrol destinations are rooms only. Corridors remain available as
+        # route tiles; refuge locks are checked dynamically by the ROM.
+        candidates=[i for i,c in enumerate(cells) if c in ROOM_SPECS]
         assert len(candidates)<=96 and max(candidates)<LOCAL_CELL_COUNT
         for c in REGION_CELLS[r]:
             for d in range(4):
