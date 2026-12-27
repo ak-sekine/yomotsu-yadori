@@ -17,7 +17,11 @@
 
 ## Web開発版
 
-[ブラウザーで試作を確認](https://ak-sekine.github.io/yomotsu-yadori/)できます。ページを開いたらゲーム画面をタップまたはクリックしてください。画面下部にビルドの識別子が出ます。
+| Web開発版 | Web版に同梱のROM（.gb） |
+| --- | --- |
+| [ブラウザーで試作を確認](https://ak-sekine.github.io/yomotsu-yadori/) | [ROMをダウンロード](https://ak-sekine.github.io/yomotsu-yadori/rom/yomotsu-yadori.gb) |
+
+Web版はページを開いたらゲーム画面をタップまたはクリックしてください。画面下部にビルドの識別子が出ます。ROMはWeb版と同一の最新版の開発ROMです。配信のソースとROMの照合は[ビルド情報](https://ak-sekine.github.io/yomotsu-yadori/build-info.json)を参照してください。
 
 通常の操作・表示・音の確認はWeb開発版で行います。Webで判断できない機種差などは、必要に応じてエミュレーターや実機で確認します。GitHub Pagesには、`main` の自動テストを通過したROMだけを配信します。これは開発確認用で、正式リリースとは別です。
 
