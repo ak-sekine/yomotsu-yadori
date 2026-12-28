@@ -1038,6 +1038,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   // Verify the exact approved waveform/period data, the two timer phases,
   // and the softer second strike. No host-side audio replacement.
   const approved=JSON.parse(fs.readFileSync(path.join(root,'assets/heartbeat-phase.json'),'utf8'));
+  // Match Python round() (ties-to-even) in generate_heartbeat.py.
+  const roundEven = n => n-Math.floor(n)===0.5 ? Math.floor(n)+(Math.floor(n)%2!==0 ? 1 : 0) : Math.round(n);
   const heartRms = (name,index) => {
     const begin=romOffset('Heartbeat'+name+'SamplesROM');
     const end=romOffset('Heartbeat'+name+'SamplesEndROM');
@@ -1047,6 +1049,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     strikes.forEach((strike,k)=>{
       const i=begin+k*20;
       assert.ok(rom[i]>0 && rom[i+1]>0,'both timer intervals nonzero');
+      assert.equal(rom[i],256-Math.max(1,roundEven((strike.gate_wait_iterations*28-160)/64)),'approved first-fetch timer');
+      assert.equal(rom[i+1],256-Math.max(1,roundEven((strike.body_wait_iterations*28-100)/1024)),'approved body timer');
       assert.equal(rom.readUInt16LE(i+2),strike.frequency);
       assert.deepEqual([...rom.subarray(i+4,i+20)],strike.wave,'approved wave bytes');
       assert.equal(rom[i+4],0x88);

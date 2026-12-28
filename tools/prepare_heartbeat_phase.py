@@ -14,7 +14,66 @@ from scipy import signal
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets/heartbeat-recording.json"
-APPROVED_ROM_SHA256 = "07640ccbb27ecf616010961dd8686998fd35f337e5716c2d7e031173b3b9f66e"
+APPROVED_ROM_SHA256 = "c0d129194686d10b92d29721196e5f66f7e1036e71002891c1fcc513c5ee5f89"
+
+
+def restore_body(groups):
+    """E: retain A's recorded cycles while reinforcing their attack/body.
+
+    Keep the asymmetrical recording-derived wave; do not substitute a
+    synthesized oscillator. Shorten the barely audible beginning/end.
+    """
+    result = []
+    gains = ([1.5, 1.25, 1, .92, .8, .55], [0, 0, 0, 1.35, 1.4, 1.1, .75, 0])
+    times = ([.75, 1, 1, 1, .95, .8], [.3, .3, .3, 1, 1, 1, .9, .8])
+    for index, strikes in enumerate(groups):
+        assert len(strikes) == len(gains[index]) == len(times[index])
+        modified = []
+        for i, strike in enumerate(strikes):
+            v = np.array([v for b in strike["wave"] for v in (b >> 4, b & 15)], dtype=float)-8
+            duration = (2048-strike["frequency"])/65536
+            spectrum = np.fft.rfft(v)
+            hz = np.fft.rfftfreq(32, duration/32)
+            boost = (1+0.95*np.exp(-.5*((hz-130)/43)**2))*np.exp(-.5*(hz/300)**4)
+            vv = np.fft.irfft(spectrum*boost, 32)
+            if np.max(abs(vv)) > 7:
+                vv *= 7/np.max(abs(vv))
+            v = vv*gains[index][i]
+            duration *= times[index][i]
+            if np.max(abs(v)) > 7:
+                v *= 7/np.max(abs(v))
+            target = 8+v
+            target[:2] = target[-2:] = 8
+            q = np.rint(target).astype(int).clip(0, 15)
+            fr = np.fft.rfftfreq(256, duration/32)
+            mask = fr >= 320
+
+            def cost(x):
+                spec = np.fft.rfft(x-8, 256)
+                hf = np.sum(abs(spec[mask])**2*np.sinc(fr[mask]*duration/32)**2)/256
+                return np.sum((x-target)**2)+10*hf
+
+            for _ in range(6):
+                for pos in range(2, 30):
+                    old = q[pos]
+                    best, bc = old, cost(q)
+                    for candidate in (old-1, old+1):
+                        if 0 <= candidate <= 15 and abs(candidate-target[pos]) <= 1.3:
+                            q[pos] = candidate
+                            c = cost(q)
+                            if c < bc:
+                                best, bc = candidate, c
+                    q[pos] = best
+            frequency = max(0, min(2047, 2048-round(duration*65536)))
+            period = 2*(2048-frequency)
+            modified.append(dict(
+                frequency=frequency,
+                gate_wait_iterations=max(1, round((period+32-64)/28)),
+                body_wait_iterations=max(1, round((period*30-120)/28)),
+                wave=[int(v) for v in (q[::2]<<4)|q[1::2]],
+            ))
+        result.append(modified)
+    return result
 
 
 def main():
@@ -88,8 +147,8 @@ def main():
         source=SOURCE.name,
         source_sha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
         approved_test_rom_sha256=APPROVED_ROM_SHA256,
-        method="28–165 Hz bandpass, original zero-crossing periods, 4-bit quantization optimized above 320 Hz with fixed midpoint endpoints",
-        strikes=groups,
+        method="Recorded cycles A, shortened quiet onset/tail, early gain, 130 Hz body enhancement and 4-bit re-quantization optimized above 320 Hz (approved E)",
+        strikes=restore_body(groups),
     )
     Path(sys.argv[1]).write_text(json.dumps(result, indent=2, ensure_ascii=False)+"\n")
 
