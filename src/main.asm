@@ -571,6 +571,14 @@ TickWorld:
     ld a,[hl]
     and a
     jr z,.ghosts
+    ; A previous action's notice must not carry into a new menu and
+    ; appear to be a fresh sound. This only dismisses the notification:
+    ; the ghosts keep their goals, warning timers and investigation.
+    ld a,[wMenu]
+    and a
+    jr z,.countNotice
+    ld [hl],1
+.countNotice:
     dec [hl]
     call z,Refresh
 .ghosts:
@@ -2328,6 +2336,11 @@ LoudPuzzleAction:
 ; An executed room action may alert a patrolling ghost once. This is
 ; simulated hearing, not an APU effect. Menus and taking cover are quiet.
 GhostHearAction:
+    ; A menu can be opened by a dispatch that provisionally marks an
+    ; action. Only a completed action (no menu displayed) may be heard.
+    ld a,[wMenu]
+    and a
+    ret nz
     ld a,[wActionNoise]
     and a
     ret z

@@ -1669,7 +1669,47 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(read(symbol('wPuzzleBits')+2)&6,2);
     assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'physical puzzle noise is simulated, not an audible static effect');
     if (read(0xff26)&8) assert.ok(val('wHeartSoundFrames')>0,'only the distance-controlled heartbeat may sound');
+    if(mode===5) {
+      // The previous push's two-second notice is still active as the
+      // player opens the second push's warning. It must not look like
+      // reading the warning made a new noise.
+      assert.ok(val('wNoiseNotice')>0,'first push still has a notice');
+      const goal=val('wGhostGoal'), seed=val('wGhostRng');
+      check(4,0);
+      assert.equal(val('wPuzzleMenuId'),18);
+      panelShows('PuzzleChoices18',1);
+      assert.equal(val('wNoiseNotice'),0,'old notice is dismissed when opening the next choice');
+      noiseNoticeShows(false);
+      assert.equal(val('wGhostRng'),seed,'the next choice does not roll hearing');
+      assert.equal(val('wGhostGoal'),goal,'dismissing notice does not cancel the ghost investigation');
+      assert.equal(read(symbol('wPuzzleBits')+2)&6,2,'reading the warning does not move the shelf again');
+      keys('down','A');
+      assert.equal(val('wNoiseNotice'),0,'choosing do nothing remains quiet');
+      assert.equal(read(symbol('wPuzzleBits')+2)&6,2);
+    }
+
   }
+  // The Old Wing really has two independent ghosts. Even with a
+  // successful hearing RNG seed for each, previewing and cancelling a
+  // loud action must not alert either one.
+  const oldBits=val('wPuzzleBits'), oldMechanisms=val('wMechanisms');
+  setupGhost(13,70,0,70,245);
+  for(const [name,value] of Object.entries({wGhostCount:2,wGhostRng:2,wEnemy2:localId(64),wGhostMode2:1,wGhostFacing2:0,wGhostGoal2:localId(64),wTimer2:245,wGhostRng2:2,wMechanisms:64,wPuzzleBits:oldBits&~32}))setVal(name,value);
+  inspect(0);
+  for(let n=0;val('wDrawRow')!==viewRows+textRows || val('wDirty');n++){assert.ok(n<100,'old wing preview reaches the screen');run(1);}
+  assert.equal(val('wPuzzleMenuId'),5);
+  assert.deepEqual([val('wGhostRng'),val('wGhostRng2')],[2,2]);
+  assert.deepEqual([val('wGhostMode'),val('wGhostMode2')],[1,1]);
+  assert.equal(val('wNoiseNotice'),0);
+  keys('down','A');
+  assert.equal(val('wNoiseNotice'),0);
+  assert.deepEqual([val('wGhostRng'),val('wGhostRng2')],[2,2]);
+  press('A');run(24);
+  assert.equal(val('wPuzzleMenuId'),5);
+  press('A');run(6);
+  assert.deepEqual([val('wGhostMode'),val('wGhostMode2')],[3,5],'executed loud action alerts both ghosts');
+  assert.ok(val('wNoiseNotice')>0);
+  setVal('wPuzzleBits',oldBits);setVal('wMechanisms',oldMechanisms);
   // Kitchen: the stuck bottle cupboard, rinsing the bottle, and
   // loosening the oil spout cap now all make guaranteed physical noise.
   // A nearby patrolling ghost hears the execution, never the warning.
