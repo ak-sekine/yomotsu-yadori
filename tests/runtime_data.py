@@ -1,7 +1,9 @@
 """Check ROM projection tables against every host reference pose."""
-import re,struct
+import re,struct,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from stages import CLOSETS
 rom=(ROOT/'build/yomotsu-yadori.gb').read_bytes()
 reference=(ROOT/'obj/runtime-reference.bin').read_bytes()
 sym={n:(int(b,16),int(a,16)) for b,a,n in re.findall(r'^([0-9a-f]+):([0-9a-f]+) (\S+)$',(ROOT/'obj/yomotsu-yadori.sym').read_text(),re.M)}
@@ -36,14 +38,14 @@ def map_array(region,name):
  b=offset('MapData'+str(region))
  return b+(sym['MapOverlayEnd'][1] if name=='MapWallKinds' else sym[name][1])-sym['MapOverlay'][1]
 n=word(offset('DemoGlobalCellCount'));diff=[];nd=0;maxprivate=0
-closets=0
+closets=set()
 for c in range(n):
  r=rom[offset('DemoGlobalRegions')+c];local=rom[offset('DemoGlobalToLocal')+c]
  facing=rom[map_array(r,'MapClosetFacing')+local]
  if facing!=255:
   assert facing==rom[map_array(r,'MapRoomExits')+local], (c,facing)
-  closets+=1
-assert closets==42, closets
+  closets.add(c)
+assert closets==set(CLOSETS), (closets-set(CLOSETS),set(CLOSETS)-closets)
 for c in range(n):
  r=rom[offset('DemoGlobalRegions')+c];local=rom[offset('DemoGlobalToLocal')+c]
  sight=map_array(r,'MapSightNeighbors');wall=map_array(r,'MapWallKinds')

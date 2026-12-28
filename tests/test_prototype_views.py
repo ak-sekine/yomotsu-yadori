@@ -975,7 +975,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_all_closets_are_opposite_the_actual_doorway(self):
         from stages import CLOSETS, ROOM_SPECS, AT
         g=MODEL
-        self.assertEqual(len(CLOSETS),42)
+        self.assertEqual(len(CLOSETS),40)
         for cell,(entry,kind) in ROOM_SPECS.items():
             door=g['doorway_heading'](cell)
             fixtures=g['room_fixtures'](cell)
