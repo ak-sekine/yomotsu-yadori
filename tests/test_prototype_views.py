@@ -1196,6 +1196,22 @@ class PrototypeViewTests(unittest.TestCase):
                         distance[neighbor]=distance[cell]+1
                         queue.append(neighbor)
             self.assertLessEqual(max(distance[cell] for cell in distance if cell not in ROOM_SPECS),6)
+        # The soap reward is useful during the loud oil-store operations:
+        # the new optional locked refuge is four actual moves away, while
+        # an unlocked refuge is still reachable without completing a trade.
+        dist={8:0}
+        todo=deque([8])
+        while todo:
+            cell=todo.popleft()
+            for d in range(4):
+                other=MODEL['neighbor'](CELLS[cell],d)
+                if other!=MODEL['NO_CELL'] and REGIONS[other]==2 and other not in dist:
+                    dist[other]=dist[cell]+1
+                    todo.append(other)
+        self.assertEqual(ADDITIONAL_LOCKED_REFUGES[1],218)
+        self.assertEqual(names[218],'ものおき 4')
+        self.assertEqual(dist[218],4)
+        self.assertEqual(min(dist[c] for c in CLOSETS if REGIONS[c]==2 and c not in all_locks),7)
         self.assertEqual(sum(room not in CLOSETS for room in guest_rooms),12)
         self.assertEqual(names[5],'きゃくしつ 3')
         self.assertNotIn(5,CLOSETS)

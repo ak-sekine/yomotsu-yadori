@@ -10,7 +10,7 @@ wJoyPrevious::
 wJoyPressed::
     ds 1
 
-SECTION "Input", ROM0
+SECTION "Input initialization", ROM0
 
 ; Clears all input state. Call once before the first Input_Update.
 Input_Init::
@@ -21,6 +21,8 @@ Input_Init::
     ld a, P1F_GET_NONE
     ldh [rP1], a
     ret
+
+SECTION "Input polling", ROM0
 
 ; Polls both joypad groups and updates the frame input state.
 ; Output bits use the PAD_* masks from input.inc. Hardware active-low

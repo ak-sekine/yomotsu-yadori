@@ -148,6 +148,7 @@ ASSERT 5+SAVE_PAYLOAD_SIZE <= SAVE_SLOT_SIZE
 wUseTool:: ds 1 ; selected tool id, or 0 when inspecting
 wToolCursor:: ds 1
 wPuzzleTool:: ds 1 ; restore item targeting if an apparatus sub-menu is cancelled
+wPuzzleMenuId:: ds 1 ; previewed apparatus, not committed progress
 wToolCount:: ds 1
 wToolList:: ds TOOL_COUNT
 wGhostCount:: ds 1
@@ -1802,6 +1803,9 @@ TakeBottle:
     ld a,[wBottle]
     and a
     jp nz,HintHaveItem
+    ld a,[wPuzzleBits+2]
+    bit 3,a
+    jp z,Puzzle19 ; the stuck cupboard door must be opened first
     ld a,1
     ld [wBottle],a
     ld hl,wPuzzleBits+1
@@ -2001,9 +2005,7 @@ UseTag:
 InspectRinse:
     jp HintUseBottleRinse
 UseBottleToRinse:
-    ld hl,wPuzzleBits+1
-    set 5,[hl]
-    jp HintBottleRinsed
+    jp Puzzle13 ; choose whether to rinse and risk a clatter
 InspectStand:
     jp HintUseLanternHere
 InspectFill:
@@ -2103,6 +2105,11 @@ MenuDefinitions:
     menu_record DemoTextItemSelect, 0, 0, 0, 0
 ASSERT (@ - MenuDefinitions) / 16 == MENU_ITEM_SELECT
 
+PuzzleCancel:
+    ; The explicit "do nothing" choice has the same effect as B.
+    ; Dispatch normally marks an action; cancelling must never roll hearing.
+    xor a
+    ld [wActionNoise],a
 PuzzleBack:
     call RoomTargetMenu
     ld [wMenu],a
@@ -2120,19 +2127,14 @@ OpenPuzzle:
     call PuzzleBit
     and [hl]
     jp nz,PuzzleDoneText
-    ld a,[wPuzzleId]
-    cp c
-    jr z,.same
-    xor a
-    ld [wPuzzleStep],a
-.same:
     ld a,c
-    ld [wPuzzleId],a
+    ld [wPuzzleMenuId],a
     add MENU_PUZZLE_START
     ld [wMenu],a
     ld a,[wCursor]
     ld [wPuzzleTarget],a
     xor a
+    ld [wActionNoise],a ; just displaying a decision does not execute it
     ld [wCursor],a
     jp Refresh
 
@@ -2178,8 +2180,17 @@ PuzzleChoice:
     ld a,[wPuzzleTarget]
     inc a
     ld [wRoomSubject],a
-    ld a,[wPuzzleId]
+    ld a,[wPuzzleMenuId]
     ld c,a
+    ld a,[wPuzzleId]
+    cp c
+    jr z,.same
+    xor a
+    ld [wPuzzleStep],a
+    ld a,c
+    ld [wPuzzleId],a
+.same:
+    ld a,c
     cp 9
     jr nz,.lookUp
     ld a,d
@@ -2228,6 +2239,10 @@ PuzzleChoice:
     cp 17
     jr nc,.loud
     cp 5
+    jr z,.loud
+    cp 3 ; seized oil spout cap
+    jr z,.loud
+    cp 13 ; bottle strikes the wooden basin
     jr nz,.resetStep
 .loud:
     call LoudPuzzleAction

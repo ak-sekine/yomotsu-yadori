@@ -220,7 +220,8 @@ for quest_room,swap_room in RELOCATED_ROOMS.items():
 # partitions keep their original construction and topology.
 GUEST_REFUGE_ROOM = 162
 ROOM_SPECS[GUEST_REFUGE_ROOM] = (ROOM_SPECS[GUEST_REFUGE_ROOM][0], 'lock-slider')
-ADDITIONAL_LOCKED_REFUGES = (131,223,283,313)
+# Kitchen's second reward door is four steps from the oil store.
+ADDITIONAL_LOCKED_REFUGES = (131,218,283,313)
 for room in ADDITIONAL_LOCKED_REFUGES:
     entry, kind = ROOM_SPECS[room]
     if kind == 'fusuma':
@@ -453,7 +454,7 @@ GUEST_ROOMS = GUEST_ROOMS | frozenset(ANNEX_GUEST_ROOMS)
 # from the noisy objectives. Preserve one optional, keyed refuge per wing.
 WING_CLOSETS = {
     1: frozenset((0,18,19,129,131,132,156,159,160,162,163)),
-    2: frozenset((9,20,186,188,189,190,191,216,218,220,223)),
+    2: frozenset((9,20,186,188,189,190,191,216,217,218,220)),
     3: frozenset((14,16,22,23,24,246,248,249,277,278,279,283)),
     4: frozenset((97,311,312,313,315,317)),
 }

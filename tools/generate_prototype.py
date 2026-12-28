@@ -5,7 +5,7 @@ import runpy
 import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
-from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_REFUGES
+from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_REFUGES, CANCELLABLE_PUZZLES, PUZZLE_CANCEL_LABEL
 from stages import ADDITIONAL_LOCKED_REFUGES, REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, floor_map_names
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -1287,12 +1287,19 @@ def generate(out):
         # Inspecting the drawer includes a descriptive line above each set
         # of choices, instead of a separate top-level latch target.
         heading = {0:('どの だんを あけようか。',), 2:('つまみが みっつ ある。',),
-                   3:('ねじしきの ふただ。',), 5:('もちあげると おとが する。',),
+                   3:('ふたが かたい。おとが しそうだ。',), 5:('もちあげると おとが する。',),
                    6:('とうろうの しんが あった。',), 9:('おおきい かねは おとが ひびく。',),
-                   12:('とめぐが とびだしている。',), 14:('せんが かたい。おとが しそうだ。',),
+                   12:('とめぐが とびだしている。',), 13:('びんが おけに あたりそうだ。',), 14:('せんが かたい。おとが しそうだ。',),
                    15:('かけると おとが しそうだ。',), 16:('ねじしきの ふただ。',),
                    17:('ひきずると おとが しそうだ。',),
-                   18:('また おとが しそうだ。',)}.get(i,())
+                   18:('また おとが しそうだ。',), 19:('とびらが きしみそうだ。',)}.get(i,())
+        if i in CANCELLABLE_PUZZLES:
+            options += (PUZZLE_CANCEL_LABEL,)
+            # The keybox has three knobs plus cancel. Its option labels
+            # already name the knobs, so use all four rows for choices.
+            if i == 2:
+                heading = ()
+        assert len(heading) + len(options) <= TEXT_LINES
         puzzle_heading_rows.append(len(heading))
         game_text[f'PuzzleChoices{i}'] = heading + tuple(' '+o for o in options)
         game_text[f'PuzzleSolved{i}'] = success
@@ -1907,7 +1914,10 @@ def generate(out):
               f'DEF MENU_PUZZLE_START EQU {index+2}']
     for i,(_,options,_,_) in enumerate(PUZZLES):
         actions = [f'PuzzleChoice{j}' for j in range(len(options))]
-        parts += [f'    menu_record DemoTextPuzzleChoices{i}, {len(options)}, '+', '.join(actions+['0']*(4-len(actions)))]
+        if i in CANCELLABLE_PUZZLES:
+            actions.append('PuzzleCancel')
+        assert len(actions) <= 4
+        parts += [f'    menu_record DemoTextPuzzleChoices{i}, {len(actions)}, '+', '.join(actions+['0']*(4-len(actions)))]
     for key in CLUES:
         parts += [f'Hint{key}:',f'    ld hl,DemoText{key}',f'    ld b,BANK(DemoText{key})','    jp ShowBankedHint']
     for i,(_,_,_,_,reward_addr,reward_bit) in enumerate(EXCHANGES):

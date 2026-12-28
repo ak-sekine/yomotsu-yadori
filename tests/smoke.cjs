@@ -365,7 +365,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     const hidden = val('wState')===3;
     const targets = mapWord('MapRoomSubjectViews',2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
-    const apparatusMenu = val('wMenu') === 37 + roomCount + val('wPuzzleId');
+    const apparatusMenu = val('wMenu') === 37 + roomCount + 2 + val('wPuzzleMenuId');
     const diaryMenu = val('wMenu') === 37 + roomCount + 1;
     let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu || diaryMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
@@ -1540,7 +1540,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   const choose = (cell,target,id,sequence) => {
     for (const [j,choice] of sequence.entries()) {
       check(cell,target);
-      panelShows('PuzzleChoices'+id,[0,2,3,5,6,12,14,16].includes(id)?1:0);
+      panelShows('PuzzleChoices'+id,[0,3,5,6,9,12,13,14,15,16,17,18,19].includes(id)?1:0);
       verifyView();
       for(let i=0;i<choice;i++) press('down');
       press('A'); run(24);
@@ -1632,6 +1632,31 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wGhostMode'),3,'compatible use can reveal the room as well');
   assert.equal(val('wMechanisms')&17,16,'the key is spent and the box is open');
   assert.equal(val('wInventory'),0,'the match is taken on a separate inspection');
+  // Opening either heavy-shelf warning and choosing "do nothing"
+  // cannot trigger even a guaranteed hearing roll or commit a push.
+  for(const [before,id] of [[0,17],[2,18]]) {
+    setupGhost(4,153,0,41,245);
+    emu._emulator_write_mem(e,symbol('wPuzzleBits')+2,before);
+    setVal('wGhostRng',2);
+    setVal('wPuzzleId',9); setVal('wPuzzleStep',2);
+    check(4,0);
+    assert.equal(val('wGhostRng'),2,'reading an action warning does not roll hearing');
+    assert.equal(val('wGhostMode'),1);
+    panelShows('PuzzleChoices'+id,1);
+    press('down'); run(24);
+    panelShows('PuzzleChoices'+id,2);
+    const priorMenu=val('wMenu');
+    press('A'); run(24);
+    assert.notEqual(val('wMenu'),priorMenu,'do nothing returns to target selection');
+    assert.equal(val('wRoomSubject'),0);
+    assert.equal(val('wGhostRng'),2);
+    assert.equal(val('wGhostMode'),1);
+    assert.equal(val('wNoiseNotice'),0);
+    assert.equal(read(symbol('wPuzzleBits')+2)&6,before);
+    assert.equal(val('wPuzzleId'),9,'preview/cancel preserves an earlier apparatus sequence');
+    assert.equal(val('wPuzzleStep'),2);
+  }
+  setVal('wPuzzleId',0); setVal('wPuzzleStep',0);
   for (const [enemy,mode] of [[153,3],[155,5]]) {
     setupGhost(4,enemy,0,41,245);
     emu._emulator_write_mem(e,symbol('wPuzzleBits')+2,0);
@@ -1645,6 +1670,28 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'physical puzzle noise is simulated, not an audible static effect');
     if (read(0xff26)&8) assert.ok(val('wHeartSoundFrames')>0,'only the distance-controlled heartbeat may sound');
   }
+  // Kitchen: the stuck bottle cupboard, rinsing the bottle, and
+  // loosening the oil spout cap now all make guaranteed physical noise.
+  // A nearby patrolling ghost hears the execution, never the warning.
+  const savedPuzzleBytes=Array.from({length:3},(_,i)=>read(symbol('wPuzzleBits')+i));
+  const savedBottle=val('wBottle');
+  for(const [cell,enemy,id,byte,mask] of [[9,200,19,2,8],[10,58,13,1,32],[8,215,3,0,8]]) {
+    setupGhost(cell,enemy,0,enemy,245);
+    emu._emulator_write_mem(e,symbol('wPuzzleBits')+byte,read(symbol('wPuzzleBits')+byte)&~mask);
+    setVal('wBottle',cell===10?1:0);
+    setVal('wGhostRng',64); // ordinary hearing would miss
+    if(cell===10) use(10,5,2); else check(cell,0);
+    assert.equal(val('wPuzzleMenuId'),id);
+    assert.equal(val('wGhostRng'),64,'opening the kitchen warning is silent');
+    assert.equal(val('wGhostMode'),1);
+    press('A'); run(6);
+    assert.equal(val('wGhostMode'),3,'nearby ghost reliably hears the kitchen action');
+    assert.ok(val('wNoiseNotice')>0);
+    assert.equal(read(symbol('wPuzzleBits')+byte)&mask,mask);
+    assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'simulated physical noise adds no static sound effect');
+  }
+  savedPuzzleBytes.forEach((value,i)=>emu._emulator_write_mem(e,symbol('wPuzzleBits')+i,value));
+  setVal('wBottle',savedBottle);
   setupGhost(81,32,0,41,245);
   setVal('wGhostMode',0); setVal('wGhostCount',0);
   setVal('wInventory',0);
