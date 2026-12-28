@@ -440,3 +440,11 @@ for room, targets in ROOM_TARGETS.items():
         used={item[0] for item in targets}
         extra=next(item for item in (SHELF,LAMP,SCROLL,BASIN,TRAY,CUP,SCREEN) if item[0] not in used)
         ROOM_TARGETS[room] = tuple(extra if item == CLOSET else item for item in targets)
+
+
+# Taking cover is time-critical. Inspect and tool-target lists use the
+# same room records; put the closet first without reordering other objects.
+for room in CLOSETS:
+    targets=ROOM_TARGETS[room]
+    assert sum(action=='HideInCloset' for _,action,_ in targets)==1,room
+    ROOM_TARGETS[room]=tuple(sorted(targets,key=lambda target:target[1]!='HideInCloset'))

@@ -976,6 +976,9 @@ class PrototypeViewTests(unittest.TestCase):
         from stages import CLOSETS, ROOM_SPECS, AT
         g=MODEL
         self.assertEqual(len(CLOSETS),40)
+        from puzzles import ROOM_TARGETS
+        for room in CLOSETS:
+            self.assertEqual(ROOM_TARGETS[room][0][1],'HideInCloset')
         for cell,(entry,kind) in ROOM_SPECS.items():
             door=g['doorway_heading'](cell)
             fixtures=g['room_fixtures'](cell)
@@ -1061,7 +1064,7 @@ class PrototypeViewTests(unittest.TestCase):
                (0,3,'しょうじ','Screen','shoji'),
                (9,0,'とだな','TakeBottle','bottle-cabinet'),
                (10,3,'かご','ExchangePickup1','soap-basket'),
-               (14,0,'つくえ','PrepareWick','wick-desk'),
+               (14,1,'つくえ','PrepareWick','wick-desk'),
                (24,1,'どうぐばこ','TakeWeight','weight-box'))
         for room,index,label,handler,art in cases:
             self.assertEqual(ROOM_TARGETS[room][index],(label,handler,art))
@@ -1146,7 +1149,7 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(TOOL_LABELS[-1],'すいしょうだま')
         self.assertEqual(len(ANNEX_GUEST_ROOMS)-len(EXCHANGE_GUEST_ROOMS),8)
         for c in ANNEX_GUEST_ROOMS:
-            action=ROOM_TARGETS[c][0][1]
+            action=next(action for label,action,_ in ROOM_TARGETS[c] if label=='きゃく')
             self.assertEqual(action.startswith('ExchangeGuest'), c in EXCHANGE_GUEST_ROOMS)
         for guest,source,*_ in EXCHANGES:
             self.assertNotEqual(guest,source)
@@ -1243,7 +1246,7 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertIn(161,RESIDENTS)
         self.assertNotIn(161,LOCKED_REFUGES)
         self.assertEqual([action for _,action,_ in ROOM_TARGETS[GUEST_REFUGE_ROOM]],
-                         ['LockedGuestScroll','HideInCloset','LockedGuestDesk','LockedGuestCup'])
+                         ['HideInCloset','LockedGuestScroll','LockedGuestDesk','LockedGuestCup'])
 
     def test_guest_room_one_uses_a_wooden_slider_with_a_keyhole(self):
         from stages import AT, GUEST_REFUGE_ROOM, ROOM_SPECS

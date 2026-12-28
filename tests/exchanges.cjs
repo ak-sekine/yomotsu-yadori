@@ -163,13 +163,13 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   tryEnter();assert.equal(get('wLocation'),cell,'unlocked room remains accessible');
  };
  enter(1,82,0,0);
- lorePanel(133,1,'LoreRelics');lorePanel(159,1,'LoreInn');lorePanel(156,0,'AnnexGuestTalk1');lorePanel(156,2,'LoreOldHint1');
+ lorePanel(133,1,'LoreRelics');lorePanel(159,1,'LoreInn');lorePanel(156,1,'AnnexGuestTalk1');lorePanel(156,2,'LoreOldHint1');
  lorePanel(161,2,'LoreMeal');
  lorePanel(161,3,'LoreMatchRelic');
  place(localId(129)); // room 13 must be accessible without the reward
- checkRefuge(0,162,127,1,126,82,0,0,1);
+ checkRefuge(0,162,127,1,126,82,0,0);
  if(verifyClosets){
-  lorePanel(162,0,'LockedGuestScroll',true);
+  lorePanel(162,1,'LockedGuestScroll',true);
   lorePanel(162,2,'LockedGuestDesk',true);
   lorePanel(162,3,'LockedGuestCup',true);
  }
@@ -219,30 +219,30 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  assert.equal(get('wRoomSubject'),4,'the emptied box still uses the wooden box art');
 
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
- lorePanel(6,0,'ReadKitchen');lorePanel(188,2,'LoreNewGhosts');lorePanel(186,0,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
+ lorePanel(6,0,'ReadKitchen');lorePanel(188,2,'LoreNewGhosts');lorePanel(186,1,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
  checkRefuge(1,189,10,3,216,84,1,1);
  puzzle(9,0,0);inspect(9,0);use(10,5,2);cancelIfFirst();option(0);inspect(7,3);
  use(localId(216),7,0);assert.equal(get('wSupplies')&1,1,'guest does not take the essential towel');
  puzzle(8,0,0);use(8,7,0);puzzle(8,0,0);use(8,5,0);assert.equal(get('wInventory'),3);
 
  returnHub(localId(319),0,3);enter(3,85,3,3);
- lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,0,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
+ lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,1,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
  checkRefuge(2,249,251,3,282,85,3,3);
  inspect(24,1);use(13,8,0);cancelIfFirst();option(0);
  assert.equal(get('wMechanisms')&64,64,'counterweight holds the cabinet partly open');
  place(localId(24));place(13);
  puzzle(13,0,0);inspect(13,0);
- inspect(14,0);
+ inspect(14,1);
  use(15,10,2);puzzle(15,0,0);use(15,6,0);assert.equal(get('wInventory'),7);
 
  returnHub(localId(320),0,7);enter(4,86,2,7);
- lorePanel(312,0,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');
+ lorePanel(312,1,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');
  checkRefuge(3,315,311,1,310,86,2,7);
  inspect(101,2);use(99,16,0);puzzle(99,0,0);
  puzzle(100,0,0);puzzle(97,2,1,0);
  place(localId(101));place(97);
  assert.equal(get('wPuzzleStep'),2,'stepping out between bell strikes keeps progress');
- puzzle(97,2,1);inspect(97,0);
+ puzzle(97,2,1);inspect(97,1);
  assert.equal(get('wMechanisms')&8,8);
  for(let i=0;i<4;i++)assert.equal(done(i),verifyClosets?1:0);
  use(98,3,0);use(98,2,0);use(98,1,0);assert.equal(get('wState'),6);

@@ -181,6 +181,12 @@ wHasCrystal:: ds 1
 wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
 wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
 wCrystalDim:: ds 1
+wCrystalFrame2:: ds 1 ; independent phase for second ghost
+wCrystalHalf2:: ds 1
+wCrystalDim2:: ds 1
+wCrystalNearest:: ds 1 ; minimum squared distance, only for heartbeat
+wCrystalAllMask:: ds 1 ; draw scratch
+wCrystalBrightMask:: ds 1 ; union of bright quadrants
 wHeartbeatFrame:: ds 1 ; 0 = off; otherwise elapsed frames plus one
 wHeartSoundNext:: ds 2
 wHeartSoundFrames:: ds 1 ; nonzero while heartbeat owns CH4
@@ -414,6 +420,9 @@ ResetPrologue:
     ld [wCrystalFrame],a
     ld [wCrystalHalf],a
     ld [wCrystalDim],a
+    ld [wCrystalFrame2],a
+    ld [wCrystalHalf2],a
+    ld [wCrystalDim2],a
     ld [wHeartbeatFrame],a
     ld [wPaused], a
     ld [wFloorOpen],a
@@ -895,6 +904,9 @@ ResetZone:
     ld [wCrystalFrame],a
     ld [wCrystalHalf],a
     ld [wCrystalDim],a
+    ld [wCrystalFrame2],a
+    ld [wCrystalHalf2],a
+    ld [wCrystalDim2],a
     ld a,STAMINA_MAX
     ld [wStamina],a
     ld a,1
@@ -3375,10 +3387,74 @@ BlankTextTiles:
     jr nz,.loop
     ret
 
-; A labelled ten-step gauge in the upper-left.
-; The orb and heartbeat share the distance bands but have separate tempos.
-; Sample after movement, including the ghost's own move, before any new beat.
+; These two entry points are called with the normal ROM bank selected.
+; The compass/heartbeat logic is fixed-bank independent, so keep the
+; dual-orb compositor in switchable ROM to leave space for other gameplay.
 CrystalTick:
+    ld a,BANK(CrystalTickBanked)
+    ld [MBC5_ROM_BANK_LO],a
+    call CrystalTickBanked
+    jr CrystalReturnBank
+DrawCrystal:
+    ld a,BANK(DrawCrystalBanked)
+    ld [MBC5_ROM_BANK_LO],a
+    call DrawCrystalBanked
+CrystalReturnBank:
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ret
+
+CrystalCoordinates:
+    add a
+    ld hl,MapCrystalXY
+    jp OffsetHL
+
+; A = enemy cell, returns saturated squared distance in A.
+SquaredEnemyDistance:
+    push af
+    ld a,[wLocation]
+    call CrystalCoordinates
+    ld d,[hl]
+    inc hl
+    ld e,[hl]
+    pop af
+    call CrystalCoordinates
+    ld a,[hli]
+    sub d
+    push hl
+    call AxisSquared
+    ld b,a
+    pop hl
+    ld a,[hl]
+    sub e
+    call AxisSquared
+    add b
+    ret
+
+AxisSquared:
+    jr nc,.absolute
+    cpl
+    inc a
+.absolute:
+    cp 10
+    jr nc,.cap
+    ld hl,CrystalSquares
+    call OffsetHL
+    ld a,[hl]
+    ret
+.cap:
+    ld a,100
+    ret
+
+CrystalSquares:
+    db 0,1,4,9,16,25,36,49,64,81
+
+PUSHS
+SECTION "Dual crystal and heartbeat", ROMX
+
+; Track the phase of each ghost separately. The heartbeat uses only the
+; minimum squared distance, even when either direction is outside the orb.
+CrystalTickBanked:
     ld a,[wHasCrystal]
     and a
     jr z,.silent
@@ -3388,44 +3464,82 @@ CrystalTick:
     ld a,[wState]
     cp ST_CAUGHT
     jr z,.silent
-    call CrystalHalfCycle
+    ld a,[wEnemy]
+    call SquaredEnemyDistance
+    ld [wCrystalNearest],a
+    ld hl,wCrystalFrame
+    call CrystalPulseTick
+    ld a,[wGhostCount]
+    cp 2
+    jr nz,.noSecond
+    ld a,[wGhostMode2]
     and a
-    jr z,.silent
-    push af
-    ld a,d
-    call HeartbeatRangeTick
-    pop af
+    jr z,.noSecond
+    ld a,[wEnemy2]
+    call SquaredEnemyDistance
     ld b,a
-    ld a,[wCrystalHalf]
+    ld a,[wCrystalNearest]
+    cp b
+    jr c,.second
+    ld a,b
+    ld [wCrystalNearest],a
+.second:
+    ld a,b
+    jr .tickSecond
+.noSecond:
+    ld a,100
+.tickSecond:
+    ld hl,wCrystalFrame2
+    call CrystalPulseTick
+    ld a,[wCrystalNearest]
+    call CrystalBandForDistance
+    ld a,d
+    jp HeartbeatRangeTick
+.silent:
+    ld a,100
+    ld [wCrystalNearest],a
+    ld hl,wCrystalFrame
+    call CrystalPulseTick
+    jr .noSecond
+
+; A=squared distance, HL=frame/half/dim state for one ghost.
+CrystalPulseTick:
+    push hl
+    call CrystalBandForDistance
+    pop hl
+    ld b,a
+    inc hl
+    ld a,[hl]
+    ld [hl],b
     ld c,a
     ld a,b
-    ld [wCrystalHalf],a
+    and a
+    jr z,.clear
     ld a,c
     and a
     jr z,.first
-    ld hl,wCrystalFrame
+    dec hl
     inc [hl]
     ld a,[hl]
     cp b
     ret c
-.flip:
-    ld hl,wCrystalDim
+    xor a
+    ld [hli],a
+    inc hl
     ld a,[hl]
     xor 1
     ld [hl],a
-.first:
-    xor a
-    ld [wCrystalFrame],a
     jp Refresh
-.silent:
-    ld a,[wCrystalHalf]
+.clear:
+    ld a,c
     and a
     ret z
+.first:
+    dec hl
     xor a
-    ld [wCrystalHalf],a
-    ld [wCrystalFrame],a
-    ld [wCrystalDim],a
-    call ResetHeartbeatRange
+    ld [hli],a
+    inc hl
+    ld [hl],a
     jp Refresh
 
 ; A = frames per pulse, B = capped squared distance. Start immediately
@@ -3454,12 +3568,8 @@ HeartbeatRangeTick:
     jp nz,ResetHeartbeatRange
     ret
 
-CrystalCoordinates:
-    add a
-    ld hl,MapCrystalXY
-    jp OffsetHL
 
-DrawCrystal:
+DrawCrystalBanked:
     ld a,[wHasCrystal]
     and a
     ret z
@@ -3474,7 +3584,70 @@ DrawCrystal:
     cp ST_HIDE
     ret nz
 .active:
-    call ClosestEnemy
+    xor a
+    ld [wCrystalAllMask],a
+    ld [wCrystalBrightMask],a
+    ld a,[wCrystalHalf]
+    and a
+    jr z,.second
+    ld a,[wCrystalDim]
+    ld b,a
+    ld a,[wEnemy]
+    call CrystalCollectMask
+.second:
+    ld a,[wGhostCount]
+    cp 2
+    jr nz,.paint
+    ld a,[wGhostMode2]
+    and a
+    jr z,.paint
+    ld a,[wCrystalHalf2]
+    and a
+    jr z,.paint
+    ld a,[wCrystalDim2]
+    ld b,a
+    ld a,[wEnemy2]
+    call CrystalCollectMask
+.paint:
+    ; OR-composite bright phases: a quadrant is bright if EITHER ghost
+    ; lights it, dim only if both active signals are dim, unlit otherwise.
+    ld a,[wCrystalAllMask]
+    ld b,a
+    ld a,[wCrystalBrightMask]
+    ld c,a
+    FOR I,4
+        ld a,[DemoCrystalTiles+I]
+        srl b
+        jr nc,.store{d:I}
+        ld a,[DemoCrystalTiles+8+I]
+        bit 0,c
+        jr z,.store{d:I}
+        ld a,[DemoCrystalTiles+4+I]
+.store{d:I}:
+        ld [wCrystalSprites+I],a
+        srl c
+    ENDR
+    ret
+
+; A=cell, B=dim. Combine masks without coupling either ghost's phase.
+CrystalCollectMask:
+    push bc
+    call CrystalMaskForEnemy
+    ld a,c
+    pop bc
+    ld c,a
+    ld hl,wCrystalAllMask
+    or [hl]
+    ld [hli],a
+    ld a,b
+    and a
+    ret nz
+    ld a,[hl]
+    or c
+    ld [hl],a
+    ret
+
+CrystalMaskForEnemy:
     ld c,a
     ld a,[wLocation]
     ld b,a
@@ -3482,7 +3655,7 @@ DrawCrystal:
     cp b
     jr nz,.direction
     ld c,%1111 ; same room: warn in every quadrant rather than inventing a bearing
-    jr .phase
+    ret
 .direction:
     ; Find the world bearing, then rotate it into the player’s view.
     call CrystalCoordinates
@@ -3522,81 +3695,10 @@ DrawCrystal:
     ld hl,DemoCrystalMasks
     call OffsetHL
     ld c,[hl]
-.phase:
-    ld a,[wCrystalHalf]
-    and a
-    jr nz,.lit
-    ld c,0 ; remain visible, but unlit outside the ten-tile radius
-.lit:
-    ld a,[wCrystalDim]
-    and a
-    ld de,DemoCrystalTiles+4 ; bright, one tile per quadrant
-    jr z,.tiles
-    ld de,DemoCrystalTiles+8 ; dim
-.tiles:
-    ld hl,DemoCrystalTiles ; unlit
-    FOR I,4
-        srl c
-        ld a,[hli]
-        jr nc,.put{d:I}
-        ld a,[de]
-.put{d:I}:
-        ld [wCrystalSprites+I],a
-        inc de
-    ENDR
     ret
 
-; Quantize Euclidean distance into [1,2), [2,3), ... [9,10).
-; Returns A = crystal switch interval, D = heartbeat interval, B = squared distance.
-ClosestEnemy:
-    ld a,[wGhostCount]
-    cp 2
-    jr nz,.first
-    ld a,[wGhostMode2]
-    and a
-    jr z,.first
-    ld a,[wEnemy]
-    call SquaredEnemyDistance
-    push af
-    ld a,[wEnemy2]
-    call SquaredEnemyDistance
-    ld b,a
-    pop af
-    cp b
-    jr nc,.checkTie
-.first:
-    ld a,[wEnemy]
-    ret
-.checkTie:
-    jr z,.first
-    ld a,[wEnemy2]
-    ret
-
-; A = enemy cell, returns saturated squared distance in A.
-SquaredEnemyDistance:
-    push af
-    ld a,[wLocation]
-    call CrystalCoordinates
-    ld d,[hl]
-    inc hl
-    ld e,[hl]
-    pop af
-    call CrystalCoordinates
-    ld a,[hli]
-    sub d
-    push hl
-    call AxisSquared
-    ld b,a
-    pop hl
-    ld a,[hl]
-    sub e
-    call AxisSquared
-    add b
-    ret
-
-CrystalHalfCycle:
-    call ClosestEnemy
-    call SquaredEnemyDistance
+; A=squared distance; returns A=orb half-period, D=heartbeat period, B=distance.
+CrystalBandForDistance:
     ld b,a
     ld hl,CrystalPulseBands
 .next:
@@ -3612,27 +3714,12 @@ CrystalHalfCycle:
     jr nc,.next
     ld a,c
     ret
-AxisSquared:
-    jr nc,.absolute
-    cpl
-    inc a
-.absolute:
-    cp 10
-    jr nc,.cap
-    ld hl,CrystalSquares
-    call OffsetHL
-    ld a,[hl]
-    ret
-.cap:
-    ld a,100
-    ret
-
-CrystalSquares:
-    db 0,1,4,9,16,25,36,49,64,81
 CrystalPulseBands:
     ; Crystal half-cycle, original heartbeat period, squared upper bound.
     db CRYSTAL_CLOSEST_FRAMES,28,4, 24,36,9, 34,44,16, 54,54,25, 64,64,36
     db 76,76,49, 90,90,64, 108,108,81, 128,128,100, 0
+
+POPS
 
 CrystalSpritePositions:
     db CRYSTAL_Y+16,CRYSTAL_X+8,0,0

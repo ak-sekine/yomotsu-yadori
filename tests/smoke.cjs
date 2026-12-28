@@ -244,6 +244,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
       menuRooms.push([region,cell]);
       expectedRooms.push(cell);
       const record=romOffset('ExtraMenuDefinitions')+(rom[menus+cell]-37)*16;
+      const closets=base+symbol('MapClosetFacing')-symbol('MapOverlay');
+      if(rom[closets+cell]!==255) assert.equal(rom.readUInt16LE(record+3),symbol('HideInCloset'),'every closet is the first target');
       assert.equal(rom[record+2],4,'four targets for room '+region+':'+cell);
       assert.ok([0,1,2,3].every(slot=>rom.readUInt16LE(record+3+2*slot)!==0));
     }
@@ -344,18 +346,21 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     const xy=symbol('MapCrystalXY');
     const h=xy+2*val('wLocation');
     const sq=cell=>Math.pow(read(xy+2*cell)-read(h),2)+Math.pow(read(xy+2*cell+1)-read(h+1),2);
-    let enemy=val('wEnemy');
-    if(val('wGhostCount')===2 && val('wGhostMode2') && sq(val('wEnemy2'))<sq(enemy)) enemy=val('wEnemy2');
-    const g=xy+2*enemy;
-    const x=read(g)-read(h), y=read(g+1)-read(h+1);
-    const facing=val('wFacing');
-    const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
-    const inRange=enemy===val('wLocation') || Math.hypot(x,y)<10;
-    const mask=inRange ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
-      bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0) : 0;
+    const maskFor=enemy=>{
+      const g=xy+2*enemy, x=read(g)-read(h), y=read(g+1)-read(h+1);
+      const facing=val('wFacing');
+      const forward=[-y,x,y,-x][facing], right=[x,y,-x,-y][facing];
+      return sq(enemy)<100 ? [[-1,-1],[1,-1],[-1,1],[1,1]].reduce((bits,[cx,cy],i) =>
+        bits | ((!right || cx===Math.sign(right)) && (!forward || cy===-Math.sign(forward)) ? 1<<i : 0),0) : 0;
+    };
+    const mask1=maskFor(val('wEnemy'));
+    const mask2=val('wGhostCount')===2 && val('wGhostMode2') ? maskFor(val('wEnemy2')) : 0;
     const rendered=crystalSprites();
-    // The visible orb can be one phase behind WRAM during a double-buffer swap.
-    assert.deepEqual(rendered,crystalGrid(mask,rendered.some((tile,i)=>tile===crystalTiles[i+8])));
+    const all=mask1|mask2;
+    // Either individual phase can lag its WRAM value during the OAM swap.
+    assert.ok([0,mask1,mask2,all].some(bright=>rendered.every((tile,i)=>
+      tile===crystalTiles[i+((bright>>i)&1 ? 4 : (all>>i)&1 ? 8 : 0)])),
+      'orb shows both bearings with OR-composited bright phases');
   };
   const verifyView = () => {
     const viewIndex = () => val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
@@ -1422,6 +1427,44 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wState'),0,'the player decides when to come out during patrol');
   panelShows('Recovered');
 
+  // The crystal shows BOTH directions; overlapping signals are an OR
+  // of the two independent brightness phases, not nearest-only priority.
+  setupGhost(72,73,1,73,245);
+  for(const [name,value] of Object.entries({wGhostCount:2,wEnemy2:localId(231),wGhostMode2:1,wGhostFacing2:2,wGhostGoal2:localId(231),wTimer2:245,wGhostRng2:73,wFacing:0}))setVal(name,value);
+  run(24);
+  assert.equal(val('wCrystalHalf'),16);
+  assert.equal(val('wCrystalHalf2'),54);
+  assert.equal(val('wCrystalNearest'),1);
+  const dualPhase=(dim1,dim2,frame1=0,frame2=0)=>{
+    setVal('wCrystalDim',dim1);setVal('wCrystalDim2',dim2);
+    setVal('wCrystalFrame',frame1);setVal('wCrystalFrame2',frame2);
+    setVal('wDirty',1);
+    run(10);
+    for(let n=0;val('wDirty')||val('wDrawRow')!==viewRows+textRows;n++){
+      assert.ok(n<4,'dual crystal OAM refresh finishes');run(1);
+    }
+  };
+  const dualShows=(all,bright)=>assert.deepEqual(crystalSprites(),[...Array(4).keys()].map(i=>
+    crystalTiles[i+((bright>>i)&1 ? 4 : (all>>i)&1 ? 8 : 0)]));
+  dualPhase(1,0);dualShows(10,8); // farther lit, nearer dim: overlap lit
+  dualPhase(0,1);dualShows(10,10); // nearer lit, farther dim
+  dualPhase(1,1);dualShows(10,0); // both dim
+  dualPhase(0,0);dualShows(10,10); // both lit
+  // Different rates continue switching independently: advance near alone.
+  dualPhase(0,0,8,0);
+  assert.equal(val('wCrystalDim'),1);
+  assert.equal(val('wCrystalDim2'),0);
+  dualShows(10,8);
+  // Separate bearing and near/far ranges: the second direction is shown
+  // even when its distance exceeds the heartbeat range.
+  setVal('wEnemy2',localId(61)); setVal('wGhostFacing2',0);run(10);
+  dualPhase(0,0);dualShows(11,11); // NW and E
+  setVal('wEnemy2',localId(241));setVal('wGhostFacing2',2);run(10);
+  assert.ok(val('wCrystalHalf2')>76);
+  assert.equal(val('wCrystalNearest'),1);
+  setVal('wHeartbeatFrame',28);run(1);
+  assert.equal(val('wHeartbeatFrame'),1,'two enemies still use the nearest heartbeat interval');
+
   // A second ghost can detect the hero, signal danger, and pursue with
   // its own timer while the first ghost remains in patrol.
   setupGhost(72,16,0,75,220);
@@ -1441,7 +1484,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   spottedNoticeShows(true);
   assert.equal(val('wEnemy2'),75,'the second sighting has its own reaction grace');
   assert.equal(val('wSpiritDepth'),3,'visible second ghost on corridor');
-  assert.equal(val('wCrystalHalf'),34,'the second ghost is the nearer target');
+  assert.equal(val('wCrystalHalf2'),34,'independent second ghost period');
   assert.ok(val('wHeartbeatFrame')>0,'second ghost triggers heartbeat');
   setVal('wTimer2',1); run(2);
   for(let guard=0;val('wLoopPhase');guard++){
@@ -1454,7 +1497,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   for(const [name,value] of Object.entries({wGhostCount:2,wEnemy2:14,wGhostMode2:1,wGhostFacing2:0,wGhostGoal2:75,wTimer2:220,wGhostRng2:73})) setVal(name,value);
   setVal('wState',3); run(24);
   assert.equal(val('wState'),3,'closet protects against second ghost');
-  assert.equal(val('wCrystalHalf'),16,'same-room secondary ghost drives nearest orb');
+  assert.equal(val('wCrystalHalf2'),16,'same-room secondary ghost lights every direction');
   assert.equal(val('wEnemy'),16,'primary record remains unchanged');
   assert.equal(val('wEnemy2'),14,'secondary record remains independent');
   const occupied=hiddenView(14)+1;
@@ -1740,12 +1783,12 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
 
   const safe = () => { setVal('wGhostCount',0); setVal('wGhostMode2',0); setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
   // New hub rooms teach the rules before any unsafe wing unlocks.
-  route(84,83,85,102); check(102); panelShows('GuestHubHide'); verifyView();
+  route(84,83,85,102); check(102,1); panelShows('GuestHubHide'); verifyView();
   check(102,2); panelShows('HubStaminaClue');
   check(102,3); panelShows('HubCrystalClue');
-  check(102,1); assert.equal(val('wState'),3); assert.equal(val('wGhostMode'),0);
+  check(102,0); assert.equal(val('wState'),3); assert.equal(val('wGhostMode'),0);
   press('A'); run(24); assert.equal(val('wState'),0);
-  route(85,83,84,103); check(103); panelShows('GuestHubNoise'); verifyView();
+  route(85,83,84,103); check(103,1); panelShows('GuestHubNoise'); verifyView();
   check(103,2); panelShows('HubNoiseClue');
   check(103,3); panelShows('HubWarningClue');
   assert.equal(val('wInventory'),0); assert.equal(val('wReturned'),0);
