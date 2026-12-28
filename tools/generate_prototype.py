@@ -1884,6 +1884,7 @@ def generate(out):
                   f'DemoNoSearch{r}:',db([0])]
         for c in REGION_CELLS[r]:
             checks=search_candidates(c)
+            parts += [f'ASSERT GHOST_SEARCH_CAPACITY >= {len(checks)}']
             parts += [f'DemoSearch{c}:', db([len(checks),*[local_id(i) for i in checks]])]
     # Read-only baseline metadata for regression fixtures (the original
     # 104 cells), distinct from the authoritative runtime overlay data.

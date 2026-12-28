@@ -318,8 +318,14 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.notEqual(roomExit(cell),255);
     inspect(choice);
     // A detailed photo plus its close-up may still be streaming tiles.
-    for (let n=0; n<24 && val('wDrawRow')!==viewRows+textRows; n++) run(1);
-    assert.equal(val('wDrawRow'),viewRows+textRows,'the inspection picture reaches the screen');
+    for (let n=0;;n++) {
+      // The optimized loop can be sampled just after BuildImage clears
+      // wDirty but before it sets wDrawRow to zero. Read a completed tick.
+      for(let j=0;val('wLoopPhase')!==0;j++){assert.ok(j<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+128);}
+      if(!val('wDirty') && val('wDrawRow')===viewRows+textRows && !val('wRuntimePending')) break;
+      assert.ok(n<120,'inspection composition reaches the screen');
+      run(1);
+    }
   };
   const crystalTiles=rom.subarray(romOffset('DemoCrystalTiles'),romOffset('DemoCrystalTiles')+12);
   const crystalGrid = (mask,dim) => [...Array(4).keys()].map(i =>
@@ -902,9 +908,15 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   // Stress the capture swap with a live six-entry ghost and a frame
   // where the last three background rows coincide with four art tiles.
   checkSpirit(25,26,1,1);
+  // The sprite sample above occurs in VBlank, potentially before or
+  // after UpdateDemo. Inject contact at the world-loop boundary instead.
+  for(let n=0;val('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+128);}
+  const contactSerial=val('wGameTickSerial');
   setVal('wEnemy',25);
-  run(1);
-  assert.equal(val('wState'),5,'contact entered the capture screen');
+  for(let n=0;val('wGameTickSerial')===contactSerial||val('wLoopPhase')!==0;n++){
+    assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+128);
+  }
+  assert.equal(val('wState'),5,'contact entered the capture screen on the next game tick');
   assert.equal(read(0xff26)&0x0b,0x0b,'native capture starts both detuned notes and the impact, not heartbeat');
   assert.equal(read(0xff1c)&0x60,0,'heartbeat is muted on capture');
   for (let f=0; f<18 && val('wSpiritDepth')!==0; f++) run(1);

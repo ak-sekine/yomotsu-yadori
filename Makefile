@@ -33,6 +33,7 @@ test: web
 	$(NODE) tests/smoke.cjs
 	$(NODE) tests/runtime_routes.cjs
 	$(NODE) tests/route_timing.cjs
+	$(NODE) tests/dual_ghost_perf.cjs
 	$(NODE) tests/exchanges.cjs
 	$(NODE) tests/optional_closets.cjs
 	$(NODE) tests/diary.cjs

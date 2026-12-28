@@ -84,6 +84,7 @@ DEF HEARTBEAT_RANGE EQU 6
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 104
+DEF GHOST_SEARCH_CAPACITY EQU 16 ; generator asserts every candidate list fits
 DEF HUB_START EQU 80
 DEF HUB_HOST EQU 81
 DEF FINAL_RITE EQU 98
@@ -160,7 +161,7 @@ wGhostFacing:: ds 1
 wGhostGoal:: ds 1
 wGhostRng:: ds 1
 wGhostSearchCount:: ds 1
-wGhostSearch:: ds DEMO_CELL_COUNT ; swap-remove candidates, no repeated checks
+wGhostSearch:: ds GHOST_SEARCH_CAPACITY ; swap-remove candidates, no repeated checks
 wGhostWarn:: ds 1
 wNoiseRoom:: ds 1
 wGhostActiveEnd::
@@ -173,7 +174,7 @@ wGhostFacing2:: ds 1
 wGhostGoal2:: ds 1
 wGhostRng2:: ds 1
 wGhostSearchCount2:: ds 1
-wGhostSearch2:: ds DEMO_CELL_COUNT
+wGhostSearch2:: ds GHOST_SEARCH_CAPACITY
 wGhostWarn2:: ds 1
 wNoiseRoom2:: ds 1
 ASSERT @-wGhostSecond == GHOST_RECORD_SIZE
@@ -187,6 +188,8 @@ wCrystalDim2:: ds 1
 wCrystalNearest:: ds 1 ; minimum squared distance, only for heartbeat
 wCrystalAllMask:: ds 1 ; draw scratch
 wCrystalBrightMask:: ds 1 ; union of bright quadrants
+wCrystalPulseDirty:: ds 1 ; a phase changed after the last composition
+wCrystalOAMDirty:: ds 1 ; four prepared tiles waiting for VBlank
 wHeartbeatFrame:: ds 1 ; 0 = off; otherwise elapsed frames plus one
 wHeartSoundNext:: ds 2
 wHeartSoundFrames:: ds 1 ; nonzero while heartbeat owns CH4
@@ -423,6 +426,8 @@ ResetPrologue:
     ld [wCrystalFrame2],a
     ld [wCrystalHalf2],a
     ld [wCrystalDim2],a
+    ld [wCrystalPulseDirty],a
+    ld [wCrystalOAMDirty],a
     ld [wHeartbeatFrame],a
     ld [wPaused], a
     ld [wFloorOpen],a
@@ -907,6 +912,8 @@ ResetZone:
     ld [wCrystalFrame2],a
     ld [wCrystalHalf2],a
     ld [wCrystalDim2],a
+    ld [wCrystalPulseDirty],a
+    ld [wCrystalOAMDirty],a
     ld a,STAMINA_MAX
     ld [wStamina],a
     ld a,1
@@ -2893,6 +2900,7 @@ BuildImage:
     ld [wDirty], a
     ld [wDrawRow], a
     ld [wCrystalSprites],a
+    ld [wCrystalOAMDirty],a
     ld [wSpiritDepth],a
     ld a,[wFloorOpen]
     ld [wFloorRendering],a
@@ -3494,7 +3502,30 @@ CrystalTickBanked:
     ld a,[wCrystalNearest]
     call CrystalBandForDistance
     ld a,d
-    jp HeartbeatRangeTick
+    call HeartbeatRangeTick
+    ; A phase-only change does not rebuild the entire background map.
+    ; Wait until the currently visible scene is stable, then prepare
+    ; the four OAM tile indices for the next VBlank. A full scene swap
+    ; still composes the orb together with its matching view direction.
+    ld a,[wCrystalPulseDirty]
+    and a
+    ret z
+    ld a,[wFloorOpen]
+    and a
+    ret nz
+    ld a,[wPaused]
+    and a
+    ret nz
+    ld a,[wDirty]
+    and a
+    ret nz
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    ret nz
+    call DrawCrystalBanked
+    ld a,1
+    ld [wCrystalOAMDirty],a
+    ret
 .silent:
     ld a,100
     ld [wCrystalNearest],a
@@ -3529,7 +3560,7 @@ CrystalPulseTick:
     ld a,[hl]
     xor 1
     ld [hl],a
-    jp Refresh
+    jr .changed
 .clear:
     ld a,c
     and a
@@ -3540,7 +3571,10 @@ CrystalPulseTick:
     ld [hli],a
     inc hl
     ld [hl],a
-    jp Refresh
+.changed:
+    ld a,1
+    ld [wCrystalPulseDirty],a
+    ret
 
 ; A = frames per pulse, B = capped squared distance. Start immediately
 ; on entering range without resetting or speeding up the crystal blink.
@@ -3570,6 +3604,9 @@ HeartbeatRangeTick:
 
 
 DrawCrystalBanked:
+    xor a
+    ld [wCrystalPulseDirty],a
+    ld [wCrystalSprites],a
     ld a,[wHasCrystal]
     and a
     ret z
@@ -3753,6 +3790,16 @@ CommitSceneSprites:
     ENDR
     ld a,LCDCF_OBJON
     ret
+
+CommitCrystalPulse:
+    ld a,[wCrystalOAMDirty]
+    and a
+    ret z
+    xor a
+    ld [wCrystalOAMDirty],a
+    ; OAM is writable during this VBlank; the visible scene's OBJ enable
+    ; flag and the other sprites (ghost/map) remain unchanged.
+    jp CommitCrystal
 
 CommitCrystal:
     ld a,[wCrystalSprites]
@@ -4164,7 +4211,7 @@ DrawStep:
     jp nz,UploadArt
     ld a,[wDrawRow]
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
-    ret z
+    jp z,CommitCrystalPulse
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS+1
     jr z,.finishArt
     call UploadArt
