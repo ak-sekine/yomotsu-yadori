@@ -51,6 +51,28 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
   assert.equal(backgroundBusy,0,'orb blinking must not rebuild the background');
   if(count===2) assert.ok(result.averageBusyClocks<15000,'dual ghost steady-state CPU budget');
   results.push(result);
+  if(count===2){
+   // Real directional input during a two-ghost scene. The renderer
+   // must complete the first pose; only one additional turn can queue.
+   const before=get('wFacing'), serial=get('wGameTickSerial');
+   const tap=k=>{emu['_set_joyp_'+k](e,1);run(1);emu['_set_joyp_'+k](e,0);run(1);wait()};
+   tap('right');
+   assert.equal(get('wFacing'),(before+1)%4);
+   tap('right');
+   assert.equal(get('wMoveQueued'),1);
+   tap('left');tap('right');tap('down');
+   assert.equal(get('wFacing'),(before+1)%4,'burst cannot abort current heading');
+   assert.equal(get('wMoveQueued'),1,'first queued turn wins');
+   run(60);wait();
+   assert.equal(get('wFacing'),(before+2)%4);
+   assert.equal(get('wMoveQueued'),0);
+   assert.equal(get('wRuntimePending'),0);
+   assert.equal(get('wViewActive')+(read(addr('wViewActive')+1)<<8),72*4+(before+2)%4,'the second heading reached VRAM');
+   assert.equal(get('wState'),0);
+   const elapsed=(get('wGameTickSerial')-serial+256)%256;
+   console.log('Dual-ghost turn burst: exactly two turns; world ticks',elapsed);
+   assert.ok(elapsed>=68 && elapsed<=72,'world keeps ticking during input burst');
+  }
  }
  console.log('Stationary dual-ghost display and CPU timing',results);
 })().catch(e=>{console.error(e);process.exitCode=1});

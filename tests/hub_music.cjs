@@ -13,7 +13,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const run=n=>{const end=emu._emulator_get_ticks_f64(e)+n*70224;for(let i=0;emu._emulator_get_ticks_f64(e)<end;i++){assert.ok(i<n*5+30);emu._emulator_run_until_f64(e,end)}};
  const get=(name,o=0)=>emu._emulator_read_mem(e,addr(name)+o);
  const ra=a=>emu._emulator_read_mem(e,a);
- const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(14)};
+ const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(14);if(get('wMoveQueued')){for(let n=0;get('wMoveQueued');n++){assert.ok(n<120,'queued movement is accepted');run(1)}for(let n=0;get('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256)}}};
  const seq=(...keys)=>keys.forEach(press);
  const active=(want,native)=>assert.deepEqual([get('wHubWanted'),get('wHubNative')],[want,native]);
 

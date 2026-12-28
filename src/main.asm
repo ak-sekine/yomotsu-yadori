@@ -69,6 +69,7 @@ DEF PATROL_STEP_FRAMES EQU 78
 DEF CHASE_STEP_FRAMES EQU 24
 DEF SPOTTED_WAIT_FRAMES EQU 120
 DEF CAUGHT_WAIT_FRAMES EQU 90 ; one and a half seconds after the capture view is visible
+DEF MOVE_MIN_FRAMES EQU 8 ; minimum spacing (~0.13 s), plus completion of the previous view
 DEF STAMINA_MAX EQU 10
 DEF STAMINA_REST_FRAMES EQU 72
 DEF STAMINA_REGEN_FRAMES EQU 36
@@ -201,6 +202,8 @@ wNoiseNotice:: ds 1 ; frames remaining for the hearing notification
 wMoveSoundFrames:: ds 1
 wMoveSoundNext:: ds 2
 wMoveSoundPending:: ds 1 ; cue waiting for heartbeat to finish
+wMoveDelay:: ds 1
+wMoveQueued:: ds 1 ; first pending directional edge only
 wStamina:: ds 1
 wStaminaWait:: ds 1
 wViewActive:: ds 2
@@ -435,6 +438,8 @@ ResetPrologue:
     ld [wHint], a
     ld [wHint+1], a
     ld [wHintWait],a
+    ld [wMoveDelay],a
+    ld [wMoveQueued],a
     ld [wShowArrival], a
     ld [wMenu], a
     ld [wRoomSubject],a
@@ -508,6 +513,8 @@ UpdateDemo:
     ld a, [wPaused]
     xor 1
     ld [wPaused], a
+    xor a
+    ld [wMoveQueued],a
     call StopCaughtSound
     call StopMoveSound
     call ResetHeartbeatRange
@@ -535,6 +542,8 @@ UpdateDemo:
     ld a, [wMenu]
     and a
     jr z, .navigate
+    xor a
+    ld [wMoveQueued],a
     call MenuInput
     jr .tick
 .navigate:
@@ -600,6 +609,8 @@ TickWorld:
     jp CrystalTick
 
 OpenFloor:
+    xor a
+    ld [wMoveQueued],a
     ld a,1
     ld [wFloorOpen],a
     ld a,BANK(FloorInit)
@@ -654,7 +665,7 @@ FloorControls:
 
 AdvanceIntro:
     ld a, [wJoyPressed]
-    and PAD_A
+    and PAD_A|PAD_B
     ret z
     ld hl, wIntroPage
     inc [hl]
@@ -1072,7 +1083,7 @@ Navigation:
     ld a, [wJoyPressed]
     ld b, a
     ; A result may still be rendering its picture/text in the back
-    ; buffer. Consume A edges until it is visible for several frames.
+    ; buffer. Consume A/B edges until it is visible for several frames.
     ; Directional movement, world ticks, pause, and map remain live.
     ld a,[wRoomSubject]
     and a
@@ -1094,7 +1105,52 @@ Navigation:
     dec [hl]
 .lock:
     res 4,b
+    res 5,b
 .ready:
+    ; D-pad edges are accepted only after the previous view reaches VRAM.
+    ; Keep at most the first next edge; a menu action discards stale input.
+    ld hl,wMoveDelay
+    ld a,[hl]
+    and a
+    jr z,.delayDone
+    dec [hl]
+.delayDone:
+    ld a,b
+    and $0f
+    jr nz,.queue
+    ld a,b
+    and PAD_A|PAD_B
+    jr z,.tryQueued
+    xor a
+    ld [wMoveQueued],a
+    jp .action
+.queue:
+    ld hl,wMoveQueued
+    ld a,[hl]
+    and a
+    jr nz,.tryQueued
+    ld a,b
+    and $0f
+    ld [hl],a
+.tryQueued:
+    ld a,[wMoveQueued]
+    and a
+    ret z
+    ld a,[wMoveDelay]
+    and a
+    ret nz
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    ret nz
+    ld a,[wRuntimePending]
+    and a
+    ret nz
+    ld a,[wMoveQueued]
+    ld b,a
+    xor a
+    ld [wMoveQueued],a
+    ld a,MOVE_MIN_FRAMES
+    ld [wMoveDelay],a
     bit 1, b ; left
     jr z, .notLeft
     ld a, [wFacing]
@@ -1179,8 +1235,16 @@ Navigation:
     ld [wHint+1], a
     jp Refresh
 .action:
-    bit 4, b ; A advances a discovery message or opens the menu.
+    bit 4,b ; A advances a discovery message or opens the menu.
+    jr nz,.advance
+    bit 5,b ; B advances a message, but does not open an idle menu.
     ret z
+    ld a,[wHint]
+    ld c,a
+    ld a,[wHint+1]
+    or c
+    ret z
+.advance:
     ; The reference map is a second page of the shelf inspection.
     ; Check the current bank and address instead of retaining a flag
     ; that might survive turning, leaving the room, or retrying.
@@ -2076,7 +2140,7 @@ ShowBankedHint:
     ld [wHint],a
     ld a,h
     ld [wHint+1],a
-    ld a,$80|6 ; wait for draw, then 100 ms before accepting a new A edge
+    ld a,$80|6 ; wait for draw, then 100 ms before accepting a new A/B edge
     ld [wHintWait],a
     jp Refresh
 
@@ -2762,6 +2826,7 @@ RouteReturn:
 
 Caught:
     xor a
+    ld [wMoveQueued],a
     ld [wNoiseNotice],a
     ld [wFloorOpen],a
     ld [wMenu], a

@@ -8,6 +8,9 @@ DrawToolList:
     sub b
     cp 5
     jr c,.count
+    ; The same down triangle as a continuing message marks more tools.
+    ld a,DEMO_TEXT_ARROW_CORNER
+    ld [wImage+DEMO_VIEW_SIZE+DEMO_TEXT_SIZE-1],a
     ld a,4
 .count:
     push af

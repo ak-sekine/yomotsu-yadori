@@ -62,7 +62,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   const press = key => {
     // Ordinary scripted actions wait for a readable inspection;
     // the explicit rapid-press regression below uses raw joypad edges.
-    for(let n=0;key==='A' && [0,2].includes(val('wState')) &&
+    for(let n=0;['A','B'].includes(key) && [0,2].includes(val('wState')) &&
          !val('wMenu') && val('wRoomSubject') && val('wHintWait') &&
          !val('wFloorOpen') && !val('wPaused');n++){
       assert.ok(n<120,'inspection acknowledgment becomes available');run(1);
@@ -72,6 +72,16 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     run(2);
     set(e, 0);
     run(8);
+    // Ordinary route steps wait until their one queued direction is accepted;
+    // the rapid-input regression below uses raw joypad edges.
+    if(val('wMoveQueued')) {
+      for(let n=0;val('wMoveQueued');n++){
+        assert.ok(n<120,'queued movement is accepted');run(1);
+      }
+      for(let n=0;val('wLoopPhase')!==0;n++){
+        assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
+      }
+    }
   };
   run(12);
   assert.equal(read(0xff40) & 0x80, 0x80);
@@ -486,7 +496,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   keys('up','A'); run(24);
   panelShows('IntroWake'); verifyView(); shot('intro-empty-room');
   for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal']) {
-    press('A'); run(24); panelShows(name);
+    press('B'); run(24); panelShows(name);
     assert.equal(val('wLocation'),80,'dialogue stays in the hub guest room');
     assert.equal(val('wFacing'),(roomExit(80)+2)%4,'dialogue uses the exploration orientation');
     verifyView();
@@ -668,8 +678,10 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     setVal('wGhostCount',0); setVal('wGhostMode',0);
     setVal('wFacing',heading);
     if(name==='WoodSliderSound') setVal('wClosetOpened',1);
+    // The synthetic fixture may replace the previous pose mid-upload.
+    // Wait for the real move to be accepted, then examine its exact cue.
     emu._set_joyp_up(e,1);
-    for(let i=0;i<6&&!val('wMoveSoundFrames');i++) run(1);
+    for(let i=0;i<120&&!val('wMoveSoundFrames');i++) run(1);
     assert.equal(val('wLocation'),localId(to));
     assert.equal(val('wMapRegion'),region);
     const next=val('wMoveSoundNext')+(read(symbol('wMoveSoundNext')+1)<<8);
@@ -695,7 +707,9 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
       [82,0,'right',10], [84,1,'up',10], [80,0,'up',0], [152,2,'up',10]]) {
     setupGhost(from,from,0,from,245);
     setVal('wGhostCount',0); setVal('wGhostMode',0);
-    setVal('wFacing',heading); setVal('wStamina',stamina);
+    setVal('wFacing',heading);
+    run(45); // finish fixture redraw before testing a blocked movement
+    setVal('wStamina',stamina);
     setVal('wStaminaWait',20); setVal('wReturned',0);
     press(key);
     assert.equal(val('wLocation'),localId(from));
@@ -719,23 +733,30 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   // Confirm, then mash before the response has actually reached the
   // screen. Edges during the render and visible grace must be lost.
   const mashInspection = () => {
-    emu._set_joyp_A(e,1); run(1);
+    const boundary=()=>{
+      for(let n=0;val('wLoopPhase')!==0;n++){
+        assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
+      }
+    };
+    boundary();
+    emu._set_joyp_A(e,1); run(1); boundary();
     assert.equal(val('wMenu'),0);
     assert.ok(val('wHintWait')>0);
-    emu._set_joyp_A(e,0); run(1);
+    emu._set_joyp_A(e,0); run(1); boundary();
     for (let i=0;i<4;i++) {
-      emu._set_joyp_A(e,1); run(1);
-      assert.equal(val('wMenu'),0,'early A cannot dismiss inspection');
-      emu._set_joyp_A(e,0); run(1);
+      const key=i%2?'B':'A';
+      emu['_set_joyp_'+key](e,1); run(1); boundary();
+      assert.equal(val('wMenu'),0,'early A/B cannot dismiss inspection');
+      emu['_set_joyp_'+key](e,0); run(1); boundary();
     }
-    emu._set_joyp_A(e,1); run(1);
+    emu._set_joyp_A(e,1); run(1); boundary();
     assert.equal(val('wMenu'),0);
     for(let n=0; val('wHintWait'); n++) {
-      assert.ok(n<120,'inspection eventually becomes readable'); run(1);
+      assert.ok(n<120,'inspection eventually becomes readable'); run(1); boundary();
       assert.equal(val('wMenu'),0,'holding A during the grace does not dismiss the response');
     }
     run(2);
-    emu._set_joyp_A(e,0); run(1);
+    emu._set_joyp_A(e,0); run(1); boundary();
   };
 
   // Button-driven room noise: LFSR seed 2 gives a hearing roll of 1;
@@ -1117,6 +1138,9 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   // finishes after the second strike instead of cutting the heartbeat.
   setupGhost(29,3,0,79,245);
   run(24);
+  for(let n=0;val('wDrawRow')!==18||val('wRuntimePending')||val('wMoveDelay');n++){
+    assert.ok(n<120,'view ready for immediate cue');run(1);
+  }
   setVal('wHeartbeatFrame',0);
   emu._set_joyp_up(e,1);
   for(let n=0;val('wLocation')!==localId(160);n++){
@@ -1221,6 +1245,33 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   panelShows('Arrival30');
   spottedNoticeShows(false);
 
+  // A burst of directional edges cannot discard an in-flight 3D view.
+  // Two forward inputs are executed (one current, one retained); later
+  // edges, including a conflicting turn, are not accumulated.
+  setupGhost(26,70,0);
+  setVal('wGhostMode',0);
+  setVal('wFacing',1);
+  run(45);
+  const rawPress = key => {
+    emu['_set_joyp_'+key](e,1);run(1);
+    emu['_set_joyp_'+key](e,0);run(1);
+  };
+  rawPress('up');
+  assert.equal(val('wLocation'),27);
+  assert.equal(val('wStamina'),9);
+  rawPress('up');
+  assert.equal(val('wMoveQueued'),4);
+  rawPress('left');rawPress('up');rawPress('right');
+  assert.equal(val('wLocation'),27,'no translation before first pose is drawn');
+  assert.equal(val('wFacing'),1);
+  assert.equal(val('wMoveQueued'),4,'only the first pending edge is retained');
+  run(65);
+  assert.equal(val('wLocation'),28);
+  assert.equal(val('wFacing'),1);
+  assert.equal(val('wStamina'),8,'two accepted translations, no phantom movement');
+  assert.equal(val('wMoveQueued'),0);
+  assert.equal(val('wRuntimePending'),0);
+  verifyView();
   setupGhost(26,70,0);
   setVal('wGhostMode',0);
   setVal('wStamina',2);
@@ -1328,7 +1379,15 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   run(121);
   assert.equal(val('wState'),3,'do not emerge automatically during a remote search');
   assert.equal(val('wGhostMode'),4,'the ghost still checks its assigned search locations');
+  // The longer, screen-paced escape changes the phase of the search.
+  // Sample the orb only when the newest ghost bearing is committed.
+  for(let n=0;val('wDirty')||val('wDrawRow')!==18||val('wCrystalOAMDirty')||val('wCrystalPulseDirty');n++){
+    assert.ok(n<120,'hidden HUD settles');run(1);
+  }
   panelShows('Hidden'); verifyCrystal(); shot('closet-orb');
+  // Keep the remote search active but give the scripted exit a safe
+  // window: screen-paced movement can take longer than the old input.
+  setVal('wTimer',120);
   press('A'); run(24);
   assert.equal(val('wState'),2);
   panelShows('RecoveredSearching');
@@ -1537,7 +1596,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wRoomSubject'),0,'selecting the inspect command does not reveal the host');
   mashInspection(); panelShows('Host1'); verifyView();
   assert.equal(val('wRoomSubject'),1,'selecting the person shows their portrait with the response');
-  press('A'); run(24); panelShows('RoomCommands',0);
+  press('B'); run(24); panelShows('RoomCommands',0);
   press('B'); run(24);
   press('A'); press('A'); press('A'); run(24); panelShows('Host1'); verifyView();
   shot('hub-host');
@@ -1558,7 +1617,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   inspectHubMap();
   assert.equal(val('wRoomSubject'),3);
   assert.equal(val('wMenu'),0);
-  press('A'); run(24); panelShows('HubMap'); verifyView();
+  press('B'); run(24); panelShows('HubMap'); verifyView();
   assert.equal(val('wRoomSubject'),3,'the map stays visible on the second page');
   assert.equal(val('wMenu'),0);
   press('right'); run(24);
@@ -1609,6 +1668,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     for(const [line,tool] of items.slice(index & ~3,(index & ~3)+4).entries()){
       expected.set(decoder.tool(tool),width*(line*2+1));
     }
+    if(items.length>(index&~3)+4)expected[199]=panel('Caught')[199];
     const marker=width*(2+(index&3)*2)+1;
     let actual,marked;
     for(let f=0;f<120;f++){
@@ -1627,6 +1687,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     openTools();
     const items=Array.from({length:val('wToolCount')},
       (_,i)=>emu._emulator_read_mem(e,symbol('wToolList')+i));
+    checkToolPanel(items,0); // first page: continuation marker only when more than four tools
     const index=items.indexOf(tool);
     assert.ok(index>=0,`tool ${tool} missing from ${items}`);
     for(let i=0;i<index;i++) press('down');
