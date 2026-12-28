@@ -14,7 +14,7 @@ from scipy import signal
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets/heartbeat-recording.json"
-APPROVED_ROM_SHA256 = "c0d129194686d10b92d29721196e5f66f7e1036e71002891c1fcc513c5ee5f89"
+PREVIOUS_APPROVED_ROM_SHA256 = "c0d129194686d10b92d29721196e5f66f7e1036e71002891c1fcc513c5ee5f89"
 
 
 def restore_body(groups):
@@ -74,6 +74,68 @@ def restore_body(groups):
             ))
         result.append(modified)
     return result
+
+
+def deepen_body(groups):
+    """Lower and round the recording-derived E heartbeat.
+
+    Change the actual wave-channel frequencies instead of changing the
+    browser audio. The voiced periods stay within 38–58 Hz and the
+    brighter overtones decay smoothly. Preserve the strong asymmetric
+    peaks of the original recording rather than using a new oscillator.
+    """
+    pitches = ([58, 46, 46, 44, 38, 45], [None, None, None, 58, 54, 45, 48, None])
+    gains = ([1.05, 1.1, 1.08, 1, .85, .65], [1, 1, 1, .90, .83, .75, .62, 1])
+    output = []
+    for index, strikes in enumerate(groups):
+        modified = []
+        for i, strike in enumerate(strikes):
+            hz = pitches[index][i]
+            if hz is None:
+                modified.append(strike)
+                continue
+            frequency = 2048-round(65536/hz)
+            duration = (2048-frequency)/65536
+            v = np.array([v for b in strike["wave"] for v in (b >> 4, b & 15)], dtype=float)-8
+            spectrum = np.fft.rfft(v)
+            f = np.fft.rfftfreq(32, duration/32)
+            # Preserve the fundamental and rounded second harmonic. Take
+            # out the sharper parts which can resemble chirps on a small speaker.
+            attenuation = np.exp(-.5*(f/160)**4)
+            vv = np.fft.irfft(spectrum*attenuation,32)
+            if np.max(abs(vv))>0:
+                vv *= min(7, np.max(abs(v))*gains[index][i])/np.max(abs(vv))
+            target = 8+vv
+            target[:2] = target[-2:] = 8
+            q = np.rint(target).astype(int).clip(0, 15)
+            fr = np.fft.rfftfreq(256, duration/32)
+            mask = fr >= 250
+
+            def cost(x):
+                spec = np.fft.rfft(x-8,256)
+                hf = np.sum(abs(spec[mask])**2*np.sinc(fr[mask]*duration/32)**2)/256
+                return np.sum((x-target)**2)+16*hf
+
+            for _ in range(8):
+                for pos in range(2,30):
+                    old = q[pos]
+                    best, bc = old, cost(q)
+                    for candidate in (old-1, old+1):
+                        if 0 <= candidate <= 15 and abs(candidate-target[pos]) <= 1.4:
+                            q[pos] = candidate
+                            c = cost(q)
+                            if c < bc:
+                                best,bc = candidate,c
+                    q[pos] = best
+            period = 2*(2048-frequency)
+            modified.append(dict(
+                frequency=frequency,
+                gate_wait_iterations=max(1,round((period+32-64)/28)),
+                body_wait_iterations=max(1,round((period*30-120)/28)),
+                wave=[int(v) for v in (q[::2]<<4)|q[1::2]],
+            ))
+        output.append(modified)
+    return output
 
 
 def main():
@@ -146,9 +208,9 @@ def main():
     result = dict(
         source=SOURCE.name,
         source_sha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
-        approved_test_rom_sha256=APPROVED_ROM_SHA256,
-        method="Recorded cycles A, shortened quiet onset/tail, early gain, 130 Hz body enhancement and 4-bit re-quantization optimized above 320 Hz (approved E)",
-        strikes=restore_body(groups),
+        previous_approved_test_rom_sha256=PREVIOUS_APPROVED_ROM_SHA256,
+        method="E recording-derived cycles, voiced periods lowered to 38–58 Hz, upper harmonics softened, strong peaks retained; 4-bit requantization optimized above 250 Hz",
+        strikes=deepen_body(restore_body(groups)),
     )
     Path(sys.argv[1]).write_text(json.dumps(result, indent=2, ensure_ascii=False)+"\n")
 
