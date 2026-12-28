@@ -740,7 +740,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   keys('A','A');
   emu._set_joyp_A(e,1);
   run(2);
-  assert.equal(read(0xff26)&8,0,'inspecting does not trigger the noise channel');
+  assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'inspecting does not trigger the noise channel');
+    if (read(0xff26)&8) assert.ok(val('wHeartSoundFrames')>0,'only the distance-controlled heartbeat may sound');
   emu._set_joyp_A(e,0);
   run(22);
   assert.equal(val('wGhostMode'),3,'heard from the doorstep: last-known room pursuit');
@@ -1026,55 +1027,28 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   oneWorldTick();
   assert.equal(val('wCrystalFrame'),19,'entering sound range leaves orb phase intact');
   assert.equal(val('wHeartbeatFrame'),1,'exactly six tiles starts the first beat immediately');
-  assert.equal((read(0xff1c)>>5)&3,1);
+  assert.ok(read(0xff26)&8,'exactly six tiles triggers native noise heartbeat');
   setupGhost(29,46,0,79,245); // exactly seven tiles, still sensed by the orb
   oneWorldTick();
   assert.equal(val('wCrystalHalf'),90);
   assert.equal(val('wHeartbeatFrame'),0);
-  assert.equal((read(0xff1c)>>5)&3,0);
+  assert.equal(val('wHeartSoundFrames'),0);
   run(12);
-  assert.equal((read(0xff1c)>>5)&3,0,'no delayed second beat outside six tiles');
+  assert.equal(read(0xff26)&8,0,'no delayed second beat outside six tiles');
 
-  // Verify the exact approved waveform/period data, the two timer phases,
-  // and the softer second strike. No host-side audio replacement.
-  const approved=JSON.parse(fs.readFileSync(path.join(root,'assets/heartbeat-phase.json'),'utf8'));
-  // Match Python round() (ties-to-even) in generate_heartbeat.py.
-  const roundEven = n => n-Math.floor(n)===0.5 ? Math.floor(n)+(Math.floor(n)%2!==0 ? 1 : 0) : Math.round(n);
-  const heartRms = (name,index) => {
-    const begin=romOffset('Heartbeat'+name+'SamplesROM');
-    const end=romOffset('Heartbeat'+name+'SamplesEndROM');
-    const strikes=approved.strikes[index];
-    assert.equal(end-begin,strikes.length*20);
-    let sum=0, samples=0;
-    strikes.forEach((strike,k)=>{
-      const i=begin+k*20;
-      assert.ok(rom[i]>0 && rom[i+1]>0,'both timer intervals nonzero');
-      assert.equal(rom[i],256-Math.max(1,roundEven((strike.gate_wait_iterations*28-160)/64)),'approved first-fetch timer');
-      assert.equal(rom[i+1],256-Math.max(1,roundEven((strike.body_wait_iterations*28-100)/1024)),'approved body timer');
-      assert.equal(rom.readUInt16LE(i+2),strike.frequency);
-      assert.deepEqual([...rom.subarray(i+4,i+20)],strike.wave,'approved wave bytes');
-      assert.equal(rom[i+4],0x88);
-      assert.equal(rom[i+19],0x88);
-      const weight=2048-strike.frequency;
-      for(let j=i+4;j<i+20;j++){
-        sum+=((rom[j]>>4)-8)**2*weight+((rom[j]&15)-8)**2*weight;
-        samples+=2*weight;
-      }
-    });
-    assert.equal(rom[end],0,'strike terminates');
-    return Math.sqrt(sum/samples);
-  };
-  const firstRms=heartRms('First',0), secondRms=heartRms('Second',1);
-  assert.ok(firstRms>=2,'first beat retains low body');
-  assert.ok(secondRms/firstRms>=0.3 && secondRms/firstRms<=0.8,'second beat is softer');
-
-  const loudness = () => (read(0xff1c)>>5)&3;
-  const audioChannels = () => read(0xff26)&(loudness() ? 12 : 8);
+  // The actual original footstep byte sequence is now the first
+  // heartbeat; the second has identical timing and a softer envelope.
+  const cueBytes = name => [...rom.subarray(romOffset(name),romOffset(name)+7)];
+  assert.deepEqual(cueBytes('OriginalFootstepSound'),[2,0x54,0xa1,4,0x65,0x61,0]);
+  assert.deepEqual(cueBytes('SecondHeartSound'),[2,0x54,0x81,4,0x65,0x51,0]);
+  assert.deepEqual(cueBytes('FootstepSound'),[2,0x34,0x61,2,0x44,0x31,0]);
+  const audioChannels = () => read(0xff26)&12;
   const routingOther = () => assert.equal(read(0xff25)&0xbb,0xbb,'CH1/2/4 routing is preserved');
   const quiet = () => {
-    assert.equal(audioChannels(),0,'wave is silent between strikes');
-    assert.equal(read(0xff25)&0x44,0,'wave routing is gated');
-    assert.equal(read(0xff07)&4,0,'timer stops between strikes');
+    assert.equal(val('wHeartSoundFrames'),0,'heartbeat ends between strikes');
+    assert.equal(audioChannels(),0,'noise is silent between strikes');
+    assert.equal(read(0xff1a)&0x80,0,'old wave channel is disabled');
+    assert.equal(read(0xff07)&4,0,'no PCM timer remains active');
     routingOther();
   };
   for (const [enemy,half] of [[32,28],[2,64],[45,76]]) {
@@ -1083,36 +1057,37 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wCrystalHalf'),enemy===32 ? 16 : half,'visual and heartbeat tempos are decoupled up close');
     setVal('wHeartbeatFrame',half);
     run(1);
-    assert.equal(audioChannels(),4,'first beat uses the wave, not noise');
-    assert.ok([4,6].includes(read(0xff07)&7),'timer gates first fetch and plays body');
+    assert.equal(audioChannels(),8,'first strike uses original footfall');
+    assert.equal(read(0xff22),0x54);
+    assert.equal(read(0xff21),0xa1);
     assert.equal(read(0xff24)&7,7,'master volume unchanged');
     routingOther();
-    const pcmPointer=()=>val('wHeartbeatControl')+(read(symbol('wHeartbeatControl')+1)<<8);
-    const initialBlock=pcmPointer();
     run(2);
-    assert.ok(pcmPointer()>initialBlock,'later recorded waveform cycles actually play');
-    assert.equal(audioChannels(),4,'body continues after first transient');
+    assert.equal(read(0xff22),0x65);
+    assert.equal(read(0xff21),0x61);
+    assert.equal(audioChannels(),8);
     routingOther();
     run(6);
-    quiet(); // first strike ended, second has not yet started
+    quiet();
     run(2);
-    assert.equal(audioChannels(),4,'second beat starts at the approved rhythm');
-    assert.ok(pcmPointer()>=symbol('wHeartbeatSecondSamples')+20 && pcmPointer()<=symbol('wHeartbeatSecondSamples')+160);
+    assert.equal(audioChannels(),8,'second beat starts at the same rhythm');
+    assert.equal(read(0xff22),0x54);
+    assert.equal(read(0xff21),0x81);
     routingOther();
     run(7);
     quiet();
     run(half-18);
     quiet();
     run(1);
-    assert.equal(audioChannels(),4,'next beat follows the same distance band interval');
-    setVal('wEnemy',60); // exactly ten tiles, while the first beat is active
+    assert.equal(audioChannels(),8,'next beat follows the same distance band interval');
+    setVal('wEnemy',60);
     run(1);
     quiet();
     run(12);
     quiet();
   }
   setupGhost(29,32,0,79,245); run(24);
-  setVal('wHeartbeatFrame',28); run(1); assert.equal(audioChannels(),4);
+  setVal('wHeartbeatFrame',28); run(1); assert.equal(audioChannels(),8);
   press('start');
   assert.equal(audioChannels(),0,'pause mutes the heartbeat');
   run(36);
@@ -1120,21 +1095,29 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   press('start');
   assert.equal(val('wPaused'),0);
 
-  // Start a real fusuma cue while the first heartbeat is in progress.
+  // CH4 is shared: a real fusuma cue is queued during the heartbeat.
+  // It starts in the gap, both strikes keep their timing, and the door
+  // finishes after the second strike instead of cutting the heartbeat.
   setupGhost(29,3,0,79,245);
   run(24);
   setVal('wHeartbeatFrame',0);
   emu._set_joyp_up(e,1);
-  for(let n=0;!val('wMoveSoundFrames');n++){
-    assert.ok(n<6,'movement cue begins promptly with heartbeat enabled');
+  for(let n=0;val('wLocation')!==localId(160);n++){
+    assert.ok(n<6,'movement begins promptly with heartbeat enabled');
     run(1);
   }
-  assert.equal(val('wLocation'),localId(160));
-  assert.ok(read(0xff26)&8,'CH4 still plays the real door effect');
-  assert.equal(audioChannels()&4,4,'CH3 concurrently plays the first strike');
+  assert.equal(val('wHeartSoundFrames')>0,true,'heartbeat owns CH4');
+  assert.equal(val('wMoveSoundPending'),1,'door cue waits for heartbeat');
+  emu._set_joyp_up(e,0);
+  for(let n=0;!val('wMoveSoundFrames');n++){
+    assert.ok(n<7,'door cue resumes within the first gap');
+    run(1);
+  }
+  assert.equal(read(0xff22),0x43,'real fusuma cue starts');
   routingOther();
-  emu._set_joyp_up(e,0); run(16);
-  assert.equal(val('wMoveSoundFrames'),0,'CH4 ends normally with the heartbeat timer');
+  run(32);
+  assert.equal(val('wMoveSoundFrames'),0,'queued door cue finishes');
+  assert.equal(val('wMoveSoundPending'),0);
   routingOther();
 
   // Browser playback must not enable any host audio replacement.
@@ -1300,7 +1283,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   setupGhost(32,29,1,163,1,4); run(1);
   assert.equal(val('wGhostMode'),4,'search does not use current position through a corner');
   assert.equal(val('wEnemy'),30);
-  assert.equal(audioChannels()&8,0,'a moving ghost no longer plays noise footsteps');
+  assert.equal(val('wMoveSoundFrames'),0,'a moving ghost no longer plays movement footsteps');
+  assert.equal(val('wMoveSoundPending'),0);
   assert.equal(val('wGhostGoal'),localId(163),'search retains its assigned doorway');
   setVal('wLocation',28); setVal('wGhostFacing',3); run(1);
   assert.equal(val('wGhostMode'),2,'rediscovery interrupts the search');
@@ -1606,7 +1590,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     for(let i=0;i<target;i++) press('down');
     emu._set_joyp_A(e,1);
     run(2);
-    assert.equal(read(0xff26)&8,0,'using a tool does not trigger the noise channel');
+    assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'using a tool does not trigger the noise channel');
+    if (read(0xff26)&8) assert.ok(val('wHeartSoundFrames')>0,'only the distance-controlled heartbeat may sound');
     emu._set_joyp_A(e,0);
     run(8);
     run(24);
@@ -1657,7 +1642,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wGhostMode'),mode,'confirmed loud push is heard despite a missed ordinary roll');
     assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
     assert.equal(read(symbol('wPuzzleBits')+2)&6,2);
-    assert.equal(read(0xff26)&8,0,'physical puzzle noise is simulated, not an audible static effect');
+    assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'physical puzzle noise is simulated, not an audible static effect');
+    if (read(0xff26)&8) assert.ok(val('wHeartSoundFrames')>0,'only the distance-controlled heartbeat may sound');
   }
   setupGhost(81,32,0,41,245);
   setVal('wGhostMode',0); setVal('wGhostCount',0);
@@ -1727,14 +1713,9 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     }
   }
   setVal('wClosetOpened',0);
-  // The first cache is below the stack; the second follows the chapter
-  // overlay. The complete test has used both pursuit caches and every map.
-  for(const [name,cache] of [['First','wHeartbeatSamples'],['Second','wHeartbeatSecondSamples']]){
-    const start=romOffset('Heartbeat'+name+'SamplesROM');
-    const end=romOffset('Heartbeat'+name+'SamplesEndROM')+1;
-    assert.deepEqual(Buffer.from(Array.from({length:end-start},(_,i)=>read(symbol(cache)+i))),
-      rom.subarray(start,end),'the cached cycles survive gameplay, map loads, route search and stack use');
-  }
+  // The old PCM data and interrupt are no longer linked into the ROM.
+  assert.doesNotMatch(symbols,/\b(?:HeartbeatFirstSamplesROM|HeartbeatSecondSamplesROM|HeartbeatControlInterrupt)\b/);
+  assert.equal(read(0xff1a)&0x80,0,'unused wave channel remains disabled');
 
   console.log('DMG ROM: double heartbeat, nine straight-line crystal pulse bands, stamina, spotted warning, fast pursuit, patrol, five-tile vision, T-junction loss, search and hiding, capture/retry, hub entry restrictions, room menus and both ghosts passed; the ritual route without exchanges runs in exchanges.cjs.');
 })().catch(err => { console.error(err); process.exitCode=1; });

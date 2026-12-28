@@ -1,11 +1,6 @@
 INCLUDE "hardware.inc"
 INCLUDE "input.inc"
 
-DEF rHeartTIMA EQU $ff05
-DEF rHeartTMA EQU $ff06
-DEF rHeartTAC EQU $ff07
-DEF rHeartIF EQU $ff0f
-DEF rHeartIE EQU $ffff
 
 DEF MBC5_RAM_ENABLE EQU $0000
 DEF MBC5_ROM_BANK_LO EQU $2000
@@ -86,8 +81,6 @@ DEF DEMO_VIEW_SIZE EQU DEMO_ROW_WIDTH * DEMO_VIEW_ROWS
 DEF DEMO_TEXT_SIZE EQU DEMO_ROW_WIDTH * DEMO_TEXT_ROWS
 DEF CRYSTAL_CLOSEST_FRAMES EQU 16
 DEF HEARTBEAT_RANGE EQU 6
-DEF HEARTBEAT_FIRST_SIZE EQU 121 ; 6 cycles x 20 bytes + terminator
-DEF HEARTBEAT_SECOND_SIZE EQU 161 ; 8 cycles x 20 bytes + terminator
 DEF CRYSTAL_X EQU DEMO_ROW_WIDTH*8-18
 DEF CRYSTAL_Y EQU DEMO_VIEW_ROWS*8-18
 DEF DEMO_CELL_COUNT EQU 104
@@ -188,8 +181,8 @@ wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
 wCrystalHalf:: ds 1 ; frames per light/dark state, or zero outside range
 wCrystalDim:: ds 1
 wHeartbeatFrame:: ds 1 ; 0 = off; otherwise elapsed frames plus one
-wHeartbeatControl:: ds 2
-wHeartbeatGate:: ds 1 ; pending body timer reload; zero means load next cycle
+wHeartSoundNext:: ds 2
+wHeartSoundFrames:: ds 1 ; nonzero while heartbeat owns CH4
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wSpiritDepth:: ds 1 ; pending OAM pose
 wSpiritActive:: ds 1 ; current OAM pose
@@ -197,6 +190,7 @@ wActionNoise:: ds 1
 wNoiseNotice:: ds 1 ; frames remaining for the hearing notification
 wMoveSoundFrames:: ds 1
 wMoveSoundNext:: ds 2
+wMoveSoundPending:: ds 1 ; cue waiting for heartbeat to finish
 wStamina:: ds 1
 wStaminaWait:: ds 1
 wViewActive:: ds 2
@@ -278,24 +272,10 @@ wHubHost:: ds 1
 wHubWanted:: ds 1
 wHubNative:: ds 1
 
-; Cache samples at boot so the timer ISR never changes the ROM bank.
-SECTION "Heartbeat second cycle cache", WRAMX[$dc49], BANK[1]
-wHeartbeatSecondSamples:: ds HEARTBEAT_SECOND_SIZE
-ASSERT @ <= $dd00
-ASSERT MapOverlayEnd <= wHeartbeatSecondSamples
-
-SECTION "Heartbeat first cycle cache", WRAMX[$deca], BANK[1]
-wHeartbeatSamples:: ds HEARTBEAT_FIRST_SIZE
-ASSERT @ <= $df44 ; leave at least 188 bytes below the stack top
-ASSERT wRouteSavedTail1 < wHeartbeatSamples
-
 ; Decode outside VBlank into a 2 KiB staging buffer. The map uses
 ; WRAMX; this buffer and the Web audio mailbox remain independent.
 SECTION "Decoded private view tiles", WRAM0[$c800]
 wDecodedArt:: ds 2048
-
-SECTION "Heartbeat timer vector", ROM0[$0050]
-    jp HeartbeatControlInterrupt
 
 ; Read by Web from the same ROM it is about to run. Keep this address
 ; stable so that old Web wrappers cannot mistake a new save format.
@@ -398,13 +378,10 @@ Main:
     ; Latch buttons at the beginning of VBlank rather than after the
     ; tile upload: short presses are otherwise missed during 3D rendering.
     call Input_Update
-    di ; keep VBlank transfers within their hardware deadline
-    ; A PCM interrupt can overlap the VBlank edge. Never start a full
-    ; tile transfer late enough to run into the visible period.
+    ; Never start a full tile transfer late enough to run into the visible period.
     ldh a,[rLY]
     cp 145
     call c,DrawStep
-    ei
     call MoveSoundTick
     call UpdateDemo
     call HubMusicTick
@@ -2746,8 +2723,8 @@ Caught:
     ld [wCaughtWait],a
     ld a, ST_CAUGHT
     ld [wState], a
-    call ResetHeartbeatRange
     call StopMoveSound
+    call ResetHeartbeatRange
     call CaughtSound
     jp Refresh
 
@@ -2771,11 +2748,13 @@ HiddenInput:
     ld [wShowArrival],a
     jp ShowHint
 
-; CH3 streams the two recorded heart sounds as 4-bit PCM blocks.
-; Playback runs entirely on the DMG APU; the timer advances wave RAM.
+; Native DMG noise cues. The original footfall is now the first
+; heartbeat strike. The second is the same two-part cue, slightly quieter.
 SoundInit:
     xor a
     ld [wMoveSoundFrames],a
+    ld [wMoveSoundPending],a
+    ld [wHeartSoundFrames],a
     ld [wHeartHostEnabled],a
     ld [wHeartHostSerial],a
     ld [wHeartHostCue],a
@@ -2788,180 +2767,24 @@ SoundInit:
     ld a,$48
     ld [wHeartHostMagic],a
     xor a
-    ldh [rHeartIE],a
-    ldh [rHeartTAC],a
+    ldh [$ffff],a ; no sound IRQ
+    ldh [$ff07],a ; timer disabled
     ld a,$80
     ldh [rAUDENA],a
     ld a,$77
     ldh [rAUDVOL],a
-    ld a,$ff ; heartbeat and capture channels, both speakers
+    ld a,$bb ; CH1/2/4 to both speakers, unused CH3 disconnected
     ldh [rAUDTERM],a
     xor a
     ldh [rAUD3ENA],a
     ldh [rAUD3LEVEL],a
-    ; Copy ROMX data once before enabling interrupts.
-    ld a,BANK(HeartbeatFirstSamplesROM)
-    ld [MBC5_ROM_BANK_LO],a
-    ld hl,HeartbeatFirstSamplesROM
-    ld de,wHeartbeatSamples
-    ld bc,HEARTBEAT_FIRST_SIZE
-    call CopyRAM
-    ld de,wHeartbeatSecondSamples
-    ld bc,HEARTBEAT_SECOND_SIZE
-    call CopyRAM
-    ld a,1
-    ld [MBC5_ROM_BANK_LO],a
     ret
 
 ResetHeartbeatRange:
     xor a
     ld [wHeartbeatFrame],a
-StopHeartbeat:
-    di
-    jp HeartbeatHoldQuiet
+    jp StopHeartbeat
 
-HeartbeatControlInterrupt:
-    push af
-    push hl
-    push bc
-    xor a
-    ldh [rHeartTAC],a
-    ld a,[wHeartbeatGate]
-    and a
-    jr z,.next
-    call HeartbeatGateBody
-    jr .done
-.next:
-    ld a,[wHeartbeatControl+1]
-    ld h,a
-    ld a,[wHeartbeatControl]
-    ld l,a
-    call HeartbeatControlStep
-.done:
-    pop bc
-    pop hl
-    pop af
-    reti
-
-HeartbeatControlStep:
-    ld a,[hli] ; gate reload (zero terminates strike)
-    and a
-    jp z,HeartbeatHoldQuiet
-    push bc
-    push de
-    ld b,a
-    ld a,[hli]
-    ld [wHeartbeatGate],a
-    ld e,[hl]
-    inc hl
-    ld d,[hl]
-    inc hl
-    ; Gate CH3 at a midpoint for the brief safe wave-RAM transfer.
-    ldh a,[rAUDTERM]
-    and $bb
-    ldh [rAUDTERM],a
-    xor a
-    ldh [rAUD3ENA],a
-    push bc
-    ld c,LOW(_AUD3WAVERAM)
-    ld b,4
-.copy:
-    REPT 4
-        ld a,[hli]
-        ldh [c],a
-        inc c
-    ENDR
-    dec b
-    jr nz,.copy
-    pop bc
-    ld a,l
-    ld [wHeartbeatControl],a
-    ld a,h
-    ld [wHeartbeatControl+1],a
-    ld a,$80
-    ldh [rAUD3ENA],a
-    ld a,$20
-    ldh [rAUD3LEVEL],a
-    ld a,e
-    ldh [rAUD3LOW],a
-    ld a,d
-    or $80
-    ldh [rAUD3HIGH],a
-    ld a,b
-    ld c,6 ; first-sample timing: 65536Hz
-    call HeartbeatArmTimer
-    pop de
-    pop bc
-    ret
-
-; Both timer phases run independently of the frame/visual update.
-PUSHS
-SECTION "Heartbeat quiet midpoint", ROM0[$00c8]
-HeartbeatHoldQuiet:
-    xor a
-    ldh [rHeartTAC],a
-    ldh [rHeartIE],a
-    ld [wHeartbeatGate],a
-    ; Disconnect the wave channel at its neutral midpoint before
-    ; changing the output level: NR32=0 while routed produces a click.
-    ldh a,[rAUDTERM]
-    and $bb
-    ldh [rAUDTERM],a
-    xor a
-    ldh [rAUD3LEVEL],a
-    ldh [rAUD3ENA],a
-    ret
-
-HeartbeatGateBody:
-    ; The DMG retains the previous sample when triggered. Unmute CH3
-    ; only after its first fetch. Preserve every other channel's routing.
-    ld b,a
-    xor a
-    ld [wHeartbeatGate],a
-    ldh a,[rAUDTERM]
-    or $44
-    ldh [rAUDTERM],a
-    ld a,b
-    ld c,4 ; body timing: 4096Hz
-    jp HeartbeatArmTimer
-
-HeartbeatStart:
-    di
-    xor a
-    ldh [rHeartTAC],a
-    ldh [rHeartIE],a
-    call HeartbeatControlStep
-    ei
-    ret
-ASSERT @ <= $0100
-POPS
-
-PUSHS
-SECTION "Heartbeat start vectors", ROM0[$0040]
-HeartbeatFirst:
-    ld hl,wHeartbeatSamples
-    jp HeartbeatStart
-HeartbeatSecond:
-    ld hl,wHeartbeatSecondSamples
-    jp HeartbeatStart
-ASSERT @ <= $0050
-
-SECTION "Heartbeat timer setup", ROM0[$0053]
-HeartbeatArmTimer:
-    ldh [rHeartTMA],a
-    ldh [rHeartTIMA],a
-    ldh a,[rHeartIF]
-    res 2,a
-    ldh [rHeartIF],a
-    ld a,4
-    ldh [rHeartIE],a
-    ld a,c
-    ldh [rHeartTAC],a
-    ret
-ASSERT @ <= $0068
-POPS
-
-INCLUDE "heartbeat.inc"
 INCLUDE "movement-sound.inc"
 
 CaughtSound:
@@ -4014,14 +3837,7 @@ DecodeArtChunk:
     ld a,[wDecodeDone]
     and a
     ret nz
-    ; Leave a little more CPU time for two PCM interrupts per cycle.
-    ; Keep the old decode throughput whenever the audio timer is idle.
-    ldh a,[rHeartTAC]
-    bit 2,a
     ld a,200
-    jr z,.budget
-    ld a,160
-.budget:
     ld [wDecodeBudget],a
     ld a,[wUploadBank]
     ld [MBC5_ROM_BANK_LO],a

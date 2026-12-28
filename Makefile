@@ -41,13 +41,10 @@ test: web
 	$(PYTHON) tests/test_prototype_views.py
 	$(PYTHON) tests/runtime_data.py
 
-obj/main.o: obj/prototype.inc obj/heartbeat.inc include/floor-map.inc include/text-bank.inc include/runtime-render.inc include/runtime-route.inc include/hub-music.inc include/movement-sound.inc obj/hub_music_data.inc
+obj/main.o: obj/prototype.inc include/floor-map.inc include/text-bank.inc include/runtime-render.inc include/runtime-route.inc include/hub-music.inc include/movement-sound.inc obj/hub_music_data.inc
 
 obj/hub_music_data.inc: tools/generate_hub_music.py
 	$(PYTHON) tools/generate_hub_music.py asm $@
-
-obj/heartbeat.inc: tools/generate_heartbeat.py assets/heartbeat-recording.json assets/heartbeat-phase.json
-	$(PYTHON) tools/generate_heartbeat.py $@
 
 obj/prototype.inc: tools/generate_prototype.py tools/photo_art.py tools/runtime_projection.py tools/boundary_trim.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
 	$(PYTHON) tools/generate_prototype.py $@
