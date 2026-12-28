@@ -314,7 +314,7 @@ CLUES.update({
 from stages import CLOSETS, LOCKED_REFUGES
 CLOSET_KEYS = ('きゃくしつとうの へやのかぎ','ちゅうぼうとうの へやのかぎ',
                'きゅうかんの へやのかぎ','みおくりとうの へやのかぎ')
-TOOL_LABELS += CLOSET_KEYS + ('すいしょうだま',)
+TOOL_LABELS += CLOSET_KEYS + ('すいしょうだま', 'ちず')
 CLUES.update({
     'RefugeDoor': (' へやの とびら',), # first tile is reserved for the menu cursor
     'RefugeOpened': ('へやの かぎを あけた。',),

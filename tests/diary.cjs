@@ -46,12 +46,12 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(get('wState'),7,'continue is unavailable without a diary record');
  assert.equal(get('wTitleMessage'),1);
  seq('up','A');assert.equal(get('wState'),4);
- for(let i=0;i<5;i++)press('A');
+ for(let i=0;i<6;i++)press('A');
  assert.equal(get('wState'),0);assert.equal(get('wLocation'),80);
  // Without saving, a defeat restarts the prologue and clears progress.
  set('wInventory',1);retryAfterDefeat();
  assert.equal(get('wState'),4);assert.equal(get('wInventory'),0);
- for(let i=0;i<5;i++)press('A');
+ for(let i=0;i<6;i++)press('A');
  diary();seq('down','A');
  assert.equal(get('wUseExistingSave'),0,'cancel does not write');
  // Capture the kind of permanent state mutated by trips to the wings.
@@ -84,7 +84,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  boot(save2);seq('down','A');assert.deepEqual(payload(),second,'latest save wins');
  save2[0x44]^=0xff;
  boot(save2);seq('down','A');assert.deepEqual(payload(),first,'damaged latest save falls back to the other slot');
- boot(save1);press('A');for(let i=0;i<5;i++)press('A');
+ boot(save1);press('A');for(let i=0;i<6;i++)press('A');
  retryAfterDefeat();assert.equal(get('wState'),4,'new game does not restore an older playthrough on defeat');
  boot(readSram());seq('down','A');assert.deepEqual(payload(),first,'starting again does not erase previous data before recording');
  // Real SRAM passes through the same storage adapter the Web page uses.

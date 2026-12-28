@@ -23,7 +23,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(ra(0xff17),0x54,'accompaniment remains audible');
  const firstNote=get('wHubLead',1)+(get('wHubLead',2)<<8);
  press('A');assert.equal(get('wState'),4);assert.equal(get('wIntroPage'),1);active(1,1);
- seq('A','A','A','A');assert.equal(get('wState'),0);active(1,1);
+ seq('A','A','A','A','A');assert.equal(get('wState'),0);active(1,1);
  assert.notEqual(get('wHubLead',1)+(get('wHubLead',2)<<8),firstNote,'intro-to-exploration transition does not restart the loop');
  press('start');active(0,0);
  press('start');active(1,1);

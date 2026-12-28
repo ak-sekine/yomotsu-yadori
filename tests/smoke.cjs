@@ -495,7 +495,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   keys('down','A'); run(24); panelShows('TitleNoSave',1);
   keys('up','A'); run(24);
   panelShows('IntroWake'); verifyView(); shot('intro-empty-room');
-  for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal']) {
+  for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal','IntroMap']) {
     press('B'); run(24); panelShows(name);
     assert.equal(val('wLocation'),80,'dialogue stays in the hub guest room');
     assert.equal(val('wFacing'),(roomExit(80)+2)%4,'dialogue uses the exploration orientation');
@@ -1214,13 +1214,15 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   compassShows(3);
   verifyCrystal();
   keys('A','down','A'); run(24);
-  assert.equal(val('wToolCount'),1,'the crystal is the only initial tool');
+  assert.equal(val('wToolCount'),2,'both passive tools are initially available');
   assert.equal(val('wToolList'),21);
+  assert.equal(read(symbol('wToolList')+1),22);
   shot('crystal-and-inventory');
-  press('A'); run(24); panelShows('Inspect0',0);
-  assert.equal(val('wUseTool'),21,'the initial crystal can target objects');
-  press('A'); run(24); panelShows('WrongTool');
-  assert.equal(val('wHasCrystal'),1,'using the crystal does not consume it');
+  press('A'); run(24); panelShows('GuideCrystal');
+  assert.equal(val('wUseTool'),0,'crystal shows its description without selecting a target');
+  assert.equal(val('wMenu'),0);
+  assert.equal(val('wRoomSubject'),0,'no unrelated room object is displayed');
+  assert.equal(val('wHasCrystal'),1,'reading its description does not consume it');
   press('left'); run(24); // dismiss the result before the next encounter
 
   assert.equal(val('wStamina'),10);
@@ -1716,15 +1718,34 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   // All wrong pairings are silent. Only the ghost's behavior changes
   // on a hearing roll; the key is never consumed.
   setVal('wMechanisms',1);
-  setupGhost(4,153,0,41,245);
-  setVal('wGhostRng',2);
-  use(4,21,0,{back:true});
-  assert.equal(val('wGhostMode'),3,'crystal use can be heard from outside');
-  assert.equal(val('wHasCrystal'),1,'the crystal stays listed with other tools');
-  assert.equal(val('wMechanisms'),1,'using the crystal never consumes the key');
-  assert.equal(val('wInventory'),0,'using the crystal does not open the box');
-  assert.equal(val('wGhostRng'),1,'using the crystal rolls once for noise');
-  assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
+  for(const [tool,caption] of [[21,'GuideCrystal'],[22,'GuideMap']]){
+    setupGhost(4,153,0,41,245);
+    setVal('wGhostRng',2);
+    openTools();
+    const items=Array.from({length:val('wToolCount')},(_,i)=>read(symbol('wToolList')+i));
+    assert.ok(items.includes(21)&&items.includes(22),'both guides remain in the inventory');
+    const idx=items.indexOf(tool);
+    for(let i=0;i<idx;i++)press('down');
+    run(24);checkToolPanel(items,idx);
+    // The result is shown immediately; no target menu or noise roll.
+    press('A');run(24);panelShows(caption);verifyView();
+    assert.equal(val('wUseTool'),0);
+    assert.equal(val('wMenu'),0);
+    assert.equal(val('wRoomSubject'),0);
+    assert.equal(val('wGhostMode'),1);
+    assert.equal(val('wHasCrystal'),1);
+    assert.equal(val('wMechanisms'),1);
+    assert.equal(val('wInventory'),0);
+    assert.equal(val('wGhostRng'),2,'reading a guide does not roll for hearing');
+    assert.equal(val('wNoiseNotice'),0);noiseNoticeShows(false);
+    if(tool===22){
+      press('select');run(36);assert.equal(val('wFloorOpen'),1,'SELECT opens the map after reading the guide');
+      press('B');run(36);assert.equal(val('wFloorOpen'),0);
+    }
+    press('B');run(24);panelShows('RoomCommands',0);
+    press('B');run(24);
+  }
+  // Actual wrong tool/target pairings retain their existing noise risk.
   for (const [enemy,seed,result,mode] of [
     [153,113,128,1], [153,64,32,1], [153,2,1,3], [155,2,1,5],
   ]) {

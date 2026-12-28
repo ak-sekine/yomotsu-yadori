@@ -45,7 +45,8 @@ DEF MENU_GUEST_CLOSET EQU MENU_ITEM_ALL+5
 DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
 DEF MENU_ITEM_SELECT EQU 36
 DEF TOOL_CRYSTAL EQU 21
-DEF TOOL_COUNT EQU TOOL_CRYSTAL
+DEF TOOL_MAP EQU 22
+DEF TOOL_COUNT EQU TOOL_MAP
 DEF BOX_KEY_BIT EQU 0
 DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
@@ -1085,9 +1086,31 @@ Navigation:
     ; A result may still be rendering its picture/text in the back
     ; buffer. Consume A/B edges until it is visible for several frames.
     ; Directional movement, world ticks, pause, and map remain live.
-    ld a,[wRoomSubject]
+    ld a,[wHintWait]
     and a
     jr z,.ready
+    ld a,[wRoomSubject]
+    and a
+    jr nz,.hintGrace
+    ; A passive tool's caption has no room-subject image, but still
+    ; needs the same readable grace as an inspection.
+    ld a,[wHintBank]
+    cp 1
+    jr nz,.ready
+    ld a,[wHint+1]
+    cp HIGH(DemoTextGuideCrystal)
+    jr nz,.mapGrace
+    ld a,[wHint]
+    cp LOW(DemoTextGuideCrystal)
+    jr z,.hintGrace
+.mapGrace:
+    ld a,[wHint+1]
+    cp HIGH(DemoTextGuideMap)
+    jr nz,.ready
+    ld a,[wHint]
+    cp LOW(DemoTextGuideMap)
+    jr nz,.ready
+.hintGrace:
     ld hl,wHintWait
     ld a,[hl]
     and a
@@ -1230,6 +1253,7 @@ Navigation:
     ld [wShowArrival], a
 .changed:
     xor a
+    ld [wHintWait],a
     ld [wRoomSubject],a
     ld [wHint], a
     ld [wHint+1], a
@@ -1259,6 +1283,7 @@ Navigation:
     jp z,HintHubMap
 .commands:
     xor a
+    ld [wHintWait],a
     ld [wRoomSubject],a
     ld [wCursor], a
     ld [wHint], a
@@ -1448,6 +1473,8 @@ ToolAvailability:
     db 8
     dw wHasCrystal
     db 1 ; the crystal stays selectable alongside other tools
+    dw wHasCrystal
+    db 1 ; the map is always received with the crystal; same save compatibility
 ASSERT (@ - ToolAvailability) / 3 == TOOL_COUNT
 
 OpenToolList:
@@ -1531,8 +1558,27 @@ ToolInput:
     ld hl,wToolList
     call OffsetHL
     ld a,[hl]
+    cp TOOL_CRYSTAL
+    jr z,.crystalGuide
+    cp TOOL_MAP
+    jr z,.mapGuide
     ld [wUseTool],a
     jp OpenLocalTargets
+.crystalGuide:
+    ld hl,DemoTextGuideCrystal
+    jr .guide
+.mapGuide:
+    ld hl,DemoTextGuideMap
+.guide:
+    ; These passive tools explain their effect rather than being applied
+    ; to an object. No noise roll, target or room-subject image.
+    xor a
+    ld [wMenu],a
+    ld [wRoomSubject],a
+    ld [wUseTool],a
+    ld [wPuzzleTool],a
+    ld [wActionNoise],a
+    jp ShowHint
 
 ; Resolve the same action pointer as Inspect, but dispatch only compatible
 ; tool/action pairs. A wrong target never executes its inspect handler.
@@ -1553,8 +1599,6 @@ UseOnTarget:
     ld [wMenu],a
     ld [wCommand],a
     ld [wPuzzleTool],a
-    ; The crystal has no matching handler, but follows the usual
-    ; unsuccessful-use noise path. Its passive detector stays active.
     ld a,c
     ld [wPuzzleTool],a
     ld hl,ToolTargets
@@ -4042,7 +4086,7 @@ TextPointer:
 
 ; Only the caption advances. The prologue does not alter the player's pose.
 IntroPanels:
-    dw DemoTextIntroWake,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn,DemoTextIntroCrystal
+    dw DemoTextIntroWake,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn,DemoTextIntroCrystal,DemoTextIntroMap
 DEF INTRO_PAGE_COUNT EQU (@ - IntroPanels) / 2
 
 CopyRAM:

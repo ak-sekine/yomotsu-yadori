@@ -24,7 +24,7 @@ function oracle(neighbors,a){
  const run=n=>step(n*70224);
  const wait=()=>{for(let i=0;get('wLoopPhase')!==0;i++){assert.ok(i<3000);step(128)}};
  const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(15)};
- run(30);for(let i=0;i<6;i++)press('A');run(90);wait();
+ run(30);for(let i=0;i<7;i++)press('A');run(90);wait();
  const results=[];
  for(const r of [3,4]){
   const from=off('MapData'+r),dest=addr('MapOverlay'),len=addr('MapOverlayEnd')-dest;

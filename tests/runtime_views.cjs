@@ -25,7 +25,7 @@ const count=rom.readUInt16LE(off('DemoGlobalCellCount'));
  const run=n=>step(n*70224);
  const wait=()=>{for(let i=0;get('wLoopPhase')!==0;i++){assert.ok(i<2000);step(128)}};
  const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(15)};
- run(30);for(let i=0;i<6;i++)press('A');run(90);
+ run(30);for(let i=0;i<7;i++)press('A');run(90);
  let last=-1,frames=[],gaps=[],maxPrivate=0;
  const stride=process.env.STRIDE?Number(process.env.STRIDE):1;
  const cells=[...new Set([...Array.from({length:Math.ceil(count/stride)},(_,i)=>i*stride),...(process.env.EXTRA_CELLS||"").split(",").filter(Boolean).map(Number)])].sort((a,b)=>a-b);

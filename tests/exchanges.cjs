@@ -20,7 +20,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const press=key=>{for(let n=0;key==='A' && [0,2].includes(get('wState')) && !get('wMenu') && get('wRoomSubject') && get('wHintWait') && !get('wFloorOpen') && !get('wPaused');n++){assert.ok(n<120,'inspection acknowledgment becomes available');run(1)}emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12);if(get('wMoveQueued')){for(let n=0;get('wMoveQueued');n++){assert.ok(n<120,'queued movement is accepted');run(1)}for(let n=0;get('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256)}}};
  const seq=(...s)=>s.forEach(press);
  run(20);
- for(let i=0;i<6;i++)press('A');
+ for(let i=0;i<7;i++)press('A');
  assert.equal(get('wState'),0);
  // This deterministic route deliberately disables the pursuing ghosts.
  // A region entry can already have switched to chase before the fixture

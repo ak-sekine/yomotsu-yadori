@@ -18,7 +18,7 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
  const run=n=>step(n*70224);
  const wait=()=>{for(let i=0;get('wLoopPhase')!==0;i++){assert.ok(i<3000);step(128)}};
  const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(15)};
- run(30);for(let i=0;i<6;i++)press('A');run(90);wait();
+ run(30);for(let i=0;i<7;i++)press('A');run(90);wait();
  const results=[];
  const local=c=>rom[off('DemoGlobalToLocal')+c];
  for(const count of [1,2]){

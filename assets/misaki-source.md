@@ -7,3 +7,5 @@
 配布ZIPのSHA-256は `a275f173cf5935890f84d3e65d05b1bf73028e4d4bf41cb3de0ef3b5ebe8e217`。
 作者の利用条件は [MISAKI-LICENSE.txt](MISAKI-LICENSE.txt) に収録。
 濁点・半濁点のタイルは Pocket Sweeper の描画を流用し、合成済みのかなは格納していない。
+
+道具説明の SELECT 表記に必要な C・E・L は、既存の小型英字に合わせて独自に描いた3×7ドットの字形。
