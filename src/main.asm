@@ -2902,11 +2902,13 @@ HeartbeatHoldQuiet:
     ldh [rHeartTAC],a
     ldh [rHeartIE],a
     ld [wHeartbeatGate],a
-    ldh [rAUD3LEVEL],a
+    ; Disconnect the wave channel at its neutral midpoint before
+    ; changing the output level: NR32=0 while routed produces a click.
     ldh a,[rAUDTERM]
     and $bb
     ldh [rAUDTERM],a
     xor a
+    ldh [rAUD3LEVEL],a
     ldh [rAUD3ENA],a
     ret
 
