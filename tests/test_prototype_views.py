@@ -1177,7 +1177,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertIn('HideInCloset',[a for _,a,_ in ROOM_TARGETS[room]])
         guest_rooms=[room for room in ROOM_SPECS if REGIONS[room]==1]
         # The keyed room counts toward the half, even when not opened.
-        for wing, expected in enumerate((11,11,12,6),1):
+        for wing, expected in enumerate((11,9,12,6),1):
             rooms={room for room in ROOM_SPECS if REGIONS[room]==wing}
             self.assertEqual(len(rooms.intersection(CLOSETS)),expected)
             self.assertLessEqual(2*expected,len(rooms))
@@ -1208,6 +1208,18 @@ class PrototypeViewTests(unittest.TestCase):
                 if other!=MODEL['NO_CELL'] and REGIONS[other]==2 and other not in dist:
                     dist[other]=dist[cell]+1
                     todo.append(other)
+        # Avoid a cluster of three shelters by the bottle and bathing guest.
+        # Keep the soap-trade lock there, but remove the two redundant
+        # free closets; the ordinary corridor coverage above must still pass.
+        self.assertEqual(names[9],'ものおき 10')
+        self.assertEqual(names[216],'きゃくしつ 1')
+        self.assertEqual(names[189],'ものおき 13')
+        self.assertNotIn(9,CLOSETS)
+        self.assertNotIn(216,CLOSETS)
+        self.assertEqual(LOCKED_REFUGES[1],189)
+        for c in (9,216):
+            self.assertNotIn('HideInCloset',[a for _,a,_ in ROOM_TARGETS[c]])
+            self.assertNotIn('closet',[k for _,k in MODEL['room_fixtures'](c)])
         self.assertEqual(ADDITIONAL_LOCKED_REFUGES[1],218)
         self.assertEqual(names[218],'ものおき 4')
         self.assertEqual(dist[218],4)
