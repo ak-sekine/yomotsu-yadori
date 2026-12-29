@@ -1739,6 +1739,22 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wGhostRng'),2,'reading a guide does not roll for hearing');
     assert.equal(val('wNoiseNotice'),0);noiseNoticeShows(false);
     if(tool===22){
+      // The actual guide must render all six letters at the same 7x7 size,
+      // not merely use the expected text IDs (which could hide narrow glyphs).
+      const tiles = background();
+      for (const [i, letter] of [...'SELECT'].entries()) {
+        const tile = tiles[(viewRows+4)*width+1+i];
+        assert.ok(tile>=128, letter+' uses shared font VRAM');
+        const addr=0x8800+(tile-128)*16;
+        const rows=Array.from({length:8},(_,row)=>{
+          const low=read(addr+row*2),high=read(addr+row*2+1);
+          assert.equal(low,high,letter+' is drawn in the font foreground colour');
+          return low;
+        });
+        assert.equal(rows.reduce((a,b)=>a|b,0),0xfe,letter+' spans seven pixels');
+        assert.ok(rows[0]&&rows[6]&&!rows[7],letter+' is seven pixels tall');
+      }
+      shot('map-guide-font');
       press('select');run(36);assert.equal(val('wFloorOpen'),1,'SELECT opens the map after reading the guide');
       press('B');run(36);assert.equal(val('wFloorOpen'),0);
     }

@@ -8,4 +8,4 @@
 作者の利用条件は [MISAKI-LICENSE.txt](MISAKI-LICENSE.txt) に収録。
 濁点・半濁点のタイルは Pocket Sweeper の描画を流用し、合成済みのかなは格納していない。
 
-道具説明の SELECT 表記に必要な C・E・L は、既存の小型英字に合わせて独自に描いた3×7ドットの字形。
+道具説明の SELECT 表記に必要な C・E・L は、既存の A・R・S・T と同じ7×7ドット（8×8タイルの右端・下端に1ドットの余白）の独自字形。字形は `tools/generate_prototype.py` の `ASCII_7PX` にまとめている。
