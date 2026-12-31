@@ -322,6 +322,13 @@ for home,stage,need in GATES:
     PORTALS[home] = (*stage,need)
     PORTALS[stage] = (*home,0)
 SPAWNS = (255,5,10,16,95)
+# Loose floorboards in the exploration corridors only. These are not
+# blockers or doorways: every room remains reachable without stepping on
+# any of them, so players can learn and take a quieter detour.
+CREAKY_FLOORS = frozenset((34,142,51,175,210,69,241,265,285,302))
+assert all(REGIONS[c] and c not in ROOM_SPECS and c not in STAGE_GATES
+           for c in CREAKY_FLOORS)
+
 # Derive every cupboard wall from the final room/door coordinates, including
 # the original rooms. Entry remains fixed on its mapped corridor edge.
 CLOSETS = {room: _opposite_door(room) for room in

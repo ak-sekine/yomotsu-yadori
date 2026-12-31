@@ -7,16 +7,28 @@ PlayTraversalSound: ; B is the destination, wLocation is the source.
     ld a,[wLocation]
     call OffsetHL
     ld a,[hl]
+    cp 5 ; a creaky board only sounds on entry, not departure
+    jr z,.destination
     and a
     jr nz,PlayMoveSound
+.destination:
     ld hl,MapRoomDoorSound
     ld a,b
     call OffsetHL
     ld a,[hl]
+    cp 5
+    jr z,.creak
     and a
     jr nz,PlayMoveSound
     inc a ; no door: one footfall
-PlayMoveSound: ; A is 1=footstep, 2=wood, 3=fusuma, 4=wood slider.
+    jr PlayMoveSound
+.creak:
+    ld a,NOISE_NOTICE_FRAMES
+    ld [wNoiseNotice],a ; announce the actual noise even if unheard
+    ld a,4
+    ld [wActionNoise],a ; reliably heard in range, corridor target
+    inc a
+PlayMoveSound: ; A is 1=footstep, 2=wood, 3=fusuma, 4=wood slider, 5=creak.
     dec a
     add a
     ld hl,.cues
@@ -38,7 +50,7 @@ PlayMoveSound: ; A is 1=footstep, 2=wood, 3=fusuma, 4=wood slider.
     ld [wMoveSoundPending],a
     ret
 .cues:
-    dw FootstepSound, WoodDoorSound, FusumaSound, WoodSliderSound
+    dw FootstepSound, WoodDoorSound, FusumaSound, WoodSliderSound, CreakFloorSound
 
 MoveSoundTick:
     ld hl,wHeartSoundFrames
@@ -168,3 +180,7 @@ FusumaSound:
     db 3,$43,$52, 5,$44,$72, 3,$55,$51, 0
 WoodSliderSound:
     db 3,$54,$92, 6,$55,$92, 4,$65,$72, 0
+
+; A sharp board crack, then a short low wooden groan. All native CH4.
+CreakFloorSound:
+    db 3,$35,$c2, 5,$46,$b2, 5,$56,$a2, 6,$65,$72, 0

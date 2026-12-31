@@ -52,7 +52,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   assert.equal(get('wMapRegion'),region);
   assert.equal(get('wLocation'),localId(317+region),'enter at the outer edge of that stage');
   assert.equal((get('wFacing')+[0,2,3,1,0][region])%4,direction,'world heading is continuous entering the wing');
-  assert.equal(get('wGhostCount'),region>=3?2:1);
+  assert.equal(get('wGhostCount'),1);
   noGhosts();
  };
  const returnHub=(exit,direction,required)=>{
@@ -131,7 +131,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  // Their ordinary furniture is informational only; no unlocks or pickups.
  if(!verifyClosets){
   for(const room of [354,355,356,357,358,359,360,361,362,363]){
-   lorePanel(room,0,[359,361].includes(room)?'Shelf':'Desk');
+   lorePanel(room,0,room===358?'HubCreakClue':[359,361].includes(room)?'Shelf':'Desk');
    assert.equal(get('wGhostCount'),0);
    assert.equal(get('wMapRegion'),0);
   }

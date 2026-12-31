@@ -937,7 +937,6 @@ ResetZone:
     ld a,1
     ld [wGhostCount],a
     pop af
-    push af
     ld hl,DemoSpawns
     call OffsetHL
     ld a,[hl]
@@ -952,32 +951,7 @@ ResetZone:
     ld [wGhostFacing],a
     ld a,START_PATROL_FRAMES
     ld [wTimer],a
-    call NewPatrolGoal
-    pop af
-    cp 3
-    ret c
-    ; Old wing and final wing start with a second independent patrol.
-    ld hl,DemoSecondSpawns
-    call OffsetHL
-    ld a,[hl]
-    ld [wEnemy2],a
-    ld a,2
-    ld [wGhostCount],a
-    call SwapGhosts
-    ldh a,[rDIV]
-    xor $89
-    jr nz,.seed2
-    inc a
-.seed2:
-    ld [wGhostRng],a
-    and 3
-    ld [wGhostFacing],a
-    ld a,START_PATROL_FRAMES
-    ld [wTimer],a
-    xor a
-    ld [wGhostSearchCount],a
-    call NewPatrolGoal
-    jp SwapGhosts
+    jp NewPatrolGoal
 
 ; A=region, HL=ROM0 bank table, DE=ROM0 address table.
 ; Select banked regional table and return its base in HL.
@@ -2481,8 +2455,8 @@ LoudPuzzleAction:
     ld [wActionNoise],a
     ret
 
-; An executed room action may alert a patrolling ghost once. This is
-; simulated hearing, not an APU effect. Menus and taking cover are quiet.
+; An executed room action or a creaky floor step may alert a patrolling
+; ghost once. Menus, ordinary corridor steps and taking cover are quiet.
 GhostHearAction:
     ; A menu can be opened by a dispatch that provisionally marks an
     ; action. Only a completed action (no menu displayed) may be heard.
@@ -2499,7 +2473,16 @@ GhostHearAction:
     cp GHOST_PATROL
     ret nz
     call RoomExitDirection
-    ret z
+    jr nz,.room
+    ; A creaky corridor step (action 4) always makes a loud sound.
+    ; Its source is the actual floor tile, not a room entrance.
+    ld a,[wActionNoise]
+    cp 4
+    ret nz
+    ld a,[wLocation]
+    ld b,a
+    jr .distanceStart
+.room:
     ; B = the room's only adjacent corridor/doorway tile.
     ld e,a
     ld a,[wLocation]

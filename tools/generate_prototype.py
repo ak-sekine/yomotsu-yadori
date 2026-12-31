@@ -6,7 +6,7 @@ import unicodedata
 from collections import Counter, deque
 from functools import lru_cache
 from puzzles import ROOM_TARGETS, PUZZLES, CLUES, TOOL_LABELS, EXCHANGES, NEW_REWARDS, LOCKED_REFUGES, CANCELLABLE_PUZZLES, PUZZLE_CANCEL_LABEL
-from stages import ADDITIONAL_LOCKED_REFUGES, REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, floor_map_names
+from stages import CREAKY_FLOORS, ADDITIONAL_LOCKED_REFUGES, REGION_TURNS, WORLD_CELLS, CELLS, CLOSETS, PROPS, REGIONS, SPAWNS, TEXT, LANDMARKS, SHOJI_EDGES, AT, DOORS, ROOM_SPECS, RESIDENTS, HUB_START, HUB_HOST, PORTALS, GUEST_ROOMS, ARRIVALS, ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, floor_map_names
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from boundary_trim import WAIST_Y, ambient_surface, ambient_wall, shade_fixture, shade_door, room_ceiling, room_floor
@@ -1808,7 +1808,6 @@ def generate(out):
               *[line for c,indices in subject_views.items() for line in
                  (f'RoomSubject{c}:', dw([str(indices[i] if popup_first<=indices[i]<popup_end else 0) for i in range(0,len(indices),4)]))],
               'DemoSpawns:',db([255 if c==255 else local_id(c) for c in SPAWNS]),
-              'DemoSecondSpawns:',db([255,255,255,local_id(75),local_id(92)]),
               f'ASSERT HUB_START == {HUB_START} && HUB_HOST == {HUB_HOST}',
               'DemoGateRecords:',db([value for dst,face,mask in PORTALS.values()
                                      for value in (local_id(dst),face^2,mask,REGIONS[dst])]),
@@ -1837,7 +1836,7 @@ def generate(out):
               'SECTION "Runtime wall material map", WRAM0[$c710]',
               'MapWallKinds: ds DEMO_WALL_KIND_BYTES']
     door_sounds={'wooddoor':2,'fusuma':3,'lock-slider':4}
-    def room_sound(c): return door_sounds[ROOM_SPECS[c][1]] if c in ROOM_SPECS else 0
+    def room_sound(c): return door_sounds[ROOM_SPECS[c][1]] if c in ROOM_SPECS else 5 if c in CREAKY_FLOORS else 0
     def actual(c): return c!=NO_CELL
     def nbr(c,d): return local_id(neighbor(CELLS[c],d)) if actual(c) else 255
     def sight(c,d): return local_id(sight_neighbor(CELLS[c],d)) if actual(c) else 255

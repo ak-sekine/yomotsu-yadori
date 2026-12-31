@@ -46,6 +46,7 @@ CLUES = {
     'GuestHubNoise': ('「しらべたり どうぐを つかうと',' かすかな おとが するんだ。',' あくりょうは たまに きづく。',' まちがえて つかってもね」'),
     'HubStaminaClue': ('ゆのみの したに メモが ある。','「うごくと たいりょくが へる。',' つきると うごけない。',' とまれば かいふくする」'),
     'HubCrystalClue': ('しょうじの さんに メモが ある。','「たまの ひかる ほうに',' あくりょう。ちかいほど はやい。',' ぜんたいなら おなじ へや」'),
+    'HubCreakClue': ('つくえの なかに メモが ある。','「ろうかには ふむと',' おおきな おとがする ゆかが',' ところどころ ある」'),
     'HubNoiseClue': ('つくえの なかに メモが ある。','「すぐ そばで おとを きかれると',' みつかる。はなれていれば',' とびらの まえまで くる」'),
     'HubWarningClue': ('おぼんの うらに メモが ある。','「みつかった しゅんかん',' あくりょうは すこし とまる。',' その あいだに かくれろ」'),
     'CaughtNoSave': ('あくりょうに つかまった。','A：はじめから やりなおす',),
@@ -184,7 +185,7 @@ for _room,_name in HUB_ADDITIONAL_ROOMS.items():
     if 'きゃくしつ' in _name or 'ひかえ' in _name:
         ROOM_TARGETS[_room]=(DESK,CUP,SCREEN,SCROLL)
     elif 'なかい' in _name:
-        ROOM_TARGETS[_room]=(DESK,SHELF,CUP,TRAY)
+        ROOM_TARGETS[_room]=(t('つくえ','HubCreakClue','note-desk'),SHELF,CUP,TRAY)
     else:
         ROOM_TARGETS[_room]=(SHELF,LAMP,CLOTH,TRAY)
 

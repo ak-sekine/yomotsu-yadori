@@ -694,6 +694,10 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     setVal('wGhostCount',0); setVal('wGhostMode',0);
     setVal('wFacing',heading);
     if(name==='WoodSliderSound') setVal('wClosetOpened',1);
+    // This fixture swaps map RAM directly; give the actual game loop a
+    // VBlank to apply the region's BGM and finish the previous upload.
+    run(45);
+    if(mapRegion(from)===0) assert.equal(val('wHubNative'),1,'hub music active before traversal');
     // The synthetic fixture may replace the previous pose mid-upload.
     // Wait for the real move to be accepted, then examine its exact cue.
     emu._set_joyp_up(e,1);
@@ -1366,7 +1370,11 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.notEqual(val('wGhostGoal'),2,'patrol retargets on arrival');
   assert.equal(val('wTimer'),78,'patrol has the longer movement interval');
 
-  setupGhost(32,29,1,163,1,4); run(1);
+  setupGhost(32,29,1,163,1,4);
+  // Synthetic relocation must discard the prior player traversal cue;
+  // a longer creak may still be paused behind the heartbeat.
+  setVal('wMoveSoundPending',0); setVal('wMoveSoundFrames',0);
+  run(1);
   assert.equal(val('wGhostMode'),4,'search does not use current position through a corner');
   assert.equal(val('wEnemy'),30);
   assert.equal(val('wMoveSoundFrames'),0,'a moving ghost no longer plays movement footsteps');
@@ -1652,8 +1660,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     // player immediately. Either active state is valid at an unsafe gate.
     if (mode===1) {
       assert.ok([1,2].includes(val('wGhostMode')),'the destination starts its own ghost');
-      assert.equal(val('wGhostCount'),val('wMapRegion')>=3?2:1);
-      if(val('wGhostCount')===2) { assert.ok([1,2].includes(val('wGhostMode2'))); assert.notEqual(val('wEnemy'),val('wEnemy2')); }
+      assert.equal(val('wGhostCount'),1,'every exploration wing starts exactly one ghost');
+      assert.equal(val('wGhostMode2'),0);
     }
     else { assert.equal(val('wGhostMode'),mode); assert.equal(val('wGhostCount'),0); }
     verifyView();

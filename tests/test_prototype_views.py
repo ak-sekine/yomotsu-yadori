@@ -944,8 +944,32 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertLessEqual(distance[gate],6)
         for room in HUB_ADDITIONAL_ROOMS:
             self.assertEqual(len(ROOM_TARGETS[room]),4)
-            self.assertTrue(all(action in ('Desk','Cup','Screen','Scroll','Shelf','Lamp','Cloth','Tray')
+            self.assertTrue(all(action in ('Desk','Cup','Screen','Scroll','Shelf','Lamp','Cloth','Tray','HubCreakClue')
                                 for _,action,_ in ROOM_TARGETS[room]))
+
+    def test_creaky_floors_leave_a_quiet_route_to_every_room(self):
+        from collections import deque,Counter
+        from stages import CREAKY_FLOORS, REGIONS, ROOM_SPECS, STAGE_GATES
+        self.assertEqual(Counter(REGIONS[c] for c in CREAKY_FLOORS),{1:2,2:3,3:3,4:2})
+        for r,gate in enumerate(STAGE_GATES,1):
+            cells={c for c,region in enumerate(REGIONS) if region==r}
+            traps=cells & CREAKY_FLOORS
+            for c in traps:
+                self.assertNotIn(c,ROOM_SPECS)
+                self.assertNotEqual(c,gate)
+                adjacent=[MODEL['neighbor'](CELLS[c],d) for d in range(4)]
+                self.assertFalse(set(adjacent)&ROOM_SPECS.keys(),
+                                 'a door must not share its traversal sound with a trap')
+                self.assertGreaterEqual(sum(n!=MODEL['NO_CELL'] for n in adjacent),2)
+            seen={gate};q=deque([gate])
+            while q:
+                c=q.popleft()
+                for d in range(4):
+                    n=MODEL['neighbor'](CELLS[c],d)
+                    if n in cells and n not in traps and n not in seen:
+                        seen.add(n);q.append(n)
+            self.assertEqual(seen,cells-traps,'all rooms and non-trap corridors remain reachable')
+        self.assertFalse(any(REGIONS[c]==0 for c in CREAKY_FLOORS))
 
     def test_hub_has_no_optional_worldbuilding_notes(self):
         from stages import REGIONS
