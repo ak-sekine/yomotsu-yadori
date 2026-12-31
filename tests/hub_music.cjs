@@ -36,14 +36,33 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(at('wHubBass'),addr('HubBassScore')+3);
  press('start');active(0,0);assert.equal(ra(0xff12),0);assert.equal(ra(0xff17),0);
  press('start');active(1,1);
- // Leave the diary room, cross the central junction, then walk the
+ // Enter the tutorial guest room opposite the diary room using real input.
+ seq('down','up','up');
+ assert.equal(get('wLocation'),102);
+ run(360); // start hiding well past the first note of the loop
+ const beforeHide=at('wHubLead');
+ assert.ok(beforeHide>addr('HubLeadScore')+3);
+ seq('A','A','A');
+ assert.equal(get('wState'),3,'inspect the closet to hide');
+ active(1,1);
+ assert.ok(at('wHubLead')>=beforeHide,'entering cover must not reset music');
+ const hiddenLead=at('wHubLead');
+ const hiddenBass=at('wHubBass');
+ for(let i=0;i<180;i++){run(1);active(1,1);}
+ assert.notEqual(at('wHubLead'),hiddenLead,'lead advances while hidden');
+ assert.notEqual(at('wHubBass'),hiddenBass,'accompaniment advances while hidden');
+ const beforeExit=at('wHubLead');
+ press('A');assert.equal(get('wState'),0);
+ active(1,1);
+ assert.ok(at('wHubLead')>=beforeExit,'emerging must not restart music');
+ // Leave the guest room, cross the central junction, then walk the
  // full north passage to the relocated guest-wing entrance.
- seq('down','up','right','up','left','up','up','up','up');
+ seq('up','left','up','left','up','up','up','up');
  assert.equal(get('wLocation'),82,'north gate at the outer edge of the hub');
  press('up');
  assert.equal(get('wMapRegion'),1);active(0,0);
  assert.equal(ra(0xff12),0);assert.equal(ra(0xff17),0);
  seq('down','up');assert.equal(get('wMapRegion'),0);active(1,1);
  assert.equal(get('wHubHost'),0,'native music is never replaced by host audio');
- console.log('Hub BGM: title/pause/area gating, native APU loop and restart verified');
+ console.log('Hub BGM: title/pause/area gating, uninterrupted closet playback, native APU loop and restart verified');
 })().catch(e=>{console.error(e);process.exitCode=1});

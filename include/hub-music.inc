@@ -11,6 +11,8 @@ HubMusicTick:
     ld a,[wState]
     and a ; ST_EXPLORE (including menus and the floor map)
     jr z,.hub
+    cp ST_HIDE ; keep both voices running while hiding in the safe hub
+    jr z,.hub
     cp ST_INTRO ; start on the first wake-up panel, not on the title
     jr nz,.notHub
 .hub:
