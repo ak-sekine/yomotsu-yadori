@@ -154,7 +154,7 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(sorted(int(names[c].split()[-1]) for c in rooms),list(range(1,15)))
         number=names[9].split()[-1]
         self.assertIn(f'{number}ばんの ものおき',TEXT['ReadKitchen'][-1])
-        self.assertIn(f'{number}ばんの ものおき',CLUES['LoreOldHint3'][2])
+        self.assertIn('なかいの へやの みずの おけ',CLUES['LoreOldHint3'][2])
 
     def test_floor_maps_cover_the_inn_and_fit_the_display(self):
         names=MODEL['floor_map_names']()
@@ -924,7 +924,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_hub_expansion_preserves_safe_routes_and_rooms(self):
         from collections import deque
         from stages import HUB_START, HUB_HOST, HUB_ADDITIONAL_ROOMS, REGIONS, ROOM_SPECS, PORTALS
-        from puzzles import ROOM_TARGETS
+        from puzzles import ROOM_TARGETS, HUB_RULE_NOTES
         members={i for i,r in enumerate(REGIONS) if r==0}
         rooms=members & ROOM_SPECS.keys()
         self.assertEqual((len(members),len(rooms)),(51,14))
@@ -944,7 +944,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertLessEqual(distance[gate],6)
         for room in HUB_ADDITIONAL_ROOMS:
             self.assertEqual(len(ROOM_TARGETS[room]),4)
-            self.assertTrue(all(action in ('Desk','Cup','Screen','Scroll','Shelf','Lamp','Cloth','Tray','HubCreakClue')
+            self.assertTrue(all(action in ('Desk','Cup','Screen','Scroll','Shelf','Lamp','Cloth','Tray','HubCreakClue',*HUB_RULE_NOTES.values())
                                 for _,action,_ in ROOM_TARGETS[room]))
 
     def test_creaky_floors_leave_a_quiet_route_to_every_room(self):
@@ -1086,7 +1086,42 @@ class PrototypeViewTests(unittest.TestCase):
         for room,(panel,facing) in RESIDENTS.items():
             self.assertNotIn((room,facing),MODEL['DOOR_ART'])
             from puzzles import CLUES
-            self.assertEqual(len((MODEL['TEXT'] | CLUES)[panel]),3 if panel == 'GuestStaff' or (panel.startswith('AnnexGuestTalk') and panel != 'AnnexGuestTalk7') else 4)
+            self.assertIn(len((MODEL['TEXT'] | CLUES)[panel]),range(1,5))
+        self.assertEqual(len(CLUES['GuestHubHide']),2)
+
+    def test_unique_resident_and_memo_information(self):
+        from collections import defaultdict
+        from stages import REGIONS, RESIDENTS, TEXT, EXCHANGE_GUEST_ROOMS
+        from puzzles import CLUES, ROOM_TARGETS, HUB_RULE_NOTES, UNIQUE_NOTE_LOCATIONS
+        texts = TEXT | CLUES
+        seen = defaultdict(list)
+        for room, targets in ROOM_TARGETS.items():
+            for label, action, art in targets:
+                if action == 'InspectResident':
+                    action = RESIDENTS[room][0]
+                elif action.startswith('ExchangeGuest'):
+                    action = 'ExchangeAsk' + action[-1]
+                if label != 'きゃく' and not art.startswith('note-'):
+                    continue
+                if action not in texts:
+                    continue
+                # Opening descriptions identify the furniture, not the
+                # information written on the memo. Empty flavor is exempt.
+                lines = texts[action]
+                if art.startswith('note-') and lines and 'メモ' in lines[0]:
+                    lines = lines[1:]
+                if lines and (label == 'きゃく' or any('「' in line for line in lines)):
+                    seen[tuple(line.strip() for line in lines)].append((room, action))
+        self.assertFalse({body: rooms for body,rooms in seen.items() if len(rooms)>1})
+        for action,room in UNIQUE_NOTE_LOCATIONS.items():
+            self.assertEqual([r for r,targets in ROOM_TARGETS.items()
+                              if any(a==action for _,a,_ in targets)], [room])
+        for room,action in HUB_RULE_NOTES.items():
+            self.assertEqual(REGIONS[room],0)
+            self.assertIn(action,[a for _,a,_ in ROOM_TARGETS[room]])
+        self.assertEqual(len({CLUES[f'ExchangeDone{i}'] for i in range(4)}),4)
+        self.assertFalse(any(action.startswith('Hub') for room,targets in ROOM_TARGETS.items()
+                             if REGIONS[room] for _,action,_ in targets))
 
     def test_room_characters_use_full_body_cutouts_without_hiding_room_props(self):
         from PIL import Image, ImageChops
@@ -1127,7 +1162,7 @@ class PrototypeViewTests(unittest.TestCase):
         cases=((0,1,'ゆのみ','Cup','teacup'),
                (18,1,'つくえ','KnobClue','note-desk'),
                (19,1,'しょうじ','Screen','shoji'),
-               (5,2,'つくえ','KnobClue','note-desk'),
+               (5,2,'つくえ','Desk','desk'),
                (4,0,'たな','InspectMatchShelf','shelf'),
                (4,3,'しまの はこ','GiveMatch','box:striped'),
                (5,3,'ゆのみ','Cup','teacup'),

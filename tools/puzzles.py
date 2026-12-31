@@ -46,7 +46,13 @@ CLUES = {
     'GuestHubNoise': ('「しらべたり どうぐを つかって',' おとを たてると',' あくりょうに きづかれる',' ことが あるんだよ」'),
     'HubStaminaClue': ('ゆのみの したに メモが ある。','「うごくと たいりょくが へる。',' つきると うごけない。',' とまれば かいふくする」'),
     'HubCrystalClue': ('しょうじの さんに メモが ある。','「たまの ひかる ほうに',' あくりょう。ちかいほど はやい。',' ぜんたいなら おなじ へや」'),
-    'HubCreakClue': ('つくえに メモが ある。','「ゆるんだ ゆかいたは',' ふむまえに しらべれば',' しずかに わたれる」'),
+    'HubCreakClue': ('つくえに メモが ある。','「ゆるんだ ゆかは おとが でる。',' ふむまえに しらべると',' いっぽだけ しずかに わたれる」'),
+    'HubHeartClue': ('つくえの なかに メモが ある。','「しんおんが なりはじめたら',' あくりょうは ちかくにいる。',' ちかいほど はやくなる」'),
+    'HubSightClue': ('つくえの なかに メモが ある。','「あくりょうは まえを みている。',' かべや とびらの むこうは',' みえない」'),
+    'HubPatrolClue': ('つくえの なかに メモが ある。','「あくりょうは へやにも',' はいってくることが ある。',' とびらだけでは ふせげない」'),
+    'HubMapTimeClue': ('つくえの なかに メモが ある。','「ちずを みている あいだも',' あくりょうは うごいている」'),
+    'HubDiaryClue': ('つくえの なかに メモが ある。','「にっきに きろくしておけば',' つかまっても きろくした',' ときから やりなおせる」'),
+    'HubEscapeClue': ('つくえの なかに メモが ある。','「おわれたら かどを まがり',' あくりょうの しせんから',' にげること」'),
     'HubNoiseClue': ('つくえの なかに メモが ある。','「すぐ そばで おとを きかれると',' みつかる。はなれていれば',' とびらの まえまで くる」'),
     'HubWarningClue': ('おぼんの うらに メモが ある。','「みつかった しゅんかん',' あくりょうは すこし とまる。',' その あいだに かくれろ」'),
     'CaughtNoSave': ('あくりょうに つかまった。','A：はじめから やりなおす',),
@@ -268,11 +274,11 @@ ordinary_guest_hints = {
     1: ('「まるの ふだは',' ひきだしの なかだ。',' とめぐを おくへ おしな」'),
     2: ('「かぎばこは このさきだ。',' まるの ふだで おおいを',' はずせるらしい」'),
     3: ('「びんを さがすなら', f' {floor_map_names()[9].split()[-1]}ばんの ものおきだ。',' つかう まえに すすぎな」'),
-    5: ('「あぶらの そうこは',' いちばん おくだ。',' きれいな びんで くみな」'),
+    5: ('「かめの ふたを はずすと',' おとが よく ひびくんだ。',' きをつけた ほうが いいよ」'),
     6: ('「とだなの ひもは',' しろ、くろの じゅんだ。',' おおきい おもりも いる」'),
     7: ('「しんを きる つくえは',' ひがしの きゃくしつだ。',' ひとゆびの ながさに しな」'),
     10: ('「かざよけは かぜが',' はいってくる ほうだ。',' あさひを おもいだしな」'),
-    11: ('「かねは ちいさい おと、',' おおきい おと、',' また ちいさい おとだ」'),
+    11: ('「かぜよけを たててから',' かねを ならすんだ。',' じゅんばんを まちがえるな」'),
 }
 for n,room in enumerate(ANNEX_GUEST_ROOMS):
     art=f'person:{ANNEX_GUEST_ART[n%3]}'
@@ -299,10 +305,10 @@ for first,second in zip(LOCKED_REFUGES,ADDITIONAL_LOCKED_REFUGES):
 for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
     assert room == EXCHANGE_GUEST_ROOMS[i]
     wing_room, room_numbers = exchange_destinations[i]
-    CLUES[f'ExchangeAsk{i}'] = (*requests[i%3], f'{reward}と', 'こうかん しよう。')
+    CLUES[f'ExchangeAsk{i}'] = (*requests[i%3], f'{reward}と', 'こうかん しよう。') if i!=3 else ('はらが へって','しかたが ない。','おにぎりと へやの かぎを','こうかん してくれないか。')
     CLUES[f'ExchangeThanks{i}'] = ('ありがとう。', wing_room,
                                    f'{room_numbers}の かぎだよ。', 'おしいれが あるよ。')
-    CLUES[f'ExchangeDone{i}'] = ('たすかったよ。','もう だいじょうぶだ。')
+    CLUES[f'ExchangeDone{i}'] = (('おにぎり ごちそうさま。',),('これで ゆあみが できる。',),('これで ゆっくり ねむれる。',),('ふねを まてそうだ。',))[i]
     CLUES[f'ExchangeFound{i}'] = (f'{item}が あった。',f'{item}を とった。')
     CLUES[f'ExchangeEmpty{i}'] = ('もう なにも ない。',)
     if i == 2: # pillow is on a shelf, independent of the weighted cupboard
@@ -347,10 +353,10 @@ LORE_GUESTS = {
     10: ('「みっつの けがれを はらい',' ししゃの くにへ ゆく。',' それが このやどの やくめ」'),
 }
 LORE_MEMOS = {
-    161: ('LoreMeal', ('つくえの なかに メモが ある。','「しょくじは からだの うちの',' けがれを はらう したくだ。',' ししゃの ための たべもの」')),
-    222: ('LoreBath', ('つくえの なかに メモが ある。','「ゆあみは からだの そとの',' けがれを おとす したくだ。',' このよの ほこりを ながす」')),
-    276: ('LoreSleep', ('つくえの なかに メモが ある。','「ねむりは たましいの うちの',' けがれを はらう したくだ。',' あのよへ ゆく まえに」')),
-    316: ('LoreFarewell', ('つくえの なかに メモが ある。','「しょくじ、ゆあみ、ねむり。',' したくを おえた ししゃは',' ふねに のり あのよへ ゆく」')),
+    161: ('LoreMeal', ('つくえの なかに メモが ある。','「しょくじを おえた きゃくは',' むねの おもさが きえると',' くちぐちに いう」')),
+    222: ('LoreBath', ('つくえの なかに メモが ある。','「ゆあみの あとは',' このよの きずの あとさえ',' みえなくなるという」')),
+    276: ('LoreSleep', ('つくえの なかに メモが ある。','「ねむりから さめた きゃくは',' なつかしい ひとの かおさえ',' すこしずつ とおくなる」')),
+    316: ('LoreFarewell', ('つくえの なかに メモが ある。','「ふねは したくを おえた',' ししゃだけを のせる。',' のりおくれたら つぎの ふねへ」')),
     159: ('LoreInn', ('つくえの なかに メモが ある。','「たまゆらの やど。',' ししゃが このよの けがれを',' はらう ための やど」')),
 }
 CLUES.update({
@@ -395,7 +401,7 @@ CLUES.update({
     'LoreMatchRelic': ('ゆのみの したに メモが ある。','「しまの はこの マッチは',' このよへ みちびく ひを ともす。',' ふつうの ひとは ちがう」'),
     'LoreOilRelic': ('ゆのみの したに メモが ある。','「やまの かめの とうゆは',' このよの ひを たもちつづける。',' ふつうの あぶらとは ちがう」'),
     'LoreLanternRelic': ('ゆのみの したに メモが ある。','「つきの とうろうは',' このよへ みちびく ひを やどす。',' ふつうの とうろうとは ちがう」'),
-    'LoreRelicsReason': ('ゆのみの したに メモが ある。','「ししゃは あのよへ おくられる。',' このよへ さそう ひは きんじる。',' みっつは おくに ふういんした」'),
+    'LoreRelicsReason': ('ゆのみの したに メモが ある。','「ししゃを このよへ',' もどしては ならぬ。',' それが このやどの おきて」'),
 })
 for room,clue,slot in ((161,'LoreMatchRelic',3),
                         (222,'LoreOilRelic',3),(276,'LoreLanternRelic',3),
@@ -419,7 +425,7 @@ CLUES['LoreHostDuty']=('「おかみは いきていた ころに',
                       ' このやどで はたらいてる」')
 # Preserve the preceding guest's wick clue on a nearby shelf; this
 # conversation then reveals a little of the innkeeper's past.
-CLUES['LoreWickRoute']=('たなに メモが おいてある。',*CLUES['AnnexGuestTalk7'])
+CLUES['LoreWickRoute']=('たなに メモが おいてある。','「しんを ととのえる つくえは',f' きゅうかんの きゃくしつ {_map_names[14].split()[-1]}」')
 CLUES['AnnexGuestTalk7']=CLUES['LoreHostDuty']
 targets=list(ROOM_TARGETS[277])
 assert targets[1]==SHELF
@@ -461,3 +467,31 @@ for room in CLOSETS:
     targets=ROOM_TARGETS[room]
     assert sum(action=='HideInCloset' for _,action,_ in targets)==1,room
     ROOM_TARGETS[room]=tuple(sorted(targets,key=lambda target:target[1]!='HideInCloset'))
+
+# One authored clue per fact. Leave other copies as their ordinary furnishings.
+# Important game rules belong in the mother house, not in exploration dialogue.
+UNIQUE_NOTE_LOCATIONS = {
+    'KnobClue':18, 'PipeClue':6, 'RinseClue':10,
+    'WeightClue':11, 'WickClue':16, 'ScreenClue':100,
+}
+normal_note_objects = {'つくえ':DESK,'たな':SHELF,'しょうじ':SCREEN,'おぼん':TRAY,'ゆのみ':CUP}
+for room,targets in ROOM_TARGETS.items():
+    ROOM_TARGETS[room]=tuple(normal_note_objects[label]
+        if action in UNIQUE_NOTE_LOCATIONS and room!=UNIQUE_NOTE_LOCATIONS[action]
+        else (label,action,art) for label,action,art in targets)
+
+# Keep additional notes useful without repeating solutions or obsolete mechanics.
+CLUES['LoreOldHint3']=('つくえの なかに メモが ある。','「びんを すすぐなら',' なかいの へやの みずの おけ」')
+CLUES['LoreOldHint6']=('つくえの なかに メモが ある。','「おおきい おもりは',' 2ばんの あきべやの',' どうぐばこの なか」')
+CLUES['LoreOldHint10']=('つくえの なかに メモが ある。','「しょうじの かぎは',' とうろうの したくべやの たな」')
+CLUES['AnnexGuestTalk2']=('「ふるい はこの ふういんを',' おかみが たびたび',' たしかめに きていたよ」')
+
+HUB_RULE_NOTES = {
+    354:'HubHeartClue',355:'HubSightClue',356:'HubPatrolClue',
+    357:'HubMapTimeClue',360:'HubDiaryClue',362:'HubEscapeClue',
+}
+for room,clue in HUB_RULE_NOTES.items():
+    targets=list(ROOM_TARGETS[room])
+    assert targets[0]==DESK
+    targets[0]=t('つくえ',clue,'note-desk')
+    ROOM_TARGETS[room]=tuple(targets)

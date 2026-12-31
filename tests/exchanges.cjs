@@ -131,7 +131,8 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  // Their ordinary furniture is informational only; no unlocks or pickups.
  if(!verifyClosets){
   for(const room of [354,355,356,357,358,359,360,361,362,363]){
-   lorePanel(room,0,room===358?'HubCreakClue':[359,361].includes(room)?'Shelf':'Desk');
+   const notes={354:'HubHeartClue',355:'HubSightClue',356:'HubPatrolClue',357:'HubMapTimeClue',358:'HubCreakClue',360:'HubDiaryClue',362:'HubEscapeClue'};
+   lorePanel(room,0,notes[room]||([359,361].includes(room)?'Shelf':'Desk'));
    assert.equal(get('wGhostCount'),0);
    assert.equal(get('wMapRegion'),0);
   }
@@ -195,6 +196,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  enter(1,82,0,0);
  lorePanel(133,1,'LoreRelics');lorePanel(159,1,'LoreInn');lorePanel(156,1,'AnnexGuestTalk1');lorePanel(156,2,'LoreOldHint1');
  lorePanel(161,2,'LoreMeal');
+ lorePanel(18,1,'KnobClue');lorePanel(5,2,'Desk');lorePanel(4,2,'GuestLaundry');
  lorePanel(161,3,'LoreMatchRelic');
  place(localId(129)); // room 13 must be accessible without the reward
  checkRefuge(0,162,127,1,126,82,0,0);
@@ -249,14 +251,14 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  assert.equal(get('wRoomSubject'),4,'the emptied box still uses the wooden box art');
 
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
- lorePanel(6,0,'ReadKitchen');lorePanel(188,2,'LoreNewGhosts');lorePanel(186,1,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
+ lorePanel(6,0,'ReadKitchen');lorePanel(20,1,'GuestStaff');lorePanel(188,2,'LoreNewGhosts');lorePanel(186,1,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
  checkRefuge(1,189,10,3,216,84,1,1);
  puzzle(9,0,0);inspect(9,0);use(10,5,2);cancelIfFirst();option(0);inspect(7,3);
  use(localId(216),7,0);assert.equal(get('wSupplies')&1,1,'guest does not take the essential towel');
  puzzle(8,0,0);use(8,7,0);puzzle(8,0,0);use(8,5,0);assert.equal(get('wInventory'),3);
 
  returnHub(localId(319),0,3);enter(3,85,3,3);
- lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,1,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
+ lorePanel(11,0,'ReadOld');lorePanel(23,1,'GuestOld');lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,1,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
  checkRefuge(2,249,251,3,282,85,3,3);
  inspect(24,1);use(13,8,0);cancelIfFirst();option(0);
  assert.equal(get('wMechanisms')&64,64,'counterweight holds the cabinet partly open');

@@ -1278,7 +1278,8 @@ def generate(out):
     # Numbered captions are shown only on the corresponding subject view.
     # Reserve the same private slots in all four viewing directions.
     numbered_subjects={'SocketDescription':(5,'keybox'), 'ReadLaundry':(3,'note-desk'),
-                       'ReadKitchen':(6,'note-desk'), 'LoreOldHint3':(186,'note-desk')}
+                       'ReadKitchen':(6,'note-desk'), 'LoreOldHint6':(246,'note-desk'),
+                       'LoreWickRoute':(277,'note-shelf')}
     numbered_caption_slots={}
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
@@ -1950,7 +1951,18 @@ def generate(out):
             actions.append('PuzzleCancel')
         assert len(actions) <= 4
         parts += [f'    menu_record DemoTextPuzzleChoices{i}, {len(actions)}, '+', '.join(actions+['0']*(4-len(actions)))]
+    # Residents take their banked text from MapResidentPanels directly.
+    # Retired puzzle hints have no callable handler. Keep their text for
+    # existing data tests, but do not consume fixed ROM for dead wrappers.
+    direct_resident_panels={panel for panel,_ in RESIDENTS.values()}
+    dormant_hints={'CatchClue','VentClue','LidClue','DrawerClue','CordClue','FillClue',
+                   'GuestAnnexRoute','KitchenAnnexRoute','OldAnnexRoute','FinalAnnexRoute',
+                   'AnnexClosetClue','LoreHostDuty'}
+    room_actions={action for targets in ROOM_TARGETS.values() for _,action,_ in targets}
     for key in CLUES:
+        if key not in room_actions and (key in dormant_hints or
+            key in direct_resident_panels and not key.startswith('ExchangeAsk')):
+            continue
         parts += [f'Hint{key}:',f'    ld hl,DemoText{key}',f'    ld b,BANK(DemoText{key})','    jp ShowBankedHint']
     for i,(_,_,_,_,reward_addr,reward_bit) in enumerate(EXCHANGES):
         byte,bit=divmod(i,8)
