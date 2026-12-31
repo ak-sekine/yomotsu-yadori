@@ -554,7 +554,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     hero=localId(hero); enemy=localId(enemy); goal=localId(goal);
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostCount:1,wGhostMode2:0,wGhostWarn2:0,wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
-        wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wNoiseNotice:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
+        wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wNoiseNotice:0, wCreakReady:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
   };
 
   const waitCaughtReady = () => {

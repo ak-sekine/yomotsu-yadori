@@ -23,6 +23,10 @@ PlayTraversalSound: ; B is the destination, wLocation is the source.
     inc a ; no door: one footfall
     jr PlayMoveSound
 .creak:
+    ld a,[wCreakReady]
+    and a
+    ld a,1 ; a carefully inspected board is crossed with a normal footstep
+    jr nz,PlayMoveSound
     ld a,NOISE_NOTICE_FRAMES
     ld [wNoiseNotice],a ; announce the actual noise even if unheard
     ld a,4

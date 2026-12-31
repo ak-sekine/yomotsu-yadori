@@ -950,7 +950,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_creaky_floors_leave_a_quiet_route_to_every_room(self):
         from collections import deque,Counter
         from stages import CREAKY_FLOORS, REGIONS, ROOM_SPECS, STAGE_GATES
-        self.assertEqual(Counter(REGIONS[c] for c in CREAKY_FLOORS),{1:2,2:3,3:3,4:2})
+        self.assertEqual(Counter(REGIONS[c] for c in CREAKY_FLOORS),{3:6,4:2})
         for r,gate in enumerate(STAGE_GATES,1):
             cells={c for c,region in enumerate(REGIONS) if region==r}
             traps=cells & CREAKY_FLOORS
@@ -971,6 +971,24 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(seen,cells-traps,'all rooms and non-trap corridors remain reachable')
         self.assertFalse(any(REGIONS[c]==0 for c in CREAKY_FLOORS))
 
+    def test_creak_floor_patch_is_only_the_next_cell(self):
+        from stages import CREAKY_FLOORS
+        patch=MODEL['creaky_floor_patch']()
+        self.assertEqual(patch.size,(32,8))
+        for c in CREAKY_FLOORS:
+            for d in range(4):
+                before=MODEL['sight_neighbor'](CELLS[c],d^2)
+                if before==MODEL['NO_CELL']:continue
+                base=MODEL['view'](before,d)
+                self.assertNotEqual(base.crop((64,40,96,48)).tobytes(),patch.tobytes())
+                # Projection bounds: all pixels in the patch are on
+                # the next tile, and never on the current or distant tile.
+                for y in range(40,48):
+                    z=MODEL['WALL_HALF_HEIGHT']/(y+.5-MODEL['HORIZON'])
+                    self.assertGreater(z,1+MODEL['CAMERA_BACK'])
+                    self.assertLess(z,3+MODEL['CAMERA_BACK'])
+                    self.assertLess(abs((2*64+1-160)*z/MODEL['PROJECTION']),1)
+        
     def test_hub_has_no_optional_worldbuilding_notes(self):
         from stages import REGIONS
         from puzzles import ROOM_TARGETS

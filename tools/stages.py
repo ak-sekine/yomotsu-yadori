@@ -325,7 +325,7 @@ SPAWNS = (255,5,10,16,95)
 # Loose floorboards in the exploration corridors only. These are not
 # blockers or doorways: every room remains reachable without stepping on
 # any of them, so players can learn and take a quieter detour.
-CREAKY_FLOORS = frozenset((34,142,51,175,210,69,241,265,285,302))
+CREAKY_FLOORS = frozenset((69,231,245,259,265,267,285,302))
 assert all(REGIONS[c] and c not in ROOM_SPECS and c not in STAGE_GATES
            for c in CREAKY_FLOORS)
 
@@ -414,6 +414,7 @@ TEXT = {
     'IntroCrystal':('おかみが すいしょうだまを','わたしてくれた。','「あくりょうの いる ほうを',' ひかって しらせてくれるよ」'),
     'IntroMap':('おかみが やどの ちずを','わたしてくれた。','「みちに まよったら',' これを みるんだよ」'),
     'GuideCrystal':('あくりょうの いる ほうが','ひかる すいしょうだま。','ちかいほど','てんめつが はやくなる。'),
+    'CreakFloor': ('ゆかいたが ゆるんでいる。','そっと あしを はこべそうだ。'),
     'GuideMap':('やどの ちずだ。','SELECTを おすと','いまいる たてものの','ちずが ひらく。'),
     'Commands': (' しらべる',' どうぐ'),
     'RoomCommands': (' しらべる',' どうぐ'),

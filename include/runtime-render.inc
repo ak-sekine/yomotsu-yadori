@@ -34,6 +34,8 @@ BeginRuntimeScene:
     ld [wRuntimeFacing],a
     ld a,[wMapRegion]
     ld [wRuntimeRegion],a
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
     call RuntimeFloorAxis
     ld a,[wRuntimeOrigin]
     ld [wCellJobLocal],a
@@ -222,6 +224,12 @@ RuntimeFloorAxis:
     ld [wRuntimeAxis],a
     ret
 .corridor:
+    call FrontCreakTile
+    jr nz,.normalCorridor
+    ld a,5 ; only the four central strip columns use this variant
+    ld [wRuntimeAxis],a
+    ret
+.normalCorridor:
     ld a,[wRuntimeOrigin]
     ld l,a
     ld h,0
@@ -530,6 +538,15 @@ RuntimeWallGroup:
     ld c,0
     ld d,0
     ld a,[wRuntimeAxis]
+    cp 5
+    jr nz,.style
+    ld a,[wRuntimeGroup]
+    sub 8
+    cp 4
+    ld a,5
+    jr c,.style
+    xor a ; all other floor/wall strips remain the regular style
+.style:
     call RuntimeHashByte
     ld hl,wCellSpans
     ld a,[wCellSpanCount]

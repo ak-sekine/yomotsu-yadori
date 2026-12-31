@@ -56,6 +56,8 @@ for c in range(n):
   links=[k for k in range(4) if rom[sight+local*4+k]!=255]
   axis=links[0]%2 if links and all(k%2==links[0]%2 for k in links) else d%2
   material=style or int(axis!=d%2)
+  front=rom[sight+local*4+d]
+  creak=front!=255 and rom[map_array(r,'MapRoomDoorSound')+front]==5
   spans=[]
   def visit(at,geo,lo,hi):
    l,r,gl,gf,gr,far=rom[offset('DemoCellGeometry')+6*geo:offset('DemoCellGeometry')+6*geo+6]
@@ -73,7 +75,7 @@ for c in range(n):
   assert spans[0][0]==0 and spans[-1][1]==160 and all(a[1]==b[0] for a,b in zip(spans,spans[1:]))
   for x in range(20):
    lo,hi=max(0,x*8-1),min(160,x*8+9)
-   key=[material]+[v for start,end,face,kind in spans if start<hi and end>lo for v in (min(end,hi),face,kind)]
+   key=[5 if creak and 8<=x<12 else material]+[v for start,end,face,kind in spans if start<hi and end>lo for v in (min(end,hi),face,kind)]
    ts=cg[x][hashkey(key)]
    for y,t in enumerate(ts):rows[y*20+x]=get_tile(t);private.add(t)
   raw=b''.join(rows)

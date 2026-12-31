@@ -17,12 +17,12 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
  const step=n=>{const end=ticks()+n;for(let i=0;ticks()<end;i++){assert.ok(i<10000);emu._emulator_run_until_f64(e,end)}};
  const run=n=>step(n*70224);
  const wait=()=>{for(let i=0;get('wLoopPhase')!==0;i++){assert.ok(i<3000);step(128)}};
- const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(18);wait()};
+ const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(18);for(let i=0;get('wMoveQueued');i++){assert.ok(i<120);run(1)}wait()};
  run(30);for(let i=0;i<7;i++)press('A');run(60);wait();
  const N=(addr('MapSightNeighbors')-addr('MapNeighbors'))/4;
  const local=c=>rom[off('DemoGlobalToLocal')+c];
  const results=[];
- const expected=[[],[34,142],[51,175,210],[69,241,265],[285,302]];
+ const expected=[[],[],[],[69,231,245,259,265,267],[285,302]];
  for(let r=0;r<5;r++){
   const base=off('MapData'+r),dst=addr('MapOverlay'),len=addr('MapOverlayEnd')-dst;
   const field=(name,i)=>rom[base+addr(name)-dst+i];
@@ -56,20 +56,39 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
     wait();
     const setup={wLocation:from,wFacing:heading,wMapRegion:r,wState:0,wPaused:0,wFloorOpen:0,wGhostCount:1,
      wEnemy:ghost,wGhostGoal:ghost,wGhostMode:1,wGhostFacing:facing,wGhostWarn:0,wTimer:245,wGhostRng:1,
-     wGhostMode2:0,wGhostWarn2:0,wActionNoise:0,wNoiseNotice:0,wMoveSoundFrames:0,wMoveSoundPending:0,
+     wGhostMode2:0,wGhostWarn2:0,wActionNoise:0,wNoiseNotice:0,wCreakReady:0,wMoveSoundFrames:0,wMoveSoundPending:0,
      wHeartSoundFrames:0,wMoveDelay:0,wMoveQueued:0,wDirty:1,wMenu:0,wHint:0,wRoomSubject:0,
      wHintWait:0,wHintBank:0,wClosetOpened:255,wStamina:10,wStaminaWait:0};
-    for(const [n,v] of Object.entries(setup))set(n,v);
-    write(addr('wHint')+1,0);
-    run(55);wait();
-    assert.equal(get('wGhostMode'),1,'ghost does not see hero before entry');
+    const prepare=()=>{
+     wait();for(const [n,v] of Object.entries(setup))set(n,v);
+     write(addr('wHint')+1,0);
+     run(55);wait();
+     assert.equal(get('wGhostMode'),1,'ghost does not see hero before entry');
+     assert.equal(get('wRuntimeAxis'),5,'only the directly ahead trap uses the special floor material');
+    };
+    const inspect=()=>{
+     press('A');press('A');run(35);wait();
+     assert.equal(get('wMenu'),0,'inspect directly describes the board');
+     assert.equal(get('wCreakReady'),1,'inspection prepares one step');
+     assert.equal(get('wHint')+(read(addr('wHint')+1)<<8),addr('DemoTextCreakFloor'));
+     assert.equal(get('wNoiseNotice'),0,'quiet examination does not make a noise');
+    };
+    prepare();
     emu._set_joyp_up(e,1);
     for(let i=0;get('wLocation')!==trap;i++){assert.ok(i<120,'real movement reaches the creaky cell');run(1)}
     emu._set_joyp_up(e,0);wait();
     assert.ok(get('wNoiseNotice')>100,'every creak is announced');
     assert.equal(get('wGhostMode'),mode,label+' distance changes only hearing response');
     assert.equal(get('wGhostGoal'),label==='far'?ghost:trap);
-    if(label==='near')assert.equal(get('wGhostWarn'),1);
+    if(label==='near'){
+     assert.equal(get('wGhostWarn'),1);
+     prepare();
+     inspect();
+     press('up');assert.equal(get('wLocation'),trap);
+     assert.equal(get('wNoiseNotice'),0,'the next inspected step is quiet even within two cells');
+     assert.equal(get('wGhostMode'),1,'inspection and careful crossing do not alert the ghost');
+     assert.equal(get('wCreakReady'),0,'safe crossing is consumed');
+    }
     if(label==='far'){
      const next=read(addr('wMoveSoundNext'))+(read(addr('wMoveSoundNext')+1)<<8);
      assert.ok(next>=addr('CreakFloorSound')+3&&next<=addr('CreakFloorSound')+12,'floor-specific native noise cue starts');
@@ -79,12 +98,26 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
      assert.equal(get('wNoiseNotice'),0);
      press('down');assert.equal(get('wNoiseNotice'),0,'turning on a trap does not trigger it');
      press('up');assert.equal(get('wLocation'),from);assert.equal(get('wNoiseNotice'),0,'ordinary departure does not creak');
+     run(35);press('down');run(35);assert.equal(get('wRuntimeAxis'),5);
+     inspect();
+     press('down');run(35);
+     assert.equal(get('wCreakReady'),0,'turning away cancels preparation');
+     const reverse=nb(from)[heading^2];
+     assert.equal(get('wRuntimeAxis')===5,reverse!==255&&sound(reverse)===5,
+                  'other positions have their regular floor unless directly ahead');
+     press('down');run(35);
+     inspect();
+     press('select');run(35);
+     assert.equal(get('wCreakReady'),0,'opening the floor map cancels preparation');
+     press('B');run(35);
+     press('up');assert.equal(get('wLocation'),trap);
+     assert.ok(get('wNoiseNotice')>0,'a later approach without fresh inspection creaks again');
     }
     results.push({region:r,cell:trap,label,distanceSquared:distance(ghost,trap)});
    }
   }
  }
- console.log('All 10 loose boards: near warning, distant attraction, unheard creak, native SFX and no repeated trigger verified',results.length);
+ console.log('All 8 loose boards: close/far hearing, visible next-cell seam, one-step quiet inspection, cancellation, native SFX and no repeated trigger verified',results.length);
  assert.ok(results.some(x=>x.label==='near'&&x.distanceSquared===4),'exactly two cells detected');
  assert.ok(results.some(x=>x.label==='heard'&&x.distanceSquared===36),'exactly six cells heard');
  assert.ok(results.some(x=>x.label==='far'&&x.distanceSquared===37),'just outside the radius is silent to the ghost');

@@ -174,3 +174,38 @@ DrawStamina:
     ld de,wImage
     ld bc,STAMINA_HUD_WIDTH
     jp CopyRAM
+
+; The normal game loop and BuildImage restore bank 1 before these calls.
+; Only the immediate visible floor tile is eligible; a door blocks it.
+FrontCreakTile:
+    call PoseIndex
+    ld de,MapSightNeighbors
+    add hl,de
+    ld a,[hl]
+    cp $ff
+    jr z,.none
+    ld hl,MapRoomDoorSound
+    call OffsetHL
+    ld a,[hl]
+.none:
+    cp 5
+    ret
+
+InspectCreakFloor:
+    xor a
+    ld [wMenu],a
+    ld [wActionNoise],a
+    inc a
+    ld [wCreakReady],a
+    ld hl,DemoTextCreakFloor
+    jp ShowHint
+
+ClearPreparedFloor:
+    ld a,[wCreakReady]
+    and a
+    ret z
+    xor a
+    ld [wCreakReady],a
+    ld [wHint],a
+    ld [wHint+1],a
+    ret

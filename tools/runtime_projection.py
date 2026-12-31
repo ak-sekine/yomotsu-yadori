@@ -105,8 +105,10 @@ def projection_data(g,shared_raw,room_popup_counts,reference_scenes):
         raw=reference_scenes[c*4+d]
         style=view_style(g,c,d)
         private=set();outside=set()
+        creak=g['sight_neighbor'](g['CELLS'][c],d) in g['CREAKY_FLOORS']
+        if creak:assert style==0
         for i in range(20):
-            key=group_key(wall_spans,style,i)
+            key=group_key(wall_spans,5 if creak and 8<=i<12 else style,i)
             vals=[]
             for y in range(8):
                 at=y*20+i

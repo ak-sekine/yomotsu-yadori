@@ -1047,6 +1047,27 @@ def view(pos, direction):
     return trim_boundaries(im,tops,bottoms,faces,2,doors,rails,protected,corner_columns=corners,lighting='corridor')
 
 
+def creaky_floor_patch():
+    """One native 32×8 board patch, only inside the next forward cell.
+    At this projection y=40..47 and x=64..95 hit the immediate adjacent
+    floor (z 1.5..3.5), not the player's cell or the distant floor.
+    Preserve the common photographed wood underneath a loose seam.
+    """
+    patches=[]
+    for target in CREAKY_FLOORS:
+        for d in range(4):
+            before=sight_neighbor(CELLS[target],d^2)
+            if before==NO_CELL:continue
+            patches.append(view(before,d).crop((64,40,96,48)))
+    assert patches and all(p.tobytes()==patches[0].tobytes() for p in patches)
+    im=patches[0].copy()
+    pen=ImageDraw.Draw(im)
+    points=[(3,3),(7,3),(11,4),(16,3),(21,4),(26,4),(28,3)]
+    # Dark split with a thin lighter edge of raised wood.
+    pen.line([(x,y+1) for x,y in points],fill=1)
+    pen.line(points,fill=3)
+    return im
+
 def mountain():
     return photo_mountain((VIEW_WIDTH,VIEW_HEIGHT))
 
@@ -1324,7 +1345,15 @@ def generate(out):
         return [tile(im.crop((x,y,x+TILE_SIZE,y+TILE_SIZE)).tobytes())
                 for y in range(0,im.height,TILE_SIZE) for x in range(0,VIEW_WIDTH,TILE_SIZE)]
 
-    scenes = [scene_tiles(direction_room(p,d) if p in ROOM_SPECS else view(p,d))
+    # Only the immediately ahead cell can have a creaky-floor patch.
+    # The remaining floor and wall strips share the existing components.
+    floor_patch=creaky_floor_patch()
+    def render_pose(p,d):
+        im=direction_room(p,d) if p in ROOM_SPECS else view(p,d)
+        if sight_neighbor(CELLS[p],d) in CREAKY_FLOORS:
+            im.paste(floor_patch,(64,40))
+        return im
+    scenes = [scene_tiles(render_pose(p,d))
               for p in range(len(CELLS)) for d in range(4)]
     scenes.extend(scene_tiles(im) for im in (closet_dark(), mountain()))
     # Preserve existing special view IDs. Intro now uses the real room

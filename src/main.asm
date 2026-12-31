@@ -199,6 +199,7 @@ wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
 wSpiritDepth:: ds 1 ; pending OAM pose
 wSpiritActive:: ds 1 ; current OAM pose
 wActionNoise:: ds 1
+wCreakReady:: ds 1 ; one examined board; cleared on the next changed pose or other command
 wNoiseNotice:: ds 1 ; frames remaining for the hearing notification
 wMoveSoundFrames:: ds 1
 wMoveSoundNext:: ds 2
@@ -516,6 +517,7 @@ UpdateDemo:
     ld [wPaused], a
     xor a
     ld [wMoveQueued],a
+    call ClearPreparedFloor
     call StopCaughtSound
     call StopMoveSound
     call ResetHeartbeatRange
@@ -612,6 +614,7 @@ TickWorld:
 OpenFloor:
     xor a
     ld [wMoveQueued],a
+    call ClearPreparedFloor
     ld a,1
     ld [wFloorOpen],a
     ld a,BANK(FloorInit)
@@ -909,6 +912,7 @@ SpawnSafe:
 ResetZone:
     call ResetHeartbeatRange
     xor a
+    ld [wCreakReady],a
     ld [wRoomSubject],a
     ld [wState],a
     ld [wGhostWarn],a
@@ -1227,6 +1231,7 @@ Navigation:
     ld [wShowArrival], a
 .changed:
     xor a
+    ld [wCreakReady],a
     ld [wHintWait],a
     ld [wRoomSubject],a
     ld [wHint], a
@@ -1305,6 +1310,7 @@ RecoverStamina:
 
 OpenCommands:
     xor a
+    ld [wCreakReady],a
     ld [wUseTool],a
     ld [wPuzzleTool],a
     call RoomExitDirection
@@ -1409,6 +1415,8 @@ OpenTargets:
     ld [wCommand], a
     cp 1
     jp z,OpenToolList
+    call FrontCreakTile
+    jp z,InspectCreakFloor
 OpenLocalTargets:
     call FacingLockedRefuge
     ld a,MENU_REFUGE_DOOR
@@ -2458,6 +2466,18 @@ LoudPuzzleAction:
 ; An executed room action or a creaky floor step may alert a patrolling
 ; ghost once. Menus, ordinary corridor steps and taking cover are quiet.
 GhostHearAction:
+    ; Hearing uses only the active RAM map and fixed-bank helpers.
+    ; Bank this routine so the small ROM0 rendering/input additions fit.
+    ld a,BANK(GhostHearActionBanked)
+    ld [MBC5_ROM_BANK_LO],a
+    call GhostHearActionBanked
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ret
+
+PUSHS
+SECTION "Ghost hearing", ROMX
+GhostHearActionBanked:
     ; A menu can be opened by a dispatch that provisionally marks an
     ; action. Only a completed action (no menu displayed) may be heard.
     ld a,[wMenu]
@@ -2540,6 +2560,8 @@ GhostHearAction:
     ld a,PATROL_STEP_FRAMES
     ld [wTimer],a
     jp Refresh
+
+POPS
 
 ; Z when the hero is found straight ahead within five traversable sight
 ; edges. Sight edges stop at all partitions even though movement can use doors.
