@@ -36,7 +36,11 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(at('wHubBass'),addr('HubBassScore')+3);
  press('start');active(0,0);assert.equal(ra(0xff12),0);assert.equal(ra(0xff17),0);
  press('start');active(1,1);
- seq('down','up','right','up','left','up','up');
+ // Leave the diary room, cross the central junction, then walk the
+ // full north passage to the relocated guest-wing entrance.
+ seq('down','up','right','up','left','up','up','up','up');
+ assert.equal(get('wLocation'),82,'north gate at the outer edge of the hub');
+ press('up');
  assert.equal(get('wMapRegion'),1);active(0,0);
  assert.equal(ra(0xff12),0);assert.equal(ra(0xff17),0);
  seq('down','up');assert.equal(get('wMapRegion'),0);active(1,1);
