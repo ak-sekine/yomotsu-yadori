@@ -1906,7 +1906,15 @@ def generate(out):
     # its own ROM bank; all input callbacks are in fixed ROM.
     parts += ['SECTION "Room and puzzle commands", ROM0', 'ExtraMenuDefinitions:']
     index = 37
+    # Multiple rooms can use the exact same target labels, handlers and
+    # object art. Share their fixed-bank command record; the current
+    # location still selects its own scene and resident/subject table.
+    menu_ids = {}
     for c, targets in sorted(ROOM_TARGETS.items()):
+        if targets in menu_ids:
+            parts += [f'DEF MENU_INSPECT_{c} EQU {menu_ids[targets]}']
+            continue
+        menu_ids[targets] = index
         parts += [f'DEF MENU_INSPECT_{c} EQU {index}',
                   f'    menu_record DemoTextInspect{c}, 4, '+', '.join(
                       ('Hint'+action if action in CLUES else action) for _,action,_ in targets)]

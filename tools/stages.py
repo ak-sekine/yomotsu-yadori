@@ -234,6 +234,58 @@ for room in ADDITIONAL_LOCKED_REFUGES:
 # local room topology and doorway direction.
 STAGE_GATES = tuple(_append_cell(pos,r) for r,pos in enumerate(
     ((2,-1),(10,-1),(15,-1),(34,1)),1))
+# The safe central inn now has a courtyard-style outer ring, a cross
+# through its middle and a real wing entrance at each cardinal extremity.
+# Existing room/gate IDs remain stable; append new cells after the original
+# 322 (including exploration gate IDs). The authoring coordinates are
+# separate from those of the other wings, but the world stays centered.
+HUB_ORIGIN = (50,30)
+def hub_pos(x,y):
+    return HUB_ORIGIN[0]+x,HUB_ORIGIN[1]+y
+
+_hub_original = {
+    HUB_START:(-1,1), HUB_HOST:(1,1), 83:(0,0),
+    HUB_GUEST_WEST:(-1,-1), HUB_GUEST_EAST:(1,-1),
+    82:(0,-4),84:(4,0),85:(-4,0),86:(0,4),
+}
+for cell,(x,y) in _hub_original.items():
+    _EXPANSION_POSITIONS.remove(CELLS[cell])
+    CELLS[cell] = hub_pos(x,y)
+    assert CELLS[cell] not in _EXPANSION_POSITIONS
+    _EXPANSION_POSITIONS.add(CELLS[cell])
+for room,x in ((HUB_START,-1),(HUB_HOST,1),(HUB_GUEST_WEST,-1),(HUB_GUEST_EAST,1)):
+    ROOM_SPECS[room]=(hub_pos(x,0),ROOM_SPECS[room][1])
+
+_hub_ring = {(x,y) for x in range(-3,4) for y in range(-3,4)
+             if abs(x)==3 or abs(y)==3}
+_hub_cross = {(x,0) for x in range(-2,3)} | {(0,y) for y in range(-2,3)}
+HUB_CORRIDORS=[]
+for x,y in sorted(_hub_ring | _hub_cross,key=lambda p:(p[1],p[0])):
+    if (x,y)!=(0,0):
+        HUB_CORRIDORS.append(_append_cell(hub_pos(x,y),0))
+
+# Ordinary rooms give the inn credible accommodation and service space;
+# none contains mandatory puzzles, collectible items, or new story lore.
+# Existing two tutorial guests and diary remain near the center.
+HUB_ADDITIONAL_ROOMS={}
+for pos,entry,name,kind in (
+    ((-2,-4),(-2,-3),'おもやの きゃくしつ','fusuma'),
+    ((-1,-4),(-1,-3),'おもやの きゃくしつ','fusuma'),
+    ((1,-4),(1,-3),'おもやの きゃくしつ','fusuma'),
+    ((2,-4),(2,-3),'おもやの きゃくしつ','fusuma'),
+    ((-4,-2),(-3,-2),'なかいの へや','wooddoor'),
+    ((4,-2),(3,-2),'にもつおきば','wooddoor'),
+    ((-4,2),(-3,2),'ひかえの へや','fusuma'),
+    ((4,2),(3,2),'ものおき','wooddoor'),
+    ((-2,4),(-2,3),'おもやの きゃくしつ','fusuma'),
+    ((2,4),(2,3),'おもやの きゃくしつ','fusuma'),
+):
+    cell=_append_cell(hub_pos(*pos),0)
+    ROOM_SPECS[cell]=(hub_pos(*entry),kind)
+    HUB_ADDITIONAL_ROOMS[cell]=name
+    if kind=='fusuma':
+        GUEST_ROOMS.add(cell)
+
 # Local direction + this clockwise quarter-turn = world direction.
 REGION_TURNS = (0,2,3,1,0)
 GUEST_ROOMS = frozenset(GUEST_ROOMS)
@@ -256,7 +308,7 @@ def world_cell(cell):
     region=REGIONS[cell]
     x,y=CELLS[cell]
     if region==0:
-        return x-31,y-4
+        return x-HUB_ORIGIN[0],y-HUB_ORIGIN[1]
     ((_,heading),(gate,_),_)=GATES[region-1]
     gx,gy=CELLS[gate]
     dx,dy=rotate(x-gx,y-gy,REGION_TURNS[region])
@@ -309,6 +361,8 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     if i in {82,84,85,86,*STAGE_GATES}:
         line = {82:'きゃくしつとうの とびら。',84:'ちゅうぼうとうの とびら。',
                 85:'きゅうかんへの とびら。',86:'みおくりとうの とびら。'}.get(i,'おもやに もどる とびら。')
+    elif i in HUB_ADDITIONAL_ROOMS:
+        line = HUB_ADDITIONAL_ROOMS[i]+'。'
     elif i in EXPANSION_ROOMS:
         line = EXPANSION_ROOMS[i][2]
     elif i in EXPANSION_CORRIDORS:

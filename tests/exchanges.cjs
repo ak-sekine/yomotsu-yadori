@@ -107,6 +107,16 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  };
  for(const [target,name] of [[1,'Screen'],[2,'Cup'],[3,'Scroll']])lorePanel(80,target,name);
  lorePanel(81,1,'Desk');lorePanel(81,3,'HubCloset');
+ // Walk to every newly added room through the hub's actual corridors.
+ // Their ordinary furniture is informational only; no unlocks or pickups.
+ if(!verifyClosets){
+  for(const room of [354,355,356,357,358,359,360,361,362,363]){
+   lorePanel(room,0,[359,361].includes(room)?'Shelf':'Desk');
+   assert.equal(get('wGhostCount'),0);
+   assert.equal(get('wMapRegion'),0);
+  }
+ }
+
 
  const checkRefuge=(i,global,source,sourceTarget,guest,gate,direction,required,closetTarget=0)=>{
   const cell=localId(global), mask=1<<i;

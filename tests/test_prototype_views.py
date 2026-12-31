@@ -337,7 +337,7 @@ class PrototypeViewTests(unittest.TestCase):
         plate = MODEL['flat_room_background']('guest')
         self.assertTrue({1,2,3} <= set(plate.tobytes()) <= {0,1,2,3})
         self.assertEqual(GUEST_ROOMS, {i for i in MODEL['ROOM_SPECS']
-                                       if 'きゃくしつ。' in ARRIVALS[i] or 'きゃくの いる へや。' in ARRIVALS[i]})
+                                       if 'きゃくしつ。' in ARRIVALS[i] or 'きゃくの いる へや。' in ARRIVALS[i] or ARRIVALS[i]=='ひかえの へや。'})
         for cell in GUEST_ROOMS:
             with self.subTest(cell=cell):
                 self.assertEqual(MODEL['room_scene'](cell, inspected=False,
@@ -780,7 +780,7 @@ class PrototypeViewTests(unittest.TestCase):
             with self.subTest(cell=cell):
                 if cell == HUB_HOST:
                     plate = MODEL['flat_room_background']('reception')
-                elif 'きゃくしつ。' in ARRIVALS[cell] or 'きゃくの いる へや。' in ARRIVALS[cell] or ARRIVALS[cell] == 'あきべや。':
+                elif cell in MODEL['TATAMI_ROOMS']:
                     plate = MODEL['flat_room_background']('guest')
                 else:
                     plate = MODEL['flat_room_background']('service')
@@ -890,7 +890,7 @@ class PrototypeViewTests(unittest.TestCase):
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 322)
+        self.assertEqual(len(CELLS), 364)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -913,12 +913,39 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(MODEL['next_step'](cell,other),MODEL['NO_CELL'])
         self.assertEqual({c for c in PROPS if region[c]==0},{81})
         self.assertEqual(MODEL['SPAWNS'][0],255)
-        for room,entry in ((102,85),(103,84)):
+        for room in (102,103):
+            entry=AT[MODEL['ROOM_SPECS'][room][0]]
             self.assertEqual(region[room],0)
             self.assertEqual(MODEL['neighbor'](CELLS[entry],0),room)
             self.assertEqual(MODEL['neighbor'](CELLS[room],2),entry)
             self.assertIsNotNone(path_between(80,room,0))
             self.assertIn(room,CLOSETS)
+
+    def test_hub_expansion_preserves_safe_routes_and_rooms(self):
+        from collections import deque
+        from stages import HUB_START, HUB_HOST, HUB_ADDITIONAL_ROOMS, REGIONS, ROOM_SPECS, PORTALS
+        from puzzles import ROOM_TARGETS
+        members={i for i,r in enumerate(REGIONS) if r==0}
+        rooms=members & ROOM_SPECS.keys()
+        self.assertEqual((len(members),len(rooms)),(51,14))
+        self.assertEqual(len(HUB_ADDITIONAL_ROOMS),10)
+        self.assertEqual(set(PORTALS)&{(c,d) for c in members for d in range(4)}, {(82,0),(84,1),(85,3),(86,2)})
+        distance={HUB_START:0}; queue=deque([HUB_START])
+        while queue:
+            c=queue.popleft()
+            for d in range(4):
+                n=MODEL['neighbor'](CELLS[c],d)
+                if n in members and n not in distance:
+                    distance[n]=distance[c]+1
+                    queue.append(n)
+        self.assertEqual(set(distance),members)
+        self.assertEqual(distance[HUB_HOST],4)
+        for gate in (82,84,85,86):
+            self.assertLessEqual(distance[gate],6)
+        for room in HUB_ADDITIONAL_ROOMS:
+            self.assertEqual(len(ROOM_TARGETS[room]),4)
+            self.assertTrue(all(action in ('Desk','Cup','Screen','Scroll','Shelf','Lamp','Cloth','Tray')
+                                for _,action,_ in ROOM_TARGETS[room]))
 
     def test_hub_has_no_optional_worldbuilding_notes(self):
         from stages import REGIONS
@@ -940,7 +967,8 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(WORLD_CELLS[83],(0,0))
         for region,((home,heading),(gate,back),_) in enumerate(GATES,1):
             dx,dy=DIRS[heading]
-            self.assertEqual(WORLD_CELLS[home],(dx,dy))
+            self.assertEqual(WORLD_CELLS[home],(4*dx,4*dy))
+            self.assertEqual(max(x*dx+y*dy for c,(x,y) in enumerate(WORLD_CELLS) if REGIONS[c]==0),4)
             self.assertEqual(world_facing(region,back),(heading+2)%4)
             # Every cell in the wing must lie on or farther outward than
             # its entrance; its return door is on the hub-facing edge.
@@ -956,7 +984,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_only_rooms_have_commands_and_each_has_a_real_partition(self):
         from stages import AT, CLOSETS, DOORS, PROPS, ROOM_SPECS
         neighbor, sight = MODEL['neighbor'], MODEL['sight_neighbor']
-        self.assertEqual(len(ROOM_SPECS), 87)
+        self.assertEqual(len(ROOM_SPECS), 97)
         self.assertTrue(set(CLOSETS) | set(PROPS) <= ROOM_SPECS.keys())
         self.assertEqual(len(DOORS), len(ROOM_SPECS))
         for cell,(entry,_) in ROOM_SPECS.items():
@@ -1046,7 +1074,7 @@ class PrototypeViewTests(unittest.TestCase):
         from puzzles import ROOM_TARGETS, CLUES
         # Every room retains four distinct object choices. Information is
         # revealed by inspecting a furnishing, not by a spoiler menu label.
-        self.assertEqual(len(ROOM_TARGETS),87)
+        self.assertEqual(len(ROOM_TARGETS),97)
         for cell,targets in ROOM_TARGETS.items():
             with self.subTest(cell=cell):
                 labels=[entry[0] for entry in targets]
@@ -1086,7 +1114,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual({c for c in local if c!=MODEL['NO_CELL']}, {i for i,x in enumerate(REGIONS) if x==r})
             self.assertEqual(len(local),MODEL['LOCAL_CELL_COUNT'])
             self.assertTrue(all(MODEL['GLOBAL_TO_LOCAL'][c]==i for i,c in enumerate(local) if c!=MODEL['NO_CELL']))
-        self.assertEqual(counts[0],9)
+        self.assertEqual(counts[0],51)
         self.assertEqual(len(RELOCATED_ROOMS),7)
         self.assertTrue({4,8,15} <= RELOCATED_ROOMS.keys())
         for cell in (4,8,15):

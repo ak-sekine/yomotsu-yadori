@@ -164,7 +164,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   const textTiles = width * textRows;
   const decoder=require('./text_codes.cjs')(rom,romOffset);
   const runtimeReference=fs.readFileSync(path.join(root,'obj/runtime-reference.bin'));
-  assert.equal(runtimeReference.length,322*4*160*16);
+  assert.equal(runtimeReference.length,rom.readUInt16LE(romOffset('DemoGlobalCellCount'))*4*160*16);
   const panel=decoder.panel;
   const panelShows = (name, cursor = null) => {
     const actual = Buffer.from(background().slice(viewTiles));
@@ -242,7 +242,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     run(14);
   };
   const neighbors = rom.subarray(romOffset('DemoNeighbors'), romOffset('DemoSightNeighbors'));
-  const menuRooms=[];
+  const menuRooms=[], uniqueRoomMenus=new Set();
   for(let region=0;region<5;region++){
     const base=romOffset('MapData'+region);
     const exits=base+symbol('MapRoomExits')-symbol('MapOverlay');
@@ -252,6 +252,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     const expectedRooms=[];
     for(let cell=0;cell<symbol('MapClosetFacing')-symbol('MapRoomExits');cell++) if(rom[exits+cell]!==255) {
       menuRooms.push([region,cell]);
+      uniqueRoomMenus.add(rom[menus+cell]);
       expectedRooms.push(cell);
       const record=romOffset('ExtraMenuDefinitions')+(rom[menus+cell]-37)*16;
       const closets=base+symbol('MapClosetFacing')-symbol('MapOverlay');
@@ -262,7 +263,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.deepEqual(patrolRooms,expectedRooms,'patrol candidates are precisely the rooms in region '+region);
   }
   assert.equal(menuRooms.length,roomCount);
-  assert.equal(roomCount,87);
+  assert.equal(roomCount,97);
+  assert.equal(uniqueRoomMenus.size,74,'identical room commands share records');
   const routeDistance = () => {
     // Independent shortest path over door/corridor adjacencies.
     const source=val('wEnemy'), target=val('wLocation');
@@ -322,6 +324,20 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
         assert.equal(val('wFacing'),roomExit(point)^2,'entering faces away from the doorway');
       }
     }
+  };
+  // Resolve the enlarged hub's paths from the native ROM adjacency data,
+  // then take every step using ordinary Game Boy inputs.
+  const hubRoute = global => {
+    assert.equal(val('wMapRegion'),0);
+    const target=localId(global),start=val('wLocation');
+    const queue=[[start,[]]],seen=new Set([start]), links=activeNeighbors();
+    for (const [at,path] of queue) {
+      if(at===target){route(...path);return;}
+      for(const next of links.subarray(at*4,at*4+4))if(next!==255&&!seen.has(next)){
+        seen.add(next);queue.push([next,[...path,next]]);
+      }
+    }
+    assert.fail('No hub route to '+global);
   };
   const check = (cell, choice=0) => {
     assert.equal(val('wLocation'),cell);
@@ -386,8 +402,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     const hidden = val('wState')===3;
     const targets = mapWord('MapRoomSubjectViews',2*val('wLocation'));
     const hint = val('wHint') || read(symbol('wHint')+1);
-    const apparatusMenu = val('wMenu') === 37 + roomCount + 2 + val('wPuzzleMenuId');
-    const diaryMenu = val('wMenu') === 37 + roomCount + 1;
+    const apparatusMenu = val('wMenu') === 37 + uniqueRoomMenus.size + 2 + val('wPuzzleMenuId');
+    const diaryMenu = val('wMenu') === 37 + uniqueRoomMenus.size + 1;
     let subject=targets && val('wRoomSubject') && ((hint && !val('wMenu')) || apparatusMenu || diaryMenu) && !val('wPaused')
       ? rom.readUInt16LE(targets+(val('wRoomSubject')-1)*2) : 0;
     if(subject && val('wMapRegion')===4 && val('wLocation')===98 && val('wRoomSubject')===1 && (read(symbol('wPuzzleBits')+1)&4)) subject=rom.readUInt16LE(romOffset('DemoRitePlacedView'));
@@ -696,10 +712,10 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wMoveSoundFrames'),0);
     assert.equal(read(0xff21),0,'movement cue silences CH4 when it ends');
   };
-  movementCue(83,0,82,'FootstepSound');
-  movementCue(80,0,85,'FusumaSound');
-  movementCue(85,2,80,'FusumaSound');
-  movementCue(84,2,81,'WoodDoorSound');
+  movementCue(83,0,333,'FootstepSound');
+  movementCue(80,0,337,'FusumaSound');
+  movementCue(337,2,80,'FusumaSound');
+  movementCue(338,2,81,'WoodDoorSound');
   movementCue(152,2,162,'WoodSliderSound');
   movementCue(82,0,318,'WoodDoorSound');
   setVal('wClosetOpened',0);
@@ -1591,7 +1607,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   setVal('wReturned',0); setVal('wInventory',0);
   setVal('wMechanisms',0); setVal('wBolt',0); setVal('wBottle',0);
   setVal('wPuzzleBits',0); emu._emulator_write_mem(e,symbol('wPuzzleBits')+1,0);
-  route(85,83,84,81); run(35); panelShows('Arrival81'); verifyView();
+  hubRoute(81); run(35); panelShows('Arrival81'); verifyView();
   assert.equal(val('wRoomSubject'),0,'the host is not drawn on arrival');
   shot('hub-host-before-inspection');
   keys('A','A'); run(24); panelShows('Inspect81',0); verifyView();
@@ -1893,20 +1909,20 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
 
   const safe = () => { setVal('wGhostCount',0); setVal('wGhostMode2',0); setVal('wGhostMode',0); setVal('wDirty',1); run(24); };
   // New hub rooms teach the rules before any unsafe wing unlocks.
-  route(84,83,85,102); check(102,1); panelShows('GuestHubHide'); verifyView();
+  hubRoute(102); check(102,1); panelShows('GuestHubHide'); verifyView();
   check(102,2); panelShows('HubStaminaClue');
   check(102,3); panelShows('HubCrystalClue');
   check(102,0); assert.equal(val('wState'),3); assert.equal(val('wGhostMode'),0);
   press('A'); run(24); assert.equal(val('wState'),0);
-  route(85,83,84,103); check(103,1); panelShows('GuestHubNoise'); verifyView();
+  hubRoute(103); check(103,1); panelShows('GuestHubNoise'); verifyView();
   check(103,2); panelShows('HubNoiseClue');
   check(103,3); panelShows('HubWarningClue');
   assert.equal(val('wInventory'),0); assert.equal(val('wReturned'),0);
   assert.equal(val('wGhostMode'),0,'both guest rooms belong to safe hub');
-  route(84); through(1,84); panelShows('GateLocked');
-  route(83,85); through(3,85); panelShows('OilGateLocked');
-  route(83,86); through(2,86); panelShows('FinalLocked');
-  route(83,82); through(0,localId(318),1); shot('chapter-one-entry');
+  hubRoute(84); through(1,84); panelShows('GateLocked');
+  hubRoute(85); through(3,85); panelShows('OilGateLocked');
+  hubRoute(86); through(2,86); panelShows('FinalLocked');
+  hubRoute(82); through(0,localId(318),1); shot('chapter-one-entry');
   assert.equal(val('wMapRegion'),1);
   assert.equal(val('wFacing'),2); // world north, local south
   compassShows(2);

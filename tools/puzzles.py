@@ -176,6 +176,17 @@ ROOM_TARGETS = {
 }
 
 
+# Hub additions only contain ordinary furnishings; established tutorials
+# and required gameplay are still in the original rooms.
+from stages import HUB_ADDITIONAL_ROOMS
+for _room,_name in HUB_ADDITIONAL_ROOMS.items():
+    if 'きゃくしつ' in _name or 'ひかえ' in _name:
+        ROOM_TARGETS[_room]=(DESK,CUP,SCREEN,SCROLL)
+    elif 'なかい' in _name:
+        ROOM_TARGETS[_room]=(DESK,SHELF,CUP,TRAY)
+    else:
+        ROOM_TARGETS[_room]=(SHELF,LAMP,CLOTH,TRAY)
+
 # Annex rooms preserve the established four-object interaction model.
 # Furniture and notes are familiar to players. Rooms can serve as a
 # refuge. Records are grouped by wing, so notes never refer to another
