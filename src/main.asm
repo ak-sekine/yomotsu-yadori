@@ -1235,7 +1235,7 @@ Navigation:
     ld hl,wStamina
     ld a,[hl]
     and a
-    jr z,.exhausted
+    jp z,.exhausted
     ld a,b
     call LockedRefugeMask
     jp nz,HintRefugeLocked
@@ -1274,13 +1274,31 @@ Navigation:
     ; that might survive turning, leaving the room, or retrying.
     ld a,[wHintBank]
     cp BANK(DemoTextHubMapFound)
-    jr nz,.commands
+    jr nz,.keyBox
     ld a,[wHint]
     cp LOW(DemoTextHubMapFound)
-    jr nz,.commands
+    jr nz,.keyBox
     ld a,[wHint+1]
     cp HIGH(DemoTextHubMapFound)
     jp z,HintHubMap
+.keyBox:
+    ; After the cover is removed, show the apparatus description before
+    ; opening its four options. The current hint is the only continuation
+    ; state: turning away or leaving the room dismisses it as usual.
+    ld a,[wHintBank]
+    cp BANK(DemoTextKeyBoxKnobs)
+    jr nz,.commands
+    ld a,[wHint]
+    cp LOW(DemoTextKeyBoxKnobs)
+    jr nz,.commands
+    ld a,[wHint+1]
+    cp HIGH(DemoTextKeyBoxKnobs)
+    jr nz,.commands
+    xor a
+    ld [wHint],a
+    ld [wHint+1],a
+    ld [wHintWait],a
+    jp Puzzle2
 .commands:
     xor a
     ld [wHintWait],a
@@ -1816,7 +1834,10 @@ InspectKeyBox:
     bit 1,a ; the round tag opens the cover
     jp z,HintSocketDescription
     bit 2,a ; turning the knobs correctly opens the lid
-    jp z,Puzzle2
+    jr nz,TakeMatchKey
+    xor a
+    ld [wActionNoise],a ; describing the knobs is not an action
+    jp HintKeyBoxKnobs
     ; When the opened box is examined again, retrieve the key.
 TakeMatchKey:
     ld a,[wPuzzleBits]

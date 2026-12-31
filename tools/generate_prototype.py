@@ -687,18 +687,10 @@ def subject_art(subject):
         d.line((74,44,74,46),fill=3)
         return im
     if subject == 'match-packet':
-        # A small paper sleeve and a partly withdrawn tray, with individual
-        # heads. No striped wooden chest or keyhole in the acquisition image.
-        d = ImageDraw.Draw(im)
-        d.polygon(((52,33),(61,24),(109,24),(109,42),(99,52),(52,52)),fill=3)
-        d.polygon(((54,33),(62,26),(85,26),(77,34)),fill=0)
-        d.rectangle((54,35,77,49),fill=1)
-        d.line(((56,38),(75,38),(75,46),(56,46),(56,38)),fill=3)
-        d.polygon(((79,34),(87,26),(107,26),(99,34)),fill=1)
-        d.polygon(((80,38),(100,38),(106,32),(106,40),(98,48),(80,48)),fill=2)
-        for y in (37,41,45):
-            d.line((81,y,96,y),fill=0)
-            d.rectangle((96,y-1,98,y+1),fill=3)
+        # Use the existing isolated photograph of the paper matchbox.
+        # Keep its aspect ratio and translucent silhouette while
+        # converting to the native four-tone inspection window.
+        place('matchbox',(58,28),50)
         return im
     if subject in ('closet','shoji','notice'):
         return im
@@ -1312,7 +1304,7 @@ def generate(out):
         mat=[
             [edge(1,1)]+[edge(1,0)]*18+[edge(1,1,right=True)],
             *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(TEXT_LINES*2)]),
-            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Caught','CaughtNoSave','HubMapFound') or name.startswith('Intro')))],
+            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Caught','CaughtNoSave','HubMapFound','KeyBoxKnobs') or name.startswith('Intro')))],
         ]
         for r,line in enumerate(lines):
             i=1
@@ -1653,7 +1645,7 @@ def generate(out):
         return result+[0x7f]
     def text_panel(name,slots):
         data=captions[name]
-        return [int(name in ('Caught','CaughtNoSave','HubMapFound') or name.startswith('Intro'))]+[
+        return [int(name in ('Caught','CaughtNoSave','HubMapFound','KeyBoxKnobs') or name.startswith('Intro'))]+[
             b for i in range(TEXT_LINES) for b in
             text_line(data[(1+2*i)*cols:(3+2*i)*cols],slots)]
     mark1,mark2 = [shared[glyph(MARKS[ch])] for ch in ('\u3099','\u309a')]

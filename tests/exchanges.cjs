@@ -17,7 +17,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const run=n=>{const end=emu._emulator_get_ticks_f64(e)+n*70224;for(let i=0;emu._emulator_get_ticks_f64(e)<end;i++){assert.ok(i<n*5+30);emu._emulator_run_until_f64(e,end)}};
  const get=(name,offset=0)=>emu._emulator_read_mem(e,addr(name)+offset);
  const set=(name,v,offset=0)=>emu._emulator_write_mem(e,addr(name)+offset,v);
- const press=key=>{for(let n=0;key==='A' && [0,2].includes(get('wState')) && !get('wMenu') && get('wRoomSubject') && get('wHintWait') && !get('wFloorOpen') && !get('wPaused');n++){assert.ok(n<120,'inspection acknowledgment becomes available');run(1)}emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12);if(get('wMoveQueued')){for(let n=0;get('wMoveQueued');n++){assert.ok(n<120,'queued movement is accepted');run(1)}for(let n=0;get('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256)}}};
+ const press=key=>{for(let n=0;['A','B'].includes(key) && [0,2].includes(get('wState')) && !get('wMenu') && get('wRoomSubject') && get('wHintWait') && !get('wFloorOpen') && !get('wPaused');n++){assert.ok(n<120,'inspection acknowledgment becomes available');run(1)}emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12);if(get('wMoveQueued')){for(let n=0;get('wMoveQueued');n++){assert.ok(n<120,'queued movement is accepted');run(1)}for(let n=0;get('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256)}}};
  const seq=(...s)=>s.forEach(press);
  run(20);
  for(let i=0;i<7;i++)press('A');
@@ -80,11 +80,31 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   assert.equal(get('wUseTool'),tool,'selected tool is restored after cancellation');
   assert.deepEqual(snapshot(),before,'cancel preserves progress and inventory');
   press('A');run(20);
+  if(id===2){assert.equal(get('wMenu'),0);press('A');run(20);}
   assert.equal(get('wMenu'),menu,'same action can be tried again');
   assert.equal(get('wPuzzleMenuId'),id);
   testedCancels.add(id);
  };
- const puzzle=(c,t,...options)=>options.forEach(i=>{inspect(c,t);cancelIfFirst();option(i)});
+ const puzzle=(c,t,...options)=>options.forEach((i,j)=>{
+  if(c===5&&t===0){
+   // Inspecting the exposed box must first show a non-selectable
+   // description and preserve the sequence progress, then open the
+   // four-way menu using either ordinary message-advance button.
+   const before=[get('wPuzzleBits'),get('wPuzzleStep')];
+   lorePanel(c,t,'KeyBoxKnobs',true);
+   assert.equal(get('wMenu'),0,'key box first displays the explanation');
+   assert.equal(get('wRoomSubject'),1,'key box image remains visible');
+   assert.equal(get('wActionNoise'),0);
+   assert.deepEqual([get('wPuzzleBits'),get('wPuzzleStep')],before);
+   press(j%2?'B':'A');run(20);
+   assert.equal(get('wPuzzleMenuId'),2);
+   assert.notEqual(get('wMenu'),0,'acknowledgment opens knob choices');
+   assert.equal(get('wCursor'),0);
+   assert.equal(get('wActionNoise'),0);
+   assert.deepEqual([get('wPuzzleBits'),get('wPuzzleStep')],before);
+  }else inspect(c,t);
+  cancelIfFirst();option(i);
+ });
  const use=(cell,tool,target,beforeConfirm=()=>{})=>{place(cell);assert.equal(get('wMenu'),0);seq('A','down','A');const list=Array.from({length:get('wToolCount')},(_,i)=>get('wToolList',i)); const index=list.indexOf(tool);assert.notEqual(index,-1,'missing tool '+tool+' '+list);for(let i=0;i<index;i++)press('down');press('A');for(let i=0;i<target;i++)press('down');beforeConfirm();press('A');run(20)};
  const held=i=>(get('wExchangeHeld',i>>3)>>(i&7))&1;
  const done=i=>(get('wExchangeDone',i>>3)>>(i&7))&1;

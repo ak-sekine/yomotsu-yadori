@@ -1265,6 +1265,18 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual('HideInCloset' in actions, room in CLOSETS)
             self.assertEqual(len(set(label for label,_,_ in ROOM_TARGETS[room])),4)
 
+    def test_match_pickup_uses_photo_matchbox_not_wooden_chest(self):
+        from PIL import Image
+        from photo_art import inspection_prop_photo
+        art,mask=inspection_prop_photo('matchbox',(58,28))
+        self.assertEqual(set(art.getdata()),{0,1,2,3})
+        actual=MODEL['subject_art']('match-packet')
+        expected=Image.new('L',(160,64),255)
+        expected.paste(art,((160-58)//2,50-28),mask)
+        self.assertEqual(actual.tobytes(),expected.tobytes())
+        self.assertNotEqual(MODEL['inspection_window']('match-packet').tobytes(),
+                            MODEL['inspection_window']('box:striped').tobytes())
+
     def test_locked_guest_room_is_empty_and_only_has_flavor(self):
         from stages import GUEST_REFUGE_ROOM, LOCKED_REFUGES, RESIDENTS
         from puzzles import ROOM_TARGETS
