@@ -274,11 +274,11 @@ ordinary_guest_hints = {
     1: ('「まるの ふだは',' ひきだしの なかだ。',' とめぐを おくへ おしな」'),
     2: ('「かぎばこは このさきだ。',' まるの ふだで おおいを',' はずせるらしい」'),
     3: ('「びんを さがすなら', f' {floor_map_names()[9].split()[-1]}ばんの ものおきだ。',' つかう まえに すすぎな」'),
-    5: ('「かめの ふたを はずすと',' おとが よく ひびくんだ。',' きをつけた ほうが いいよ」'),
+    5: ('「かめの ふたを はずすと',' おとが よく ひびくんだ」'),
     6: ('「とだなの ひもは',' しろ、くろの じゅんだ。',' おおきい おもりも いる」'),
     7: ('「しんを きる つくえは',' ひがしの きゃくしつだ。',' ひとゆびの ながさに しな」'),
     10: ('「かざよけは かぜが',' はいってくる ほうだ。',' あさひを おもいだしな」'),
-    11: ('「かぜよけを たててから',' かねを ならすんだ。',' じゅんばんを まちがえるな」'),
+    11: ('「かぜよけを たててから',' かねを ならすんだ」'),
 }
 for n,room in enumerate(ANNEX_GUEST_ROOMS):
     art=f'person:{ANNEX_GUEST_ART[n%3]}'
@@ -289,9 +289,20 @@ for n,room in enumerate(ANNEX_GUEST_ROOMS):
         CLUES[f'AnnexGuestTalk{n}']=ordinary_guest_hints[n]
     ROOM_TARGETS[room]=(t('きゃく',action,art),CLOSET,DESK,CUP)
 
-requests = (('はらが へった。','おにぎりが たべたい。'),
-            ('ひとふろ あびたい。','せっけんが ほしい。'),
-            ('ねむくて たまらない。','まくらが ほしい。'))
+# A guest expresses a need, not a transaction. The key is a surprise
+# thanked for only after the player offers the relevant item.
+requests = (
+    ('「はらが へった。',' おにぎりが たべたい」'),
+    ('「ひとふろ あびたい。',' せっけんが ほしい」'),
+    ('「ねむくて たまらない。',' まくらが ほしい」'),
+    ('「おにぎりが あれば',' すこしは げんきが でるのに」'),
+)
+trade_done = (
+    ('「おにぎり ごちそうさま」',),
+    ('「これで ゆあみが できる」',),
+    ('「これで ゆっくり ねむれる」',),
+    ('「ふねを まてそうだ」',),
+)
 # Resolve the actual room numbers rather than leaving stale clues when
 # the architecture changes. Both rooms share the same map label prefix.
 from stages import LOCKED_REFUGES, ADDITIONAL_LOCKED_REFUGES
@@ -305,10 +316,10 @@ for first,second in zip(LOCKED_REFUGES,ADDITIONAL_LOCKED_REFUGES):
 for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
     assert room == EXCHANGE_GUEST_ROOMS[i]
     wing_room, room_numbers = exchange_destinations[i]
-    CLUES[f'ExchangeAsk{i}'] = (*requests[i%3], f'{reward}と', 'こうかん しよう。') if i!=3 else ('はらが へって','しかたが ない。','おにぎりと へやの かぎを','こうかん してくれないか。')
-    CLUES[f'ExchangeThanks{i}'] = ('ありがとう。', wing_room,
-                                   f'{room_numbers}の かぎだよ。', 'おしいれが あるよ。')
-    CLUES[f'ExchangeDone{i}'] = (('おにぎり ごちそうさま。',),('これで ゆあみが できる。',),('これで ゆっくり ねむれる。',),('ふねを まてそうだ。',))[i]
+    CLUES[f'ExchangeAsk{i}'] = requests[i]
+    CLUES[f'ExchangeThanks{i}'] = ('「ありがとう。', f' {wing_room}',
+                                   f' {room_numbers}の かぎだよ。', ' おしいれが あるよ」')
+    CLUES[f'ExchangeDone{i}'] = trade_done[i]
     CLUES[f'ExchangeFound{i}'] = (f'{item}が あった。',f'{item}を とった。')
     CLUES[f'ExchangeEmpty{i}'] = ('もう なにも ない。',)
     if i == 2: # pillow is on a shelf, independent of the weighted cupboard

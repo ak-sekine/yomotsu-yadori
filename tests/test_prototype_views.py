@@ -1241,8 +1241,32 @@ class PrototypeViewTests(unittest.TestCase):
             prefix,first=names[a].rsplit(' ',1)
             other,second=names[b].rsplit(' ',1)
             self.assertEqual(prefix,other)
-            self.assertEqual(CLUES[f'ExchangeThanks{i}'][1:3],
+            self.assertEqual(tuple(line.strip() for line in CLUES[f'ExchangeThanks{i}'][1:3]),
                              (prefix,f'{first}と {second}の かぎだよ。'))
+
+    def test_spoken_dialogue_and_trade_requests(self):
+        from stages import RESIDENTS, TEXT
+        from puzzles import CLUES, EXCHANGES
+        panels = {panel for panel,_ in RESIDENTS.values()}
+        panels.update(f'Host{i}' for i in range(1,5))
+        panels.update(f'Exchange{kind}{i}' for i in range(4)
+                      for kind in ('Ask','Thanks','Done'))
+        texts = TEXT | CLUES
+        for name in panels:
+            body=''.join(texts[name])
+            self.assertTrue(body.startswith('「') and body.endswith('」'),name)
+            self.assertEqual((body.count('「'),body.count('」')),(1,1),name)
+        for name in ('IntroHost','IntroThreat','IntroReturn','IntroCrystal','IntroMap'):
+            body=''.join(TEXT[name])
+            self.assertEqual((body.count('「'),body.count('」')),(1,1),name)
+            self.assertTrue(body.endswith('」'),name)
+        for i,(_,_,item,_,_,_) in enumerate(EXCHANGES):
+            body=''.join(CLUES[f'ExchangeAsk{i}'])
+            self.assertIn(item,body)
+            self.assertNotIn('かぎ',body)
+            self.assertNotIn('こうかん',body)
+            self.assertLessEqual(len(CLUES[f'ExchangeAsk{i}']),2)
+            self.assertIn('かぎ', ''.join(CLUES[f'ExchangeThanks{i}']))
 
     def test_exactly_one_exchange_per_exploration_wing(self):
         from stages import EXCHANGE_GUEST_ROOMS, ANNEX_GUEST_ROOMS, REGIONS

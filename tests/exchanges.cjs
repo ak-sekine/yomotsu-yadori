@@ -108,12 +108,15 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const use=(cell,tool,target,beforeConfirm=()=>{})=>{place(cell);assert.equal(get('wMenu'),0);seq('A','down','A');const list=Array.from({length:get('wToolCount')},(_,i)=>get('wToolList',i)); const index=list.indexOf(tool);assert.notEqual(index,-1,'missing tool '+tool+' '+list);for(let i=0;i<index;i++)press('down');press('A');for(let i=0;i<target;i++)press('down');beforeConfirm();press('A');run(20)};
  const held=i=>(get('wExchangeHeld',i>>3)>>(i&7))&1;
  const done=i=>(get('wExchangeDone',i>>3)>>(i&7))&1;
- const trade=(i,c)=>{assert.equal(held(i),1);inspect(c,0);use(c,11+i,2);assert.equal(held(i),1,'wrong target preserves amenity');use(c,11+i,0);assert.equal(held(i),0);assert.equal(done(i),1);inspect(c,0)};
+ const trade=(i,c)=>{
+  assert.equal(held(i),1);inspect(c,0);assertPanel('ExchangeAsk'+i);
+  use(c,11+i,2);assert.equal(held(i),1,'wrong target preserves amenity');
+  use(c,11+i,0);assert.equal(held(i),0);assert.equal(done(i),1);
+  assertPanel('ExchangeThanks'+i);
+  inspect(c,0);assertPanel('ExchangeDone'+i);
+ };
  const verifyClosets=process.argv.includes('--closets');
- const lorePanel=(global,target,name,includeOptional=false)=>{
-  if(verifyClosets&&!includeOptional)return;
-  const inventory=get('wInventory'),returned=get('wReturned'),exchange=get('wExchangeDone');
-  inspect(localId(global),target);
+ const assertPanel=name=>{
   const read=a=>emu._emulator_read_mem(e,a);
   for(let guard=0;read(0xff44)<148||read(0xff44)>151;guard++){
    assert.ok(guard<310,'LCD reaches mid-VBlank');
@@ -122,7 +125,12 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   const map=(read(0xff40)&8)?0x9c00:0x9800;
   const actual=Buffer.from(Array.from({length:200},(_,i)=>read(map+(8+Math.floor(i/20))*32+i%20)));
   const expect=decoder.panel(name);if(get('wPopupFlag'))for(let n=0;n<expect.length;n++)if(expect[n]<10)expect[n]+=get('wPopupOutside');
-  assert.deepEqual(actual,expect,name+' displayed after the real inspection');
+  assert.deepEqual(actual,expect,name+' displayed after the actual action');
+ };
+ const lorePanel=(global,target,name,includeOptional=false)=>{
+  if(verifyClosets&&!includeOptional)return;
+  const inventory=get('wInventory'),returned=get('wReturned'),exchange=get('wExchangeDone');
+  inspect(localId(global),target);assertPanel(name);
   assert.deepEqual([get('wInventory'),get('wReturned'),get('wExchangeDone')],[inventory,returned,exchange],'lore is informational only');
  };
  for(const [target,name] of [[1,'Screen'],[2,'Cup'],[3,'Scroll']])lorePanel(80,target,name);

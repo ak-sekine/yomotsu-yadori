@@ -4391,12 +4391,6 @@ DrawStep:
     jp nz,UploadArt
     ; Swap the tilemap and commit OAM in a fresh VBlank. No tile uploads
     ; or row copies can take time from the final sprite writes.
-    ld a,DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
-    ld [wDrawRow],a
-    ld a,[wViewPending]
-    ld [wViewActive],a
-    ld a,[wViewPending+1]
-    ld [wViewActive+1],a
     ld hl,wBgSelect
     ld a,[hl]
     xor LCDCF_BG9C00
@@ -4408,6 +4402,14 @@ DrawStep:
     or [hl]
     or DEMO_DMG_LCD
     ldh [rLCDC],a
+    ; Publish the active view and completion flag only after the actual
+    ; LCD tilemap swap. No observer can mistake pending art for the screen.
+    ld a,[wViewPending]
+    ld [wViewActive],a
+    ld a,[wViewPending+1]
+    ld [wViewActive+1],a
+    ld a,DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    ld [wDrawRow],a
     ret
 
 CopyRows:
