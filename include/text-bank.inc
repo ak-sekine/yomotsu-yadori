@@ -147,7 +147,29 @@ DrawSpirit:
     ld a,b
     jr .ray
 .found:
+    ; GhostAtCell preserves B (the visible cell) and D/E (depth/heading).
+    ; Select the facing of the actual visible ghost, then make it relative
+    ; to the camera: 0 back, 1 right, 2 front, 3 left.
+    ld a,[wGhostMode]
+    and a
+    jr z,.secondFacing
+    ld a,[wEnemy]
+    cp b
+    jr nz,.secondFacing
+    ld a,[wGhostFacing]
+    jr .relative
+.secondFacing:
+    ld a,[wGhostFacing2]
+.relative:
+    sub e
+    and 3
+    ld b,a
+    dec d
     ld a,d
+    add a
+    add a
+    add b
+    inc a ; zero is the hidden pose
     ld [wSpiritDepth],a
     ret
 

@@ -1078,6 +1078,20 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertLess(max(counts.values()),w*h*.82)
         self.assertEqual(MODEL['neighbor']((0,0),0),3)
 
+    def test_spirit_four_relative_headings_share_twenty_tiles(self):
+        from spirit_sprite import spirit_parts,spirit_height
+        tiles=set()
+        for distance in range(1,MODEL['DOOR_FAR_DEPTH']+1):
+            p=[spirit_parts(distance,facing) for facing in range(4)]
+            self.assertEqual(len({tuple(v) for v in p}),4)
+            self.assertEqual(p[1][0][2],p[3][0][2],'profiles share their actual head pixels')
+            self.assertEqual(p[3][0][3],p[1][0][3]|0x20,'left profile uses hardware xflip')
+            for pose in p:
+                self.assertLessEqual(len(pose),6)
+                tiles.update(raw for _,_,raw,_ in pose)
+        self.assertLessEqual(len(tiles),20,'do not enlarge the fixed shared tile pool')
+        self.assertEqual([spirit_height(d) for d in range(1,5)],[24,16,12,10])
+
     def test_talkable_guests_stay_inside_rooms(self):
         from stages import RESIDENTS, ROOM_SPECS, SPAWNS
         self.assertEqual(len(RESIDENTS),17)

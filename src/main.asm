@@ -196,8 +196,8 @@ wHeartbeatFrame:: ds 1 ; 0 = off; otherwise elapsed frames plus one
 wHeartSoundNext:: ds 2
 wHeartSoundFrames:: ds 1 ; nonzero while heartbeat owns CH4
 wCrystalSprites:: ds 4 ; pending tile indices, 0 means hidden
-wSpiritDepth:: ds 1 ; pending OAM pose
-wSpiritActive:: ds 1 ; current OAM pose
+wSpiritDepth:: ds 1 ; pending OAM pose: 1 + (distance-1)*4 + relative facing
+wSpiritActive:: ds 1 ; current OAM pose (0 hidden)
 wActionNoise:: ds 1
 wCreakReady:: ds 1 ; one examined board; cleared on the next changed pose or other command
 wNoiseNotice:: ds 1 ; frames remaining for the hearing notification

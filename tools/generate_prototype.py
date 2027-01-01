@@ -1360,48 +1360,20 @@ def generate(out):
     # Preserve existing special view IDs. Intro now uses the real room
     # pose and the shared host portrait, without storing either composite.
     scenes.extend(([blank]*160,[blank]*160))
-    # Render the existing spirit as an OAM cutout. Its feet use the
-    # same projection as the corridor floor, not a fixed row of BG tiles.
-    # Determine the horizon from the actual unobstructed sight edges.
-    def ray_length(cell, facing):
-        steps = 0
-        while (cell := sight_neighbor(CELLS[cell], facing)) != NO_CELL:
-            steps += 1
-        return steps
-    spirit_range = max(ray_length(cell, direction) for cell in range(len(CELLS))
-                       if cell not in ROOM_SPECS for direction in range(4))
-    assert spirit_range > 0
-    mask = Image.new('L', (56,56),0)
-    ImageDraw.Draw(mask).polygon(
-        [(22,0),(32,0),(36,5),(37,17),(36,20),(44,25),(47,32),
-         (53,55),(4,55),(10,32),(13,25),(20,20),(19,12),(19,4)],fill=255)
+    # The distant door representation starts at DOOR_FAR_DEPTH.
+    # Show individual spirits only through that same distance; unlike
+    # walls and distant door silhouettes there is no sprite beyond it.
+    from spirit_sprite import spirit_parts, spirit_height
+    spirit_range = DOOR_FAR_DEPTH
     spirit_views = [[]]
     for distance in range(1,spirit_range+1):
-        height = max(4, min(24, round(29/(distance+CAMERA_BACK/2)+3)))
-        width = max(2, round(height*2/3))
-        bottom = HORIZON + round(WALL_HALF_HEIGHT/(2*distance+CAMERA_BACK))
-        left = (VIEW_WIDTH-width)//2
-        alpha = mask.resize((width,height),Image.Resampling.BOX)
-        plate = photo('spirit',(width,height))
-        cutout = Image.new('L', (((width+7)//8)*8, ((height+7)//8)*8),0)
-        for y in range(height):
-            for x in range(width):
-                if alpha.getpixel((x,y)) >= 128:
-                    cutout.putpixel((x,y),(1,2,3,3)[plate.getpixel((x,y))])
-        # Keep a readable pale face as the distant photograph loses details.
-        if distance >= 4:
-            cx = width//2
-            cy = max(1, height//4)
-            cutout.putpixel((cx,cy),1)
-            cutout.putpixel((cx,cy+1),1)
-        entries = []
-        for y in range(0,cutout.height,8):
-            for x in range(0,cutout.width,8):
-                piece = cutout.crop((x,y,x+8,y+8))
-                if piece.getbbox():
-                    entries.append((bottom-height+y+16,left+x+8,tile(piece.tobytes()),0x10))
-        assert 0<len(entries)<=6
-        spirit_views.append(entries)
+        height=spirit_height(distance)
+        bottom=HORIZON+round(WALL_HALF_HEIGHT/(2*distance+CAMERA_BACK))
+        for relative in range(4):
+            entries=[(bottom-height+y+16,VIEW_WIDTH//2+x+8,tile(raw),attr)
+                     for x,y,raw,attr in spirit_parts(distance,relative)]
+            assert 0<len(entries)<=6
+            spirit_views.append(entries)
     figure_tiles = {entry[2] for view in spirit_views for entry in view}
     # A boxed one-kanji label; the fourth byte pads each lookup entry.
     compass = [t for name in '北東南西' for t in

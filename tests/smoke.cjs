@@ -907,16 +907,17 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
 
   // Check real OAM across the current map's longest unobstructed corridor.
   const spiritOam = () => Buffer.from(Array.from({length:24},(_,i)=>read(0xfe10+i)));
-  const checkSpirit = (hero,enemy,facing,depth) => {
-    setupGhost(hero,enemy,facing,79,245);
+  const checkSpirit = (hero,enemy,facing,depth,ghostFacing=facing) => {
+    setupGhost(hero,enemy,ghostFacing,79,245);
+    const spritePose=depth ? 1+(depth-1)*4+((ghostFacing-facing+4)%4) : 0;
     setVal('wFacing',facing);
     run(28);
     const pose=hero*4+facing,view=()=>val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
-    for(let f=0;f<120&&(view()!==pose||val('wSpiritActive')!==depth);f++)run(1);
+    for(let f=0;f<120&&(view()!==pose||val('wSpiritActive')!==spritePose);f++)run(1);
     assert.equal(view(),pose,'runtime corridor reaches the requested pose');
-    assert.equal(val('wSpiritActive'),depth,'rendered ghost is at the expected depth');
+    assert.equal(val('wSpiritActive'),spritePose,'rendered ghost is at expected depth and relative facing');
     background(); // OAM is readable in VBlank; mode 2/3 reads return $ff
-    const a = romOffset('DemoSpiritSprites')+depth*24;
+    const a = romOffset('DemoSpiritSprites')+spritePose*24;
     const oam = spiritOam();
     assert.deepEqual(oam,rom.subarray(a,a+24),'projection reaches the real sprite table');
     if (!depth) return 0;
@@ -934,14 +935,26 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.ok(ys.length>0 && ys.every(y=>y>=0&&y<64),'the ghost stays in the 3D picture');
     return Math.max(...ys)-Math.min(...ys)+1;
   };
-  const spiritHeights=[26,27,28,29,30,76].map((enemy,i)=>{
+  const spiritHeights=[26,27,28,29].map((enemy,i)=>{
     const height = checkSpirit(25,enemy,1,i+1);
     shot('ghost-depth-'+(i+1));
     return height;
   });
   assert.ok(spiritHeights.every((height,i)=>!i||height<spiritHeights[i-1]),
             'each step farther visibly shrinks the sprite');
-  shot('ghost-six-tiles');
+  // The longest corridor has twelve unobstructed cells, but spirits
+  // disappear after the same fourth-cell distance as the far-door switch.
+  const longRay=[184,181,178,175,171,167,165,59,53,51,49,47];
+  for (let i=0;i<4;i++){
+    const poses=[];
+    for(let heading=0;heading<4;heading++){
+      checkSpirit(198,longRay[i],0,i+1,heading);
+      poses.push(spiritOam().toString('hex'));
+      shot('ghost-distance-'+(i+1)+'-heading-'+heading);
+    }
+    assert.equal(new Set(poses).size,4,'all four facing poses differ at distance '+(i+1));
+  }
+  for(const i of [4,5,11])checkSpirit(198,longRay[i],0,0);
   checkSpirit(2,1,2,0);    // door physically connects the cells but blocks line of sight
   checkSpirit(2,26,0,0);   // aligned at a distance but separated by a wall
   checkSpirit(25,26,0,0);  // turning away clears the last OAM pose
@@ -1567,7 +1580,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   setupGhost(72,16,0,75,220);
   for(const [name,value] of Object.entries({wGhostCount:2,wEnemy2:75,wGhostMode2:1,wGhostFacing2:3,wGhostGoal2:70,wTimer2:220,wGhostRng2:73,wFacing:1})) setVal(name,value);
   run(24);
-  for(let guard=0;val('wRuntimePending')||val('wSpiritDepth')!==3;guard++){
+  for(let guard=0;val('wRuntimePending')||val('wSpiritDepth')!==11;guard++){
     assert.ok(guard<60,'projected ghost view becomes visible');run(1);
   }
   for(let guard=0;val('wLoopPhase');guard++){
@@ -1580,7 +1593,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wState'),2);
   spottedNoticeShows(true);
   assert.equal(val('wEnemy2'),75,'the second sighting has its own reaction grace');
-  assert.equal(val('wSpiritDepth'),3,'visible second ghost on corridor');
+  assert.equal(val('wSpiritDepth'),11,'visible second ghost uses its own front-facing pose at distance 3');
   assert.equal(val('wCrystalHalf2'),34,'independent second ghost period');
   assert.ok(val('wHeartbeatFrame')>0,'second ghost triggers heartbeat');
   setVal('wTimer2',1); run(2);

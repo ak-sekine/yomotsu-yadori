@@ -48,5 +48,5 @@ obj/main.o: obj/prototype.inc include/floor-map.inc include/text-bank.inc includ
 obj/hub_music_data.inc: tools/generate_hub_music.py
 	$(PYTHON) tools/generate_hub_music.py asm $@
 
-obj/prototype.inc: tools/generate_prototype.py tools/photo_art.py tools/runtime_projection.py tools/boundary_trim.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
+obj/prototype.inc: tools/generate_prototype.py tools/spirit_sprite.py tools/photo_art.py tools/runtime_projection.py tools/boundary_trim.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)
 	$(PYTHON) tools/generate_prototype.py $@
