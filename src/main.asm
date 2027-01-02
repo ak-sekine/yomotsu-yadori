@@ -1032,20 +1032,13 @@ UseGate:
     call ResetZone
     ld a,2 ; the connecting doors are wooden
     call PlayMoveSound
-    ld a,[wGhostMode]
+    ; Bringing relics to the hub unlocks the next wing silently.
+    ld a,[wMapRegion]
     and a
     jp nz,Refresh
-    ld a,[wReturned]
-    ld b,a
     ld a,[wInventory]
-    cp b
-    jp z,Refresh
     ld [wReturned],a
-    ld hl,DemoTextHubReturned
-    cp ITEM_COMPLETE
-    jp nz,ShowHint
-    ld hl,DemoTextHubAll
-    jp ShowHint
+    jp Refresh
 
 ; Returns the heading of the room's only doorway, or $ff in a corridor.
 RoomExitDirection:

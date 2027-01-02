@@ -66,6 +66,10 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const returnHub=(exit,direction,required)=>{
   place(exit);const heading=(direction+[0,2,3,1,0][get('wMapRegion')])%4;advance(direction);run(30);assert.equal(get('wFacing'),heading,'world heading is continuous returning to the hub');
   assert.equal(get('wMapRegion'),0);assert.equal(get('wReturned'),required);assert.equal(get('wInventory'),required);assert.equal(get('wGhostCount'),0);
+  assert.equal(get('wHint')|get('wHint',1),0,'return to hub never requires message acknowledgment');
+  assert.equal(get('wMenu'),0);
+  const arrived=get('MapGlobalId',2*get('wLocation'))|(get('MapGlobalId',2*get('wLocation')+1)<<8);
+  assertPanel('Arrival'+arrived);
  };
  const retry=()=>{set('wState',5);set('wCaughtWait',90);set('wDirty',1);for(let n=0;get('wCaughtWait')||get('wDrawRow')!==18||get('wDirty');n++){assert.ok(n<260);run(1)}press('A');run(30);assert.equal(get('wMapRegion'),0)};
  const inspect=(cell,target)=>{place(cell);assert.equal(get('wMenu'),0);seq('A','A');for(let i=0;i<target;i++)press('down');press('A');run(20)};
