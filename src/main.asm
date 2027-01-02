@@ -1207,7 +1207,6 @@ Navigation:
     ld [wShowArrival], a
 .changed:
     xor a
-    ld [wHintReturnMenu],a
     ld [wCreakReady],a
     ld [wHintWait],a
     ld [wRoomSubject],a
@@ -1264,29 +1263,18 @@ Navigation:
     ; state: only a message button can continue to the choices.
     ld a,[wHintBank]
     cp BANK(DemoTextKeyBoxKnobs)
-    jr nz,.checkExhausted
+    jr nz,.commands
     ld a,[wHint]
     cp LOW(DemoTextKeyBoxKnobs)
-    jr nz,.checkExhausted
+    jr nz,.commands
     ld a,[wHint+1]
     cp HIGH(DemoTextKeyBoxKnobs)
-    jr nz,.checkExhausted
+    jr nz,.commands
     xor a
     ld [wHint],a
     ld [wHint+1],a
     ld [wHintWait],a
     jp Puzzle2
-.checkExhausted:
-    ; A/B dismisses the fatigue warning, not a command result.
-    ld a,[wHintBank]
-    cp BANK(DemoTextExhausted)
-    jr nz,.commands
-    ld a,[wHint]
-    cp LOW(DemoTextExhausted)
-    jr nz,.commands
-    ld a,[wHint+1]
-    cp HIGH(DemoTextExhausted)
-    jp z,.dismiss
 .commands:
     xor a
     ld [wHintWait],a
@@ -1294,11 +1282,9 @@ Navigation:
     ld [wCursor], a
     ld [wHint], a
     ld [wHint+1], a
-    ld a,[wHintReturnMenu]
-    ld b,a
-    xor a
-    ld [wHintReturnMenu],a
-    ld a,b
+    ld hl,wHintReturnMenu
+    ld a,[hl]
+    ld [hl],0
     and a
     jp z,OpenCommands
     cp $ff
@@ -1307,7 +1293,7 @@ Navigation:
     jp Refresh
 .exhausted:
     ld hl,DemoTextExhausted
-    jp ShowHint
+    jp ShowMoveHint
 
 ; Only a successful translation restarts the rest delay. Menu input and
 ; turns therefore work at zero and cannot accidentally delay recovery.
@@ -1960,7 +1946,7 @@ FillRiteLantern:
 InspectBells:
     ld a,[wPuzzleBits+1]
     bit 0,a ; finish wind prep first; bell sequence can then be paused
-    jp z,HintNeedFinalPuzzles
+    jp z,HintNeedBellPrep
     jp Puzzle9
 
 TakeBottle:

@@ -36,7 +36,7 @@ CELLS += [p for p in ring(0)+ring(7)+ring(14)+[(6,0),(6,4),(13,0),(13,4)]
 # is a separate map: this composite coordinate plane is only for rendering.
 HUB_START, HUB_HOST = 80, 81
 HUB_GUEST_WEST, HUB_GUEST_EAST = 102, 103
-FINAL_PREP, FINAL_RITE = 97, 98
+FINAL_PREP, FINAL_RITE, FINAL_ALTAR = 97, 98, 317
 CELLS += [(30,5),(32,5),(31,3),(31,4),(32,4),(30,4),(31,5),
           (34,4),(35,4),(36,4),(37,4),(37,3),(37,2),(36,2),(35,2),
           (34,2),(34,3),(36,1),(38,3),
@@ -207,6 +207,9 @@ _custom_annex(4,34,farewell,[
     (1,6,0,6),(3,6,2,6),(1,9,0,9),(4,9,5,9),
     (3,9,3,8),(5,14,5,13),(2,14,2,13),(4,14,4,13),
 ], 'fusuma','こべや。',(26,))
+# The former fifth small room at the far end houses the separate altar.
+assert FINAL_ALTAR in EXPANSION_ROOMS
+EXPANSION_ROOMS[FINAL_ALTAR] = (4,1,'さいだんの へや。')
 # Keep the existing right-side corridor ID at its original position.
 assert CELLS[303]==(39,11) and CELLS[305]==(39,12)
 CELLS[303],CELLS[305]=CELLS[305],CELLS[303]
@@ -340,9 +343,10 @@ for home,stage,need in GATES:
 # the gate should have time to take bearings before the ghost approaches.
 SPAWNS = (255,5,10,16,293)
 # Loose floorboards in the exploration corridors only. These are not
-# blockers or doorways: every room remains reachable without stepping on
-# any of them, so players can learn and take a quieter detour.
-CREAKY_FLOORS = frozenset((64,225,236,241,265,274,285,302))
+# blockers or doorways. The old wing still has quiet detours; the final
+# wing has unavoidable crossings on both routes into the southern loop.
+# Four added tiles: A3, D4, A7, F11 relative to the north entrance grid.
+CREAKY_FLOORS = frozenset((64,225,236,241,265,274,90,96,285,288,302,305))
 assert all(REGIONS[c] and c not in ROOM_SPECS and c not in STAGE_GATES
            for c in CREAKY_FLOORS)
 
@@ -397,7 +401,7 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     elif i == HUB_HOST:
         line = 'ちょうば。'
     elif i == FINAL_PREP:
-        line = 'ひともしの したくべや。'
+        line = 'かねの へや。'
     elif i == FINAL_RITE:
         line = 'おくりびの ま。'
     elif i in (99,100,101):
@@ -492,7 +496,7 @@ TEXT = {
     'GotLantern': ('しんを つけて とうろうを','とった。 おもやへ もどろう。',),
     'FinalPrep': (' ひともしの かけがね',),
     'FinalReady': ('おふだが ほのかに ひかる。','おくりびの まの','とびらの ふういんが とけた。',),
-    'NeedFinalPrep': ('とびらは ふういんされている。','したくべやを さがそう。',),
+    'NeedFinalPrep': ('とびらは ふういんされている。','さいだんの へやを さがそう。',),
     'GateLocked': ('まず マッチを とって','おもやに もちかえろう。',),
     'OilGateLocked': ('とうゆを おもやに','もちかえるまで あかない。',),
     'FinalLocked': ('おくりびの どうぐを','みっつ もちかえろう。',),

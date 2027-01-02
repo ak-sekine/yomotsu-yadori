@@ -1042,10 +1042,22 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(CELLS[302],(36,11))
         self.assertIn(302,CREAKY_FLOORS)
 
-    def test_creaky_floors_leave_a_quiet_route_to_every_room(self):
+    def test_farewell_altar_and_bells_are_separate(self):
+        from stages import FINAL_ALTAR, FINAL_PREP, FINAL_RITE, floor_map_names, CLOSETS
+        from puzzles import ROOM_TARGETS
+        names=floor_map_names()
+        self.assertEqual(names[FINAL_PREP],'かねの へや')
+        self.assertEqual(names[FINAL_ALTAR],'さいだんの へや')
+        self.assertEqual(names[313],'こべや 4','exchange destinations remain unchanged')
+        self.assertEqual([c for c,t in ROOM_TARGETS.items() if any(a=='InspectBells' for _,a,_ in t)],[FINAL_PREP])
+        self.assertEqual([c for c,t in ROOM_TARGETS.items() if any(a=='OpenFinalLatch' for _,a,_ in t)],[FINAL_ALTAR])
+        self.assertIn(FINAL_ALTAR,CLOSETS)
+        self.assertNotEqual(FINAL_RITE,FINAL_ALTAR)
+
+    def test_creaky_floors_allow_safe_crossing_and_old_wing_quiet_detours(self):
         from collections import deque,Counter
         from stages import CREAKY_FLOORS, REGIONS, ROOM_SPECS, STAGE_GATES
-        self.assertEqual(Counter(REGIONS[c] for c in CREAKY_FLOORS),{3:6,4:2})
+        self.assertEqual(Counter(REGIONS[c] for c in CREAKY_FLOORS),{3:6,4:6})
         for r,gate in enumerate(STAGE_GATES,1):
             cells={c for c,region in enumerate(REGIONS) if region==r}
             traps=cells & CREAKY_FLOORS
@@ -1056,14 +1068,25 @@ class PrototypeViewTests(unittest.TestCase):
                 self.assertFalse(set(adjacent)&ROOM_SPECS.keys(),
                                  'a door must not share its traversal sound with a trap')
                 self.assertGreaterEqual(sum(n!=MODEL['NO_CELL'] for n in adjacent),2)
-            seen={gate};q=deque([gate])
-            while q:
-                c=q.popleft()
-                for d in range(4):
-                    n=MODEL['neighbor'](CELLS[c],d)
-                    if n in cells and n not in traps and n not in seen:
-                        seen.add(n);q.append(n)
-            self.assertEqual(seen,cells-traps,'all rooms and non-trap corridors remain reachable')
+            def reachable(blocked):
+                seen={gate};q=deque([gate])
+                while q:
+                    c=q.popleft()
+                    for d in range(4):
+                        n=MODEL['neighbor'](CELLS[c],d)
+                        if n in cells and n not in blocked and n not in seen:
+                            seen.add(n);q.append(n)
+                return seen
+            self.assertEqual(reachable(set()),cells,'all rooms remain reachable with careful crossing')
+            if r!=4:
+                self.assertEqual(reachable(traps),cells-traps,'old wing retains quiet detours')
+            else:
+                self.assertEqual(traps,{90,96,285,288,302,305})
+                self.assertNotIn(98,reachable(traps),'both routes to the rite require a loose board')
+                self.assertNotIn(317,reachable(traps),'altar requires a loose board crossing')
+                for c in traps:
+                    adjacent={MODEL['neighbor'](CELLS[c],d) for d in range(4)}
+                    self.assertFalse(adjacent & traps,'boards are separated to permit fresh inspection')
         self.assertFalse(any(REGIONS[c]==0 for c in CREAKY_FLOORS))
 
     def test_creak_floor_patch_is_only_the_next_cell(self):

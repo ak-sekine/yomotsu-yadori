@@ -22,7 +22,7 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
  const N=(addr('MapSightNeighbors')-addr('MapNeighbors'))/4;
  const local=c=>rom[off('DemoGlobalToLocal')+c];
  const results=[];
- const expected=[[],[],[],[64,225,236,241,265,274],[285,302]];
+ const expected=[[],[],[],[64,225,236,241,265,274],[90,96,285,288,302,305]];
  for(let r=0;r<5;r++){
   const base=off('MapData'+r),dst=addr('MapOverlay'),len=addr('MapOverlayEnd')-dst;
   const field=(name,i)=>rom[base+addr(name)-dst+i];
@@ -144,7 +144,7 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
    }
   }
  }
- console.log('All 8 loose boards: close/far hearing, visible next-cell seam, one-step quiet inspection, cancellation, native SFX and no repeated trigger verified',results.length);
+ console.log('All 12 loose boards: close/far hearing, visible next-cell seam, one-step quiet inspection, cancellation, native SFX and no repeated trigger verified',results.length);
  assert.ok(results.some(x=>x.label==='near'&&x.distanceSquared===4),'exactly two cells detected');
  assert.ok(results.some(x=>x.label==='heard'&&x.distanceSquared===36),'exactly six cells heard');
  assert.ok(results.some(x=>x.label==='far'&&x.distanceSquared===37),'just outside the radius is silent to the ghost');

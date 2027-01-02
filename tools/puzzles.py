@@ -14,7 +14,7 @@ PUZZLES = (
     ('しんを きる', ('ながさを そろえる',), (0,), ('しんを きりそろえた。',)),
     ('しょうじを あける', ('ひらく',), (0,), ('ひがしの しょうじを あけた。','かぜが にしへ ぬけていく。')),
     ('かざよけ', ('ひがしに たてる','にしに たてる'), (0,), ('ひがしに かざよけを たてた。',)),
-    ('かねを ならす', ('おおきい かね','ちいさい かね'), (1,0,1), ('かねの おとが とおざかる。','おふだが かすかに ゆれた。')),
+    ('かねを ならす', ('おおきい かね','ちいさい かね'), (1,0,1), ('かねの おとが とおざかる。','さいだんに むかおう。')),
     ('とうろうの おきば', ('きた','ひがし','みなみ','にし'), (3,), ('にしの だいに','とうろうを おいた。')),
     ('あぶらを いれる', ('したの せん','まんなかの せん','うえの せん'), (1,), ('まんなかの せんまで','あぶらを いれた。',)),
     ('ひきだしの とめぐ', ('おす','ひく','まわす'), (0,), ('とめぐを おした。','ひきだしが うごくようになった。',)),
@@ -106,6 +106,7 @@ CLUES = {
     'NeedTrim': ('ながいままの しんは','とうろうに はいらない。',),
     'NeedAir': ('まず しょうじを あけて','かぜの むきを たしかめよう。',),
     'NeedFinalPuzzles': ('さいだんの おふだが ひかる。','しょうじ、かざよけ、かね。','みっつの したくが まだだ。',),
+    'NeedBellPrep': ('まず かざよけを たてよう。',),
     'NeedStand': ('さきに だいに','とうろうを おこう。',),
     'ReadLaundry': ('つくえの なかに メモが ある。','「ひきだしの かぎは かごへ。',' はこの かぎは 3ばんの',' きゃくしつの かぎばこへ」'),
     'ShelfBlocksBox': ('はこは たなの うらだ。','このままでは てが とどかない。'),
@@ -170,7 +171,7 @@ ROOM_TARGETS = {
     80:(t('つくえ','InspectDiary','desk'),SCREEN,CUP,SCROLL),
     81:(t('おかみ','InspectHost','person:host'),DESK,
         t('たな','HubMapFound','note-shelf'),t('とだな','HubCloset','shelf')),
-    97:(t('さいだん','OpenFinalLatch','altar'),CLOSET,t('かね','InspectBells','bells'),t('つくえ','BellClue','note-desk')),
+    97:(CUP,CLOSET,t('かね','InspectBells','bells'),t('つくえ','BellClue','note-desk')),
     98:(t('とうろうの だい','InspectRite','ritual-stand'),CUP,SHELF,TRAY),
     99:(t('しょうじ','Puzzle7','shoji'),t('つくえ','ShutterClue','note-desk'),CUP,TRAY),
     100:(t('かざよけ','Puzzle8','windbreak'),t('しょうじ','ScreenClue','note-shoji'),LAMP,CLOTH),
@@ -255,6 +256,9 @@ for _room,(_region,_section,_label) in EXPANSION_ROOMS.items():
         ROOM_TARGETS[_room] = (CLOSET,*_furnishings[_n])
 
 # Each wing has exactly one trade. Other resident conversations
+# The altar is in the former small room 5, next to the rite chamber.
+ROOM_TARGETS[317]=(CLOSET,t('さいだん','OpenFinalLatch','altar'),DESK,SCREEN)
+
 # offer route or apparatus hints without granting tools or changing state.
 from stages import ANNEX_GUEST_ROOMS, ANNEX_GUEST_ART, EXCHANGE_GUEST_ROOMS, floor_map_names
 EXCHANGES = (
