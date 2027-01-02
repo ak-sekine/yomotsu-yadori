@@ -124,12 +124,40 @@ class PrototypeViewTests(unittest.TestCase):
                    if REGIONS[c]==region and c in ROOM_SPECS and 'きゃくしつ' in name]
             numbers=[]
             for name in rooms:
-                self.assertRegex(name,r' [0-9]+$')
-                self.assertNotIn('はなれの',name)
+                self.assertRegex(name,r'^きゃくしつ [0-9]+$')
                 numbers.append(int(name.split()[-1]))
             self.assertEqual(sorted(numbers),list(range(1,len(rooms)+1)))
         self.assertNotIn('きゃくの いる へや',names[216])
         self.assertTrue(names[216].startswith('きゃくしつ '))
+
+    def test_place_names_omit_redundant_building_prefixes(self):
+        from stages import ARRIVALS, REGIONS, ROOM_SPECS, TEXT, floor_map_names
+        from puzzles import CLUES
+        names=floor_map_names()
+        prefixes=('おもやの ', 'ほんかんの ', 'きゃくしつとうの ',
+                  'ちゅうぼうとうの ', 'ちゅうぼうの ', 'きゅうかんの ',
+                  'みおくりとうの ', 'はなれの ')
+        for cell,name in names.items():
+            with self.subTest(cell=cell):
+                # Gate labels identify the destination and must stay intact.
+                if not name.endswith('とびら'):
+                    self.assertFalse(name.startswith(prefixes),name)
+                self.assertEqual(TEXT[f'Arrival{cell}'],(ARRIVALS[cell],))
+        for region,expected in enumerate((9,19,4,19,3)):
+            self.assertEqual(sum(REGIONS[c]==region and ARRIVALS[c]=='きゃくしつ。'
+                                 for c in ROOM_SPECS),expected)
+        self.assertEqual(names[11],'こべや')
+        self.assertEqual(names[6],'しごとべや')
+        self.assertEqual(names[315],'こべや 1')
+        self.assertEqual(names[313],'こべや 4')
+        self.assertEqual(CLUES['LoreWickRoute'][-1].strip(),names[14]+'」')
+        self.assertEqual(names[82],'きゃくしつとうの とびら')
+        self.assertEqual(names[85],'きゅうかんへの とびら')
+        self.assertEqual(names[318],'おもやに もどる とびら')
+
+    def test_creaky_floor_hint_states_the_safe_next_step(self):
+        self.assertEqual(MODEL['TEXT']['CreakFloor'],
+                         ('ゆかいたが ゆるんでいる。','はしを ふめば','おとを たてずに わたれそうだ。'))
 
     def test_baskets_distinguish_towel_soap_and_nonessential_objects(self):
         from puzzles import ROOM_TARGETS, TOOL_LABELS, EXCHANGES, CLUES

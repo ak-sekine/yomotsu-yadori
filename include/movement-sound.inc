@@ -25,8 +25,7 @@ PlayTraversalSound: ; B is the destination, wLocation is the source.
 .creak:
     ld a,[wCreakReady]
     and a
-    ld a,1 ; a carefully inspected board is crossed with a normal footstep
-    jr nz,PlayMoveSound
+    ret nz ; careful crossing is silent; the independent heartbeat continues
     ld a,NOISE_NOTICE_FRAMES
     ld [wNoiseNotice],a ; announce the actual noise even if unheard
     ld a,4

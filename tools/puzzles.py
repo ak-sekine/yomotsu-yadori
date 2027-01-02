@@ -436,7 +436,7 @@ CLUES['LoreHostDuty']=('「おかみは いきていた ころに',
                       ' このやどで はたらいてる」')
 # Preserve the preceding guest's wick clue on a nearby shelf; this
 # conversation then reveals a little of the innkeeper's past.
-CLUES['LoreWickRoute']=('たなに メモが おいてある。','「しんを ととのえる つくえは',f' きゅうかんの きゃくしつ {_map_names[14].split()[-1]}」')
+CLUES['LoreWickRoute']=('たなに メモが おいてある。','「しんを ととのえる つくえは',f' {_map_names[14]}」')
 CLUES['AnnexGuestTalk7']=CLUES['LoreHostDuty']
 targets=list(ROOM_TARGETS[277])
 assert targets[1]==SHELF

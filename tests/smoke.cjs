@@ -637,6 +637,22 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   setVal('wStaminaWait',5);
   checkFloor(1,'FloorTestFirstGuest');
 
+  // The same numbered guest room must display the same label regardless
+  // of wing. These are the actual map screens, not just source strings.
+  let sharedGuestFive;
+  for (const hero of [102,159,14]) {
+    setupGhost(hero,hero,2,hero,245);
+    setVal('wGhostCount',0); setVal('wGhostMode',0);
+    press('select'); run(36);
+    assert.equal(val('wFloorOpen'),1);
+    const label=Buffer.from(background().slice(width*16,width*18));
+    if(!sharedGuestFive) sharedGuestFive=label;
+    else assert.deepEqual(label,sharedGuestFive,'guest room 5 has one name in every wing');
+    if(hero===14) shot('floor-map-old-guest-five');
+    press('B'); run(36);
+    assert.equal(val('wFloorOpen'),0);
+  }
+
   // On open, place the player at the center where possible and pin
   // the window to the map edges otherwise. The cursor starts there too.
   for (const hero of [80, 4,116,3, 319,176,8, 282,236,11, 321,294,317]) {

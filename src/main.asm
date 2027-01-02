@@ -1070,6 +1070,9 @@ Navigation:
     ld a,[wRoomSubject]
     and a
     jr nz,.hintGrace
+    ld a,[wCreakReady]
+    and a
+    jr nz,.hintGrace
     ; A passive tool's caption has no room-subject image, but still
     ; needs the same readable grace as an inspection.
     ld a,[wHintBank]
@@ -1248,6 +1251,25 @@ Navigation:
     or c
     ret z
 .advance:
+    ; A/B acknowledges the inspected floor without opening commands.
+    ; Its one safe step remains armed until actual movement or a new
+    ; command, rather than being consumed by reading the result.
+    ld a,[wCreakReady]
+    and a
+    jr z,.otherHint
+    ld a,[wHint]
+    ld c,a
+    ld a,[wHint+1]
+    or c
+    jr z,.otherHint
+    xor a
+    ld [wHintWait],a
+    ld [wHint],a
+    ld [wHint+1],a
+    inc a
+    ld [wShowArrival],a
+    jp Refresh
+.otherHint:
     ; The reference map is a second page of the shelf inspection.
     ; Check the current bank and address instead of retaining a flag
     ; that might survive turning, leaving the room, or retrying.

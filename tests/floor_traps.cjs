@@ -82,12 +82,29 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
     assert.equal(get('wGhostGoal'),label==='far'?ghost:trap);
     if(label==='near'){
      assert.equal(get('wGhostWarn'),1);
-     prepare();
-     inspect();
-     press('up');assert.equal(get('wLocation'),trap);
-     assert.equal(get('wNoiseNotice'),0,'the next inspected step is quiet even within two cells');
-     assert.equal(get('wGhostMode'),1,'inspection and careful crossing do not alert the ghost');
-     assert.equal(get('wCreakReady'),0,'safe crossing is consumed');
+     // The player can move straight away or acknowledge the result
+     // with either message button. None is a new command.
+     for(const acknowledge of [null,'A','B']){
+      prepare();
+      inspect();
+      if(acknowledge){
+       press(acknowledge);
+       assert.equal(get('wCreakReady'),1,'acknowledging the inspection preserves the safe step');
+       assert.equal(get('wMenu'),0,'acknowledgment does not open commands');
+       assert.equal(get('wHint')+(read(addr('wHint')+1)<<8),0,'floor message closes');
+      }
+      const beforeSound=read(addr('wMoveSoundNext'))+(read(addr('wMoveSoundNext')+1)<<8);
+      press('up');assert.equal(get('wLocation'),trap);
+      assert.equal(get('wNoiseNotice'),0,'the next inspected step is quiet even within two cells');
+      assert.equal(get('wGhostMode'),1,'inspection and careful crossing do not alert the ghost');
+      assert.equal(get('wCreakReady'),0,'safe crossing is consumed');
+      assert.equal(read(addr('wMoveSoundNext'))+(read(addr('wMoveSoundNext')+1)<<8),beforeSound,'careful walking starts no movement sound');
+      assert.equal(get('wMoveSoundPending'),0);
+     }
+     // A separate command following acknowledgment still cancels it.
+     prepare();inspect();press('B');press('A');
+     assert.notEqual(get('wMenu'),0,'new command can be opened after acknowledging');
+     assert.equal(get('wCreakReady'),0,'new command cancels safe preparation');
     }
     if(label==='far'){
      const next=read(addr('wMoveSoundNext'))+(read(addr('wMoveSoundNext')+1)<<8);

@@ -188,7 +188,7 @@ _custom_annex(3,14,old,[
     (4,9,5,9),(6,10,5,10),(3,12,2,12),(1,11,2,11),
     (6,12,5,12),(1,14,1,15),(4,14,4,13),(5,16,6,16),
     (3,17,2,17),(6,19,6,18),(3,19,3,18),(4,19,4,18),
-], 'fusuma','きゅうかんの きゃくしつ。',(22,22))
+], 'fusuma','きゃくしつ。',(22,22))
 
 
 # Farewell wing: offset figure-eight of passages around preparation rooms,
@@ -199,7 +199,7 @@ farewell = (_chain((0,4),(0,10),(2,10),(2,4)) |
 _custom_annex(4,34,farewell,[
     (1,6,0,6),(3,6,2,6),(1,9,0,9),(4,9,5,9),
     (3,9,3,8),(5,13,5,12),(2,13,2,12),(4,13,4,12),
-], 'fusuma','みおくりとうの こべや。',(26,))
+], 'fusuma','こべや。',(26,))
 
 # Put required objects in the new wings, not just optional clue and
 # refuge rooms. Swap coordinates/doorway specs so quest and script IDs
@@ -268,16 +268,16 @@ for x,y in sorted(_hub_ring | _hub_cross,key=lambda p:(p[1],p[0])):
 # Existing two tutorial guests and diary remain near the center.
 HUB_ADDITIONAL_ROOMS={}
 for pos,entry,name,kind in (
-    ((-2,-4),(-2,-3),'おもやの きゃくしつ','fusuma'),
-    ((-1,-4),(-1,-3),'おもやの きゃくしつ','fusuma'),
-    ((1,-4),(1,-3),'おもやの きゃくしつ','fusuma'),
-    ((2,-4),(2,-3),'おもやの きゃくしつ','fusuma'),
+    ((-2,-4),(-2,-3),'きゃくしつ','fusuma'),
+    ((-1,-4),(-1,-3),'きゃくしつ','fusuma'),
+    ((1,-4),(1,-3),'きゃくしつ','fusuma'),
+    ((2,-4),(2,-3),'きゃくしつ','fusuma'),
     ((-4,-2),(-3,-2),'なかいの へや','wooddoor'),
     ((4,-2),(3,-2),'にもつおきば','wooddoor'),
     ((-4,2),(-3,2),'ひかえの へや','fusuma'),
     ((4,2),(3,2),'ものおき','wooddoor'),
-    ((-2,4),(-2,3),'おもやの きゃくしつ','fusuma'),
-    ((2,4),(2,3),'おもやの きゃくしつ','fusuma'),
+    ((-2,4),(-2,3),'きゃくしつ','fusuma'),
+    ((2,4),(2,3),'きゃくしつ','fusuma'),
 ):
     cell=_append_cell(hub_pos(*pos),0)
     ROOM_SPECS[cell]=(hub_pos(*entry),kind)
@@ -358,10 +358,10 @@ RESIDENTS = {4: ('GuestLaundry',2), 20: ('GuestStaff',2), 23: ('GuestOld',1),
              HUB_GUEST_WEST: ('GuestHubHide',0), HUB_GUEST_EAST: ('GuestHubNoise',0)}
 ARRIVALS = [
     'きゃくしつ。','きゃくしつ。',
-    'ほんかんの ろうか。','せんたくべや。','どうぐべや。','きゃくしつ。',
-    'ちゅうぼうの しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
-    'なかいの へや。','きゅうかんの こべや。','きゅうかんの ろうか。',
-    'かわぞいの どうぐべや。','きゅうかんの きゃくしつ。','とうろうの くら。','きゃくしつ。','おくの ろうか。']
+    'ろうか。','せんたくべや。','どうぐべや。','きゃくしつ。',
+    'しごとべや。','ちゅうぼう。','あぶらの そうこ。','ものおき。',
+    'なかいの へや。','こべや。','ろうか。',
+    'かわぞいの どうぐべや。','きゃくしつ。','とうろうの くら。','きゃくしつ。','おくの ろうか。']
 # For corridor steps describe the branch, rather than naming every square a room.
 for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     if i in {82,84,85,86,*STAGE_GATES}:
@@ -372,12 +372,10 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     elif i in EXPANSION_ROOMS:
         line = EXPANSION_ROOMS[i][2]
     elif i in EXPANSION_CORRIDORS:
-        line = {1:"きゃくしつとうの ろうか。",2:"ちゅうぼうの おくの ろうか。",
-                3:"きゅうかんの おくの ろうか。",4:"みおくりとうの おくの ろうか。"}[REGIONS[i]]
-    elif i == HUB_START:
-        line = 'おもやの きゃくしつ。'
-    elif i in (HUB_GUEST_WEST,HUB_GUEST_EAST):
-        line = 'おもやの きゃくしつ。'
+        line = {1:"ろうか。",2:"おくの ろうか。",
+                3:"おくの ろうか。",4:"おくの ろうか。"}[REGIONS[i]]
+    elif i in (HUB_START,HUB_GUEST_WEST,HUB_GUEST_EAST):
+        line = 'きゃくしつ。'
     elif i == HUB_HOST:
         line = 'ちょうば。'
     elif i == FINAL_PREP:
@@ -387,7 +385,7 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     elif i in (99,100,101):
         line = {99:'かぜとおしの へや。',100:'かざよけの へや。',101:'とうろうの したくべや。'}[i]
     elif i >= HUB_START:
-        line = 'おもやの ろうか。' if REGIONS[i]==0 else 'みおくりとうの ろうか。'
+        line = 'ろうか。'
     elif i in RESIDENTS:
         line = 'きゃくしつ。'
     elif i in ROOM_SPECS:
@@ -395,13 +393,13 @@ for i,(x,y) in enumerate(CELLS[len(ANCHORS):],len(ANCHORS)):
     elif x in (6,13):
         line = 'わたりろうか。'
     elif x <= 5:
-        line = {0:'ほんかんの みなみろうか。',4:'ほんかんの きたろうか。'}.get(y,
+        line = {0:'みなみろうか。',4:'きたろうか。'}.get(y,
             'にわの ひがしがわ。' if x == 0 else 'にわの にしがわ。')
     elif x <= 12:
-        line = ('ちゅうぼうの うらろうか。' if y == 0 else 'はいぜんの ろうか。'
+        line = ('うらろうか。' if y == 0 else 'はいぜんの ろうか。'
                 if y == 4 else 'どうぐだなの ろうか。')
     else:
-        line = ('きゅうかんの ひがしろうか。' if y == 0 else 'きゅうかんの にしろうか。'
+        line = ('ひがしろうか。' if y == 0 else 'にしろうか。'
                 if y == 4 else 'かわぞいの ろうか。' if x == 19 else 'なかにわが みえる。')
     ARRIVALS.append(line)
 TEXT = {
@@ -413,7 +411,7 @@ TEXT = {
     'IntroCrystal':('おかみが すいしょうだまを','わたしてくれた。','「あくりょうの いる ほうを',' ひかって しらせてくれるよ」'),
     'IntroMap':('おかみが やどの ちずを','わたしてくれた。','「みちに まよったら',' これを みるんだよ」'),
     'GuideCrystal':('あくりょうの いる ほうが','ひかる すいしょうだま。','ちかいほど','てんめつが はやくなる。'),
-    'CreakFloor': ('ゆかいたが ゆるんでいる。','そっと あしを はこべそうだ。'),
+    'CreakFloor': ('ゆかいたが ゆるんでいる。','はしを ふめば','おとを たてずに わたれそうだ。'),
     'GuideMap':('やどの ちずだ。','SELECTを おすと','いまいる たてものの','ちずが ひらく。'),
     'Commands': (' しらべる',' どうぐ'),
     'RoomCommands': (' しらべる',' どうぐ'),
@@ -544,10 +542,9 @@ def floor_map_names():
         numbers=Counter()
         for c in sorted(members,key=lambda c:WORLD_CELLS[c][::-1]):
             name=raw[c]
-            if c in ROOM_SPECS and ('きゃくしつ' in name or room_names[name]>1):
-                key='きゃくしつ' if 'きゃくしつ' in name else name
-                numbers[key]+=1
-                name=f'{name} {numbers[key]}'
+            if c in ROOM_SPECS and (name=='きゃくしつ' or room_names[name]>1):
+                numbers[name]+=1
+                name=f'{name} {numbers[name]}'
             names[c]=name
     return names
 
