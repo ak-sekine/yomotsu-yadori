@@ -460,6 +460,8 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   // picture as well as its index. No compass or stamina overlay leaks
   // into the blackout; the hospital has real tonal detail.
   run(2);
+  assert.deepEqual([get('wHubWanted'),get('wHubNative')],page?[3,3]:[0,0],
+    'ending BGM starts with the hospital scene and continues across all later pages');
   const ptr=emu._get_frame_buffer_ptr(e);
   const pixels=Buffer.from(emu.HEAPU8.subarray(ptr,ptr+160*144*4));
   const shades=new Set();

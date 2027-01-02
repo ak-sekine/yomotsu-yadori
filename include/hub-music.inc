@@ -1,10 +1,40 @@
-; Title and mother house BGM share CH1 and CH2.
-; Mode 2: title, mode 1: mother house, mode 0: silent.
+; Title, mother house, and ending BGM share CH1 and CH2.
+; Mode 3: ending, mode 2: title, mode 1: mother house, mode 0: silent.
+; The player and scores occupy the same switchable ROM bank. Keep only
+; the entry/return shim fixed; preserve bank 1 for the rest of the loop.
 SECTION "Hub music playback", ROM0
 HubMusicTick:
+    ld a,BANK(HubMusicTickBanked)
+    ld [MBC5_ROM_BANK_LO],a
+    call HubMusicTickBanked
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ret
+
+INCLUDE "hub_music_data.inc"
+HubMusicTickBanked:
     ld a,[wState]
     cp ST_TITLE
     jr z,.title
+    cp ST_CLEAR
+    jr nz,.checkHub
+    ld a,[wIntroPage]
+    and a
+    jp z,.notHub ; the blackout is silent
+    ld a,[wHubNative]
+    cp 3
+    jr z,.ending
+    ; Start only when the hospital view and caption reach the LCD.
+    ld a,[wDirty]
+    and a
+    jp nz,.notHub
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    jp nz,.notHub
+.ending:
+    ld a,3
+    jr .wanted
+.checkHub:
     ld a,[wMapRegion]
     and a
     jp nz,.notHub
@@ -37,7 +67,13 @@ HubMusicTick:
     ld hl,HubLeadScore
     ld de,HubBassScore
     cp 2
+    jr z,.initTitle
+    cp 3
     jr nz,.init
+    ld hl,EndingLeadScore
+    ld de,EndingBassScore
+    jr .init
+.initTitle:
     ld hl,TitleLeadScore
     ld de,TitleBassScore
 .init:
@@ -58,14 +94,18 @@ HubMusicTick:
     ld a,$80 ; accompaniment: fuller 50% pulse
     ldh [rAUD2LEN],a
 .play:
-    ld a,BANK(HubLeadScore)
-    ld [MBC5_ROM_BANK_LO],a
     ld hl,wHubLead
     ld de,HubLeadScore
     ld bc,$6512 ; CH1: melody with gentle decay (NR12)
     ld a,[wHubNative]
     cp 2
+    jr z,.titleLead
+    cp 3
     jr nz,.lead
+    ld de,EndingLeadScore
+    ld b,$77
+    jr .lead
+.titleLead:
     ld de,TitleLeadScore
     ld b,$77
 .lead:
@@ -75,14 +115,17 @@ HubMusicTick:
     ld bc,$5417 ; CH2: audible accompaniment with quicker decay (NR22)
     ld a,[wHubNative]
     cp 2
+    jr z,.titleBass
+    cp 3
     jr nz,.bass
+    ld de,EndingBassScore
+    ld b,$56
+    jr .bass
+.titleBass:
     ld de,TitleBassScore
     ld b,$65
 .bass:
-    call HubMusicVoice
-    ld a,1
-    ld [MBC5_ROM_BANK_LO],a
-    ret
+    jp HubMusicVoice
 .notHub:
     xor a
     ld [wHubWanted],a
@@ -149,6 +192,8 @@ HubMusicVoice:
     ldh [c],a
     ret
 
-INCLUDE "hub_music_data.inc"
 ASSERT BANK(HubLeadScore) == BANK(TitleLeadScore)
 ASSERT BANK(HubLeadScore) == BANK(TitleBassScore)
+ASSERT BANK(HubLeadScore) == BANK(EndingLeadScore)
+ASSERT BANK(HubLeadScore) == BANK(EndingBassScore)
+ASSERT BANK(HubLeadScore) == BANK(HubMusicTickBanked)

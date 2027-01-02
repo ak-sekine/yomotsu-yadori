@@ -45,7 +45,7 @@ test: web
 
 obj/main.o: obj/prototype.inc include/floor-map.inc include/text-bank.inc include/runtime-render.inc include/runtime-route.inc include/hub-music.inc include/movement-sound.inc obj/hub_music_data.inc
 
-obj/hub_music_data.inc: tools/generate_hub_music.py
+obj/hub_music_data.inc: tools/generate_hub_music.py assets/ending_music.json
 	$(PYTHON) tools/generate_hub_music.py asm $@
 
 obj/prototype.inc: tools/generate_prototype.py tools/spirit_sprite.py tools/photo_art.py tools/runtime_projection.py tools/boundary_trim.py tools/stages.py tools/puzzles.py assets/prototype_glyphs.py $(wildcard assets/views/*.png)

@@ -13,6 +13,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const run=n=>{const end=emu._emulator_get_ticks_f64(e)+n*70224;for(let i=0;emu._emulator_get_ticks_f64(e)<end;i++){assert.ok(i<n*5+30);emu._emulator_run_until_f64(e,end)}};
  const get=(name,o=0)=>emu._emulator_read_mem(e,addr(name)+o);
  const ra=a=>emu._emulator_read_mem(e,a);
+ const set=(name,v)=>emu._emulator_write_mem(e,addr(name),v);
  const press=k=>{emu['_set_joyp_'+k](e,1);run(2);emu['_set_joyp_'+k](e,0);run(14);if(get('wMoveQueued')){for(let n=0;get('wMoveQueued');n++){assert.ok(n<120,'queued movement is accepted');run(1)}for(let n=0;get('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256)}}};
  const seq=(...keys)=>keys.forEach(press);
  const active=(want,native)=>assert.deepEqual([get('wHubWanted'),get('wHubNative')],[want,native]);
@@ -85,5 +86,30 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(ra(0xff12),0);assert.equal(ra(0xff17),0);
  seq('down','up');assert.equal(get('wMapRegion'),0);active(1,1);
  assert.equal(get('wHubHost'),0,'native music is never replaced by host audio');
- console.log('Title and hub BGM: native APU loops, title-to-intro switching, pause/area gating and closet playback verified');
+ // Simulate arrival at the already tested epilogue, to measure a full
+ // music loop without having to play all four wings in this timing test.
+ set('wState',6);set('wIntroPage',0);set('wDirty',1);run(45);
+ active(0,0);assert.equal(ra(0xff12),0);assert.equal(ra(0xff17),0);
+ press('A');run(45);assert.equal(get('wIntroPage'),1);active(3,3);
+ assert.ok(at('wHubLead')>addr('EndingLeadScore')&&at('wHubLead')<addr('EndingBassScore'));
+ assert.ok(at('wHubBass')>addr('EndingBassScore'));
+ const endingPhase=titlePose();
+ const endingFrames=Math.round(48*60/72*4194304/70224);
+ let endingLead=0,endingBass=0;
+ for(let n=0;n<endingFrames;n++){
+  run(1);active(3,3);
+  endingLead+=!!(ra(0xff26)&1);endingBass+=!!(ra(0xff26)&2);
+ }
+ assert.deepEqual(titlePose(),endingPhase,'all 16 bars loop in sync');
+ assert.ok(endingLead>900&&endingBass>650,'both ending pulse voices sound');
+ const beforeNurse=at('wHubLead');
+ press('B');run(15);assert.equal(get('wIntroPage'),2);active(3,3);
+ assert.notEqual(at('wHubLead'),addr('EndingLeadScore')+3,'nurse page does not restart playback');
+ assert.ok(at('wHubLead')>=beforeNurse || beforeNurse>addr('EndingBassScore')-12);
+ for(let pg=3;pg<=7;pg++){
+  press(pg%2?'A':'B');run(25);assert.equal(get('wIntroPage'),pg);active(3,3);
+ }
+ press('start');run(60);assert.equal(get('wIntroPage'),7);active(3,3);
+ assert.equal(get('wHubHost'),0);
+ console.log('Title, hub and ending BGM: native APU loops, title/introduction switching, pause/area/closet gating, silent blackout, continuous 16-bar ending verified');
 })().catch(e=>{console.error(e);process.exitCode=1});

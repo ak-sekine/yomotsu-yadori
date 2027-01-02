@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Two-voice mother-house and title scores for native DMG playback."""
+"""Two-voice mother-house, title and ending scores for native DMG playback."""
 import argparse
+import json
+from itertools import groupby
 from array import array
 from math import exp, pi, sin
 from pathlib import Path
@@ -92,6 +94,40 @@ def title_parts():
     return lead,bass
 
 
+# Ending: Oborozukiyo (1914), exact event data from the approved MIDI,
+# transcribed from Hiroshima University Library ID 4078, scan P007.
+# The original 48-quarter melody remains in its original register.
+ENDING_DATA = json.loads((Path(__file__).resolve().parents[1] /
+                          'assets/ending_music.json').read_text())
+ENDING_BEAT = 60 / ENDING_DATA['tempo_bpm']
+ENDING_PPQ = ENDING_DATA['ticks_per_quarter']
+ENDING_LOOP = ENDING_DATA['length_ticks'] / ENDING_PPQ
+
+
+def ending_parts():
+    ppq = ENDING_PPQ
+    lead = [(note, start/ppq, dur/ppq)
+            for note,start,dur,_ in ENDING_DATA['melody']]
+    # CH2 can play only one note at a time. Preserve the approved
+    # accompaniment's order: trim overlaps at the next attack, and
+    # arpeggiate the two simultaneous pairs instead of dropping a pitch.
+    groups = [list(g) for _,g in groupby(
+        ENDING_DATA['accompaniment'],key=lambda n:n[1])]
+    bass=[]
+    for i,g in enumerate(groups):
+        start = g[0][1]
+        limit = groups[i+1][0][1] if i+1<len(groups) else ENDING_DATA['length_ticks']
+        available = min(limit-start, max(n[2] for n in g))
+        for j,(note,_,dur,_) in enumerate(g):
+            on = start + round(j*available/len(g))
+            off = min(start+round((j+1)*available/len(g)),start+dur,limit)
+            if off>on:
+                # Very low roots are lifted an octave on the DMG speaker.
+                bass.append((note+12 if note<48 else note,on/ppq,(off-on)/ppq))
+    assert len(lead)==61 and len(bass)==51
+    return lead,bass
+
+
 def timed_rows(notes, beat=BEAT, loop=LOOP):
     last = 0
     for n, start, dur in notes:
@@ -117,6 +153,11 @@ def write_asm(path):
         rows=list(timed_rows(notes,TITLE_BEAT,TITLE_LOOP))
         assert all(0<dur<256 for dur,_,_ in rows)
         assert sum(dur for dur,_,_ in rows)==round(TITLE_LOOP*TITLE_BEAT*DMG_FPS)
+        out.extend([label+':',*(f'    db {t}, ${lo:02x}, ${hi:02x}' for t,lo,hi in rows),'    db 0'])
+    for label, notes in zip(('EndingLeadScore','EndingBassScore'),ending_parts()):
+        rows=list(timed_rows(notes,ENDING_BEAT,ENDING_LOOP))
+        assert all(0<dur<256 for dur,_,_ in rows)
+        assert sum(dur for dur,_,_ in rows)==round(ENDING_LOOP*ENDING_BEAT*DMG_FPS)
         out.extend([label+':',*(f'    db {t}, ${lo:02x}, ${hi:02x}' for t,lo,hi in rows),'    db 0'])
     path.write_text('\n'.join(out)+'\n')
 
