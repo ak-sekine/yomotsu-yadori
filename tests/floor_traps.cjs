@@ -22,7 +22,7 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
  const N=(addr('MapSightNeighbors')-addr('MapNeighbors'))/4;
  const local=c=>rom[off('DemoGlobalToLocal')+c];
  const results=[];
- const expected=[[],[],[],[64,225,236,241,267,274],[285,302]];
+ const expected=[[],[],[],[64,225,236,241,265,274],[285,302]];
  for(let r=0;r<5;r++){
   const base=off('MapData'+r),dst=addr('MapOverlay'),len=addr('MapOverlayEnd')-dst;
   const field=(name,i)=>rom[base+addr(name)-dst+i];

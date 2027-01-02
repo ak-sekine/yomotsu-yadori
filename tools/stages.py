@@ -337,7 +337,7 @@ SPAWNS = (255,5,10,16,95)
 # Loose floorboards in the exploration corridors only. These are not
 # blockers or doorways: every room remains reachable without stepping on
 # any of them, so players can learn and take a quieter detour.
-CREAKY_FLOORS = frozenset((64,225,236,241,267,274,285,302))
+CREAKY_FLOORS = frozenset((64,225,236,241,265,274,285,302))
 assert all(REGIONS[c] and c not in ROOM_SPECS and c not in STAGE_GATES
            for c in CREAKY_FLOORS)
 

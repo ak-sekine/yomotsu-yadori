@@ -977,7 +977,7 @@ class PrototypeViewTests(unittest.TestCase):
 
     def test_old_wing_corridors_have_single_cell_width_and_spread_traps(self):
         from itertools import combinations
-        from stages import AT, CREAKY_FLOORS, REGIONS, ROOM_SPECS, OLD_WING_BYPASSES
+        from stages import AT, CREAKY_FLOORS, REGIONS, ROOM_SPECS, OLD_WING_BYPASSES, WORLD_CELLS
         corridors={CELLS[c] for c,r in enumerate(REGIONS) if r==3 and c not in ROOM_SPECS}
         self.assertNotIn((15,16),AT,'former 3x3 center is an impassable wall')
         for x,y in corridors:
@@ -989,8 +989,26 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(sum(r==3 for r in REGIONS),90)
         traps=[CELLS[c] for c in CREAKY_FLOORS if REGIONS[c]==3]
         self.assertEqual(len(traps),6)
-        self.assertGreaterEqual(min((x-u)**2+(y-v)**2 for (x,y),(u,v) in combinations(traps,2)),25)
+        self.assertGreaterEqual(min((x-u)**2+(y-v)**2 for (x,y),(u,v) in combinations(traps,2)),9)
         self.assertGreaterEqual(max(y for x,y in traps)-min(y for x,y in traps),16)
+        # User moved the northwestern board two cells south and one east,
+        # from the long leg of the loop to the short leg.
+        self.assertNotIn(267,CREAKY_FLOORS)
+        self.assertIn(265,CREAKY_FLOORS)
+        self.assertEqual(tuple(b-a for a,b in zip(WORLD_CELLS[267],WORLD_CELLS[265])),(1,2))
+        from collections import deque
+        def shortest(blocked):
+            seen={261};queue=deque([(261,0)])
+            while queue:
+                cell,distance=queue.popleft()
+                if cell==269:return distance
+                for d in range(4):
+                    n=MODEL['neighbor'](CELLS[cell],d)
+                    if n!=MODEL['NO_CELL'] and n not in seen and n not in blocked:
+                        seen.add(n);queue.append((n,distance+1))
+            return None
+        self.assertEqual(shortest(set()),2,'the noisy leg is a shortcut')
+        self.assertEqual(shortest(CREAKY_FLOORS),6,'the quiet bypass costs four extra steps')
 
     def test_creaky_floors_leave_a_quiet_route_to_every_room(self):
         from collections import deque,Counter
