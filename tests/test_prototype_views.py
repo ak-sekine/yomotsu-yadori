@@ -157,7 +157,7 @@ class PrototypeViewTests(unittest.TestCase):
 
     def test_creaky_floor_hint_states_the_safe_next_step(self):
         self.assertEqual(MODEL['TEXT']['CreakFloor'],
-                         ('ゆかいたが ゆるんでいる。','はしを ふめば','おとを たてずに わたれそうだ。'))
+                         ('ゆかいたが ゆるんでいる。','そっと あるけば','おとを たてずに すすめそうだ。'))
 
     def test_baskets_distinguish_towel_soap_and_nonessential_objects(self):
         from puzzles import ROOM_TARGETS, TOOL_LABELS, EXCHANGES, CLUES
