@@ -256,6 +256,28 @@ def locked_slider(exterior=True):
     return im.load()
 
 
+def oil_jar_art():
+    # One photographic vessel from the left side of the atlas, with
+    # its attached cap and tap. No identifying mountain or wave mark.
+    art = photo('jars',(90,41)).crop((2,8,51,41)).resize((47,39),Image.Resampling.NEAREST)
+    im = Image.new('L',(60,44),1)
+    mask = Image.new('L',im.size,0)
+    silhouette = ((10,0),(35,0),(40,8),(46,16),(45,35),(39,38),(6,38),(0,33),(0,16),(6,8))
+    local_mask = Image.new('L',(47,39),0)
+    ImageDraw.Draw(local_mask).polygon(silhouette,fill=255)
+    im.paste(art,(0,5),local_mask)
+    mask.paste(local_mask,(0,5))
+    d = ImageDraw.Draw(im)
+    m = ImageDraw.Draw(mask)
+    for draw,fill,outline in ((d,2,3),(m,255,255)):
+        draw.rectangle((26,4,30,8),fill=fill,outline=outline)
+        draw.line((28,1,28,4),fill=outline,width=2)
+        draw.rectangle((43,30,55,35),fill=fill,outline=outline)
+        draw.rectangle((52,34,57,39),fill=fill,outline=outline)
+        draw.line((48,27,48,30),fill=outline,width=2)
+    return im,mask
+
+
 def wall_art(kind):
     if kind == 'lock-slider':
         return locked_slider(False)
@@ -282,6 +304,9 @@ def wall_art(kind):
         d.rectangle((89,45,93,49),fill=3)
         d.rectangle((97,45,100,50),fill=3)
         d.line((75,42,98,42),fill=1)
+    elif kind == 'jars':
+        art,mask = oil_jar_art()
+        im.paste(art,(40,19),mask)
     elif kind == 'closet':
         # The texture includes the raised sill, upper storage and the
         # opening in the lower doors. Geometry still comes from the map.
@@ -305,12 +330,6 @@ def wall_art(kind):
         d.line((63,y0+2,63,y1-2),fill=3)
         for cx in (x0+14,x1-14):
             d.ellipse((cx-3,29,cx+3,35),fill=3)
-    if kind == 'jars':
-        # The mountain/wave markings are a gameplay clue, not decoration.
-        d.rectangle((28,40,49,53),fill=1)
-        d.line(((31,49),(38,43),(45,49)),fill=3,width=2)
-        d.rectangle((77,40,99,53),fill=1)
-        d.line(((79,48),(84,45),(90,48),(95,45)),fill=3,width=2)
     return im.load()
 
 
@@ -694,36 +713,12 @@ def subject_art(subject):
         return im
     if subject in ('closet','shoji','notice'):
         return im
-    if ':' in subject:
-        kind,mark = subject.split(':',1)
-        if kind == 'jar':
-            # The photo-derived illustration contains two vessels; crop
-            # the actual selected vessel rather than showing both at once.
-            source=room_fixture('jars')
-            box=(2,8,51,44) if mark=='mountain' else (52,13,92,44)
-            art=source.crop(box).resize((47,39),Image.Resampling.NEAREST)
-            mask=Image.new('L',art.size,0)
-            ImageDraw.Draw(mask).polygon(((10,0),(35,0),(40,8),(46,16),(45,35),(39,38),(6,38),(0,33),(0,16),(6,8)),fill=255)
-            im.paste(art,(57,17),mask)
-        else:
-            place('lantern',(48,45),56)
-        dr = ImageDraw.Draw(im)
-        if kind == 'lantern':
-            dr.rectangle((73,31,89,43),fill=1,outline=3)
-            if mark == 'moon':
-                dr.ellipse((77,33,85,41),fill=3)
-                dr.ellipse((80,32,86,39),fill=1)
-            else:
-                dr.line(((81,33),(82,37),(86,37),(83,39),(84,42),(81,40),(78,42),(79,39),(76,37),(80,37),(81,33)),fill=3)
-        else:
-            if mark == 'mountain':
-                # The oil outlet and air inlet are attached to this very
-                # jar, not a second room's wall. Draw the cap and valve.
-                dr.rectangle((83,16,87,20),fill=2,outline=3)
-                dr.line((85,13,85,16),fill=3,width=2)
-                dr.rectangle((100,42,112,47),fill=2,outline=3)
-                dr.rectangle((109,46,114,51),fill=1,outline=3)
-                dr.line((105,39,105,42),fill=3,width=2)
+    if subject == 'oil-jar':
+        art,mask = oil_jar_art()
+        im.paste(art,((VIEW_WIDTH-art.width)//2,56-art.height),mask)
+        return im
+    if subject == 'ritual-lantern':
+        place('lantern',(48,45),56)
         return im
     art = room_fixture(subject)
     im.paste(art.resize((60,38),Image.Resampling.NEAREST),(50,18))
@@ -1291,7 +1286,7 @@ def generate(out):
         guest = next(art for label,_,art in ROOM_TARGETS[room] if label=='きゃく')
         numbered_subjects[f'ExchangeThanks{i}'] = (room,guest)
     choices['MatchShelfCovered'] = choices['Inspect4'][:-1]
-    choices['LanternCabinetClosed'] = choices['Inspect15'][:2]
+    choices['LanternCabinetClosed'] = choices['Inspect15'][:3]
     tool_rows = {f'ToolRow{i}': (' '+label,) for i,label in enumerate(TOOL_LABELS)}
     floor_names=floor_map_names()
     floor_labels=list(dict.fromkeys(('',*floor_names.values())))

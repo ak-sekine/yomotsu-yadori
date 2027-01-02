@@ -1250,10 +1250,24 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(ROOM_TARGETS[15],(
             ('とだな','InspectLanternCabinet','locked-cabinet'),
             ('つくえ','Desk','desk'),
-            ('つきの とうろう','GiveLantern','lantern:moon'),
-            ('ほしの とうろう','InspectStarLantern','lantern:star')))
+            ('かけじく','Scroll','notice'),
+            ('とうろう','GiveLantern','ritual-lantern')))
         self.assertEqual(CLUES['CabinetLocked'],('とだなには','かぎが かかっている。'))
-        self.assertIn('なかに とうろうが ふたつ ある。',CLUES['CabinetOpened'])
+        self.assertIn('なかに とうろうが ある。',CLUES['CabinetOpened'])
+        self.assertEqual(ROOM_TARGETS[8],(
+            ('かめ','GiveOil','oil-jar'),('たな','Shelf','shelf'),
+            ('あかり','Lamp','lantern'),('おぼん','Tray','tray')))
+        self.assertNotIn('WrongLantern',CLUES)
+        self.assertNotIn('WrongOil',MODEL['TEXT'])
+        self.assertNotIn('LanternClue',CLUES)
+        self.assertNotIn('PipeClue',CLUES)
+        self.assertNotIn('RinseClue',CLUES)
+        self.assertEqual(ROOM_TARGETS[6][1],('しょうじ','Screen','shoji'))
+        self.assertEqual(ROOM_TARGETS[10][0],('たな','Shelf','shelf'))
+        for subject in ('oil-jar','ritual-lantern'):
+            art=MODEL['inspection_window'](subject)
+            self.assertEqual(art.size,(160,64))
+            self.assertEqual(set(art.getdata()),{0,1,2,3})
 
     def test_inspection_targets_are_furnishings_not_discovered_notes(self):
         from puzzles import ROOM_TARGETS, CLUES

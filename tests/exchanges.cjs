@@ -341,6 +341,9 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  assert.equal(get('wExchangeRewards')&4,0);assert.equal(get('wExchangeUnlocked')&4,4);
  puzzle(9,0,0);inspect(9,0);use(10,5,2);cancelIfFirst();option(0);inspect(7,3);
  use(localId(216),7,0);assert.equal(get('wSupplies')&1,1,'guest does not take the essential towel');
+ // Oil storage has one vessel, followed by ordinary furnishings.
+ place(8);seq('A','A');run(24);assertPanel('Inspect8',0);
+ press('down');press('A');run(24);assertPanel('Shelf');
  puzzle(8,0,0);use(8,7,0);puzzle(8,0,0);use(8,5,0);assert.equal(get('wInventory'),3);
 
  returnHub(localId(319),0,3);enter(3,85,3,3);
@@ -359,11 +362,12 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   assert.equal(get('wMechanisms')&0x84,0x80,'diary preserves the uncut wick');
  }
  use(14,6,1);assertPanel('WickReady');assert.equal(get('wMechanisms')&0x84,4);
- // Only the cupboard and the desk are available before unlocking it;
- // the hidden lanterns cannot even be selected as tool targets.
+ // Only visible furnishings are selectable before unlocking; the
+ // single lantern is revealed after using the store key.
  place(15);seq('A','A');run(24);assertPanel('LanternCabinetClosed',0);
  press('down');run(20);assertPanel('LanternCabinetClosed',1);
- press('down');run(20);assert.equal(get('wCursor'),0,'only two choices before unlocking');
+ press('down');run(20);assertPanel('LanternCabinetClosed',2);
+ press('down');run(20);assert.equal(get('wCursor'),0,'only three choices before unlocking');
  press('A');run(24);assertPanel('CabinetLocked');
  assert.equal(get('wRoomSubject'),1,'locked cupboard is the displayed object');
  assert.equal(get('wBolt'),0,'inspection alone does not unlock it');
@@ -373,10 +377,11 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  seq('A','A');run(24);assertPanel('Inspect15',0);
  press('down');press('down');press('down');run(24);
  assertPanel('Inspect15',3);
- press('A');run(24);assertPanel('WrongLantern');
- assert.equal(get('wRoomSubject'),4,'the star lantern is now selectable and drawn');
+ press('B');press('B');
+ inspect(15,2);assertPanel('Scroll');
  inspect(15,0);assertPanel('CabinetAlreadyOpen');
- puzzle(15,2,0);use(15,6,2);assert.equal(get('wInventory'),7);
+ puzzle(15,3,0);assert.equal(get('wRoomSubject'),4,'the one lantern is drawn');
+ use(15,6,3);assert.equal(get('wInventory'),7);
 
  returnHub(localId(320),0,7);enter(4,86,2,7);
  lorePanel(312,1,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');

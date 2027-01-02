@@ -456,7 +456,7 @@ TEXT = {
     'GuestOld': ('「かわの むこうに なにが',' あるのか わからない。',' それでも ふねを まつんだ」'),
     'KitchenNote': (' だいどころの メモ',),
     'Bottle': (' あきびん',),
-    'Oil': (' やまの しるしの かめ',' なみの しるしの かめ'),
+    'Oil': (' かめ',),
     'OldNote': (' くらの ふだ',),
     'Bolt': (' かけがね',),
     'Lantern': (' とうろう',),
@@ -474,13 +474,12 @@ TEXT = {
     'MatchUnlocked': ('かぎで しまの はこを あけた。','なかに なにか みえる。','もういちど しらべてみよう。',),
     'MatchLocked': ('しまの はこには','かぎが かかっている。','ふういんされているようだ。',),
     'GotMatch': ('マッチを とった。','おもやへ もちかえろう。',),
-    'ReadKitchen': ('つくえの なかに メモが ある。','「あぶらは やまの しるし。',' なみの かめには みず。',' びんは なかほどの ものおきに」',),
+    'ReadKitchen': ('つくえの なかに メモが ある。','「とうゆを くむ びんは',' ものおきに ある」',),
     'GotBottle': ('とだなの なかに','あきびんが あった。','びんを とった。',),
     'NeedBottle': ('あぶらを いれる','あきびんが ひつようだ。',),
     'OilValve': (' あぶらの せん',),
     'ValveOpen': ('あぶらの せんを ひらいた。',),
     'NeedValve': ('かめの あぶらの せんが','しまっている。',),
-    'WrongOil': ('かめの なかみは みずだ。',),
     'GotOil': ('あぶらを びんに いれた。','おもやへ もちかえろう。',),
     'ReadOld': ('かけじくの うらに メモが ある。','「くらの かぎは かわぞいの',' どうぐべやの とだなへ。',' しんは 17ばんの きゃくしつ」',),
     'BoltOpen': ('かけがねを はずした。','とうろうの くらが ひらいた。',),
@@ -563,6 +562,6 @@ def floor_map_names():
 
 # Resolve the bottle clue from its actual room number, including after renumbering.
 _bottle_room = floor_map_names()[9].split()[-1]
-TEXT['ReadKitchen'] = (*TEXT['ReadKitchen'][:3], f' びんは {_bottle_room}ばんの ものおきに」')
+TEXT['ReadKitchen'] = (*TEXT['ReadKitchen'][:2], f' {_bottle_room}ばんの ものおきに」')
 
 TEXT['ReadOld'] = (*TEXT['ReadOld'][:3], f' しんは {floor_map_names()[16].split()[-1]}ばんの きゃくしつ」')

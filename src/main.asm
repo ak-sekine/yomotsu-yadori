@@ -2095,11 +2095,6 @@ LanternBehindDoor:
     ld a,1 ; cabinet is the first target in both states
     ld [wRoomSubject],a
     jp HintLanternBehindDoor
-InspectStarLantern:
-    ld a,[wBolt]
-    and a
-    jp z,LanternBehindDoor
-    jp HintWrongLantern
 TakeDrawerKey:
     ld b,0
     ld hl,DemoTextDrawerKeyFound
@@ -2193,9 +2188,6 @@ HintHaveItem:
 HintMissingBottle:
     ld hl,DemoTextNeedBottle
     jp ShowHint
-WrongOil:
-    ld hl,DemoTextWrongOil
-    jp ShowHint
 HideInCloset:
     ; Taking cover turns the player to look out of this closet. The
     ; heading survives emerging and drives both the compass and the orb.
@@ -2246,10 +2238,10 @@ MenuDefinitions:
     DEF MENU_MATCH_COVERED EQU 1+(@-MenuDefinitions)/16
     menu_record DemoTextMatchShelfCovered, 3, InspectMatchShelf, HintDesk, InspectResident
     menu_record DemoTextKitchenNote, 1, ReadKitchen, 0, 0
-    menu_record DemoTextOil, 2, GiveOil, WrongOil, 0
+    menu_record DemoTextOil, 1, GiveOil, 0, 0
     menu_record DemoTextOldNote, 1, ReadOld, 0, 0
     menu_record DemoTextBolt, 1, OpenBolt, 0, 0
-    menu_record DemoTextLanternCabinetClosed, 2, InspectLanternCabinet, HintDesk, 0
+    menu_record DemoTextLanternCabinetClosed, 3, InspectLanternCabinet, HintDesk, HintScroll
     menu_record DemoTextBottle, 1, TakeBottle, 0, 0
     menu_record DemoTextGuest, 1, InspectResident, 0, 0
     menu_record DemoTextInspect4, 4, InspectMatchShelf, HintDesk, InspectResident, GiveMatch
