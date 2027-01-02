@@ -333,7 +333,9 @@ PORTALS = {}
 for home,stage,need in GATES:
     PORTALS[home] = (*stage,need)
     PORTALS[stage] = (*home,0)
-SPAWNS = (255,5,10,16,95)
+# Start the farewell patrol beyond the entry corridor: a player at
+# the gate should have time to take bearings before the ghost approaches.
+SPAWNS = (255,5,10,16,293)
 # Loose floorboards in the exploration corridors only. These are not
 # blockers or doorways: every room remains reachable without stepping on
 # any of them, so players can learn and take a quieter detour.

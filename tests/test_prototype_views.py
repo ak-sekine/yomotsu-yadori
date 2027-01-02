@@ -941,6 +941,19 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(MODEL['next_step'](cell,other),MODEL['NO_CELL'])
         self.assertEqual({c for c in PROPS if region[c]==0},{81})
         self.assertEqual(MODEL['SPAWNS'][0],255)
+        # All initial ghosts have separation from the actual arrival
+        # tile; the final wing's former spawn was exactly one step away.
+        from stages import SPAWNS, WORLD_CELLS
+        for wing, (_, (gate, _), _) in enumerate(GATES,1):
+            spawn=SPAWNS[wing]
+            gx,gy=WORLD_CELLS[gate]
+            sx,sy=WORLD_CELLS[spawn]
+            self.assertEqual(region[spawn],wing)
+            self.assertGreater((sx-gx)**2+(sy-gy)**2,36)
+            self.assertIsNotNone(path_between(gate,spawn,wing))
+        self.assertEqual(SPAWNS[4],293)
+        self.assertGreaterEqual(len(path_between(GATES[3][1][0],SPAWNS[4],4))-1,10)
+
         for room in (102,103):
             entry=AT[MODEL['ROOM_SPECS'][room][0]]
             self.assertEqual(region[room],0)

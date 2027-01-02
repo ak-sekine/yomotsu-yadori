@@ -61,6 +61,17 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   assert.equal(get('wLocation'),localId(317+region),'enter at the outer edge of that stage');
   assert.equal((get('wFacing')+[0,2,3,1,0][region])%4,direction,'world heading is continuous entering the wing');
   assert.equal(get('wGhostCount'),1);
+  // Check the real patrol before disabling it for the puzzle route.
+  if(region===4){
+   assert.equal(get('wEnemy'),localId(293),'ghost begins in the deep farewell corridor');
+   for(let n=0;get('wDirty')||get('wRuntimePending')||get('wDrawRow')!==18;n++){
+    assert.ok(n<80,'entry view finishes rendering');run(1);
+   }
+   assert.equal(get('wState'),0,'no immediate pursuit');
+   assert.equal(get('wGhostMode'),1,'initial ghost is patrolling');
+   assert.equal(get('wGhostWarn'),0,'no immediate discovery');
+   assert.equal(get('wSpiritActive'),0,'ghost is not visible at the entry');
+  }
   noGhosts();
  };
  const returnHub=(exit,direction,required)=>{
