@@ -165,7 +165,6 @@ wGhostRng:: ds 1
 wGhostSearchCount:: ds 1
 wGhostSearch:: ds GHOST_SEARCH_CAPACITY ; swap-remove candidates, no repeated checks
 wGhostWarn:: ds 1
-wNoiseRoom:: ds 1
 wGhostActiveEnd::
 DEF GHOST_RECORD_SIZE EQU wGhostActiveEnd-wGhostActive
 wGhostSecond::
@@ -178,7 +177,6 @@ wGhostRng2:: ds 1
 wGhostSearchCount2:: ds 1
 wGhostSearch2:: ds GHOST_SEARCH_CAPACITY
 wGhostWarn2:: ds 1
-wNoiseRoom2:: ds 1
 ASSERT @-wGhostSecond == GHOST_RECORD_SIZE
 wHasCrystal:: ds 1
 wCrystalFrame:: ds 1 ; elapsed frames within the current half-cycle
@@ -2426,15 +2424,6 @@ PuzzleDoneText:
 ; Choose an unlocked room other than the current tile. The LFSR seed comes
 ; from the hardware divider when the player starts/retries.
 NewPatrolGoal:
-    ld d,$ff
-    ld a,[wGhostMode]
-    cp GHOST_LISTEN_WAIT
-    jr nz,.resume
-    ; The first patrol leg leads away, not straight into the room that
-    ; this distant noise was explicitly too faint to pinpoint.
-    ld a,[wNoiseRoom]
-    ld d,a
-.resume:
     ld a,GHOST_PATROL
     ld [wGhostMode],a
     ld a,[wState]
@@ -2448,8 +2437,6 @@ NewPatrolGoal:
     ld hl,MapPatrolList
     call OffsetHL
     ld a,[hl]
-    cp d
-    jr z,.choose
     ld b,a
     ld a,[wEnemy]
     cp b
@@ -2516,31 +2503,13 @@ GhostHearActionBanked:
     ret nz
     call RoomExitDirection
     jr nz,.room
-    ; A creaky corridor step (action 4) always makes a loud sound.
-    ; Its source is the actual floor tile, not a room entrance.
+    ; Creaky floor steps always make a loud sound. Normal corridor
+    ; actions are quiet, while room actions use their existing roll.
     ld a,[wActionNoise]
     cp 4
     ret nz
-    ld a,[wLocation]
-    ld b,a
     jr .distanceStart
 .room:
-    ; B = the room's only adjacent corridor/doorway tile.
-    ld e,a
-    ld a,[wLocation]
-    ld l,a
-    ld h,0
-    add hl,hl
-    add hl,hl
-    ld bc,MapNeighbors
-    add hl,bc
-    ld a,e
-    call OffsetHL
-    ld b,[hl]
-    ld a,b
-    cp $ff
-    ret z
-    ; Loud physical actions are heard reliably within the same path range.
     ld a,[wActionNoise]
     cp 3
     jr z,.distanceStart
@@ -2548,35 +2517,29 @@ GhostHearActionBanked:
     cp NOISE_CHANCE_LIMIT
     ret nc
 .distanceStart:
-    ; Distance is Euclidean, like the crystal and heartbeat. Retain the
-    ; doorway for a distant investigation; only the hearing radius changes.
-    push bc
+    ; Distance and destination both use the exact sound source, whether
+    ; a corridor tile or a room. There is no doorway-only detour.
     ld a,[wEnemy]
     call SquaredEnemyDistance
-    pop bc
     ; Hearing and heartbeat always use the same outer radius.
     cp HEARTBEAT_RANGE * HEARTBEAT_RANGE + 1
     ret nc
     push af
     ld a,NOISE_NOTICE_FRAMES
     ld [wNoiseNotice],a
+    ld a,[wLocation]
+    ld [wGhostGoal],a
     pop af
     cp NOISE_NEAR_RANGE * NOISE_NEAR_RANGE + 1
     jr nc,.investigate
-    ; The room was pinpointed, not visually tracked. Keep this position
-    ; while the player has the same warning window as a sighting.
-    ld a,[wLocation]
-    ld [wGhostGoal],a
+    ; Nearby noise retains the last-known position pursuit and warning.
+    ; Distant noise goes to the same fixed source at patrol speed.
     ld a,GHOST_LAST
     ld [wGhostMode],a
     ld a,ST_CHASE
     ld [wState],a
     jp GhostAlert
 .investigate:
-    ld a,[wLocation]
-    ld [wNoiseRoom],a
-    ld a,b
-    ld [wGhostGoal],a
     ld a,GHOST_LISTEN
     ld [wGhostMode],a
     ld a,PATROL_STEP_FRAMES

@@ -853,26 +853,55 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   setVal('wGhostRng',2);
   inspect(0);
   assert.equal(val('wGhostMode'),5,'a heard action within five straight-line tiles attracts the patrol');
-  assert.equal(val('wGhostGoal'),2,'distant hearing targets the corridor, never the room');
+  assert.equal(val('wGhostGoal'),1,'distant hearing targets the sound source inside the room');
   assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
   assert.equal(val('wGhostWarn'),0);
   assert.equal(val('wState'),0);
   for (const expected of [40,39,38,2]) {
     run(val('wTimer'));
     assert.equal(val('wEnemy'),expected);
+    assert.equal(val('wGhostGoal'),1,'the source remains the destination, including at the doorway');
   }
-  assert.equal(val('wGhostMode'),6,'the ghost listens at the doorway before giving up');
+  assert.equal(val('wGhostMode'),5,'the ghost does not stop to listen at the entrance');
   assert.equal(val('wNoiseNotice'),0); noiseNoticeShows(false);
   run(val('wTimer')-1);
-  assert.equal(val('wEnemy'),2,'the ghost waits outside the room');
-  const noiseIndex=Array.from({length:mapByte('MapPatrolCount',0)},(_,i)=>mapByte('MapPatrolList',i)).indexOf(1);
-  assert.ok(noiseIndex>=0);
-  setVal('wGhostRng',noiseIndex ? 2*noiseIndex : 113); // first roll targets the noisy room
-  run(2);
-  assert.equal(val('wGhostMode'),1,'distant sound alone cannot enter the room');
-  assert.notEqual(val('wGhostGoal'),1,'the first patrol leg leads away from the noisy room');
   assert.equal(val('wEnemy'),2);
-  assert.equal(val('wState'),0);
+  run(2);
+  assert.equal(val('wEnemy'),1,'the ghost enters the noisy room');
+  assert.equal(val('wState'),5,'remaining unhidden in the noisy room leads to capture');
+
+  // A distant noise also reaches a room with a closet. Taking cover
+  // does not change the original sound source, but prevents capture.
+  setupGhost(0,41,1,40,245);
+  setVal('wGhostRng',2);
+  inspect(1);
+  assert.equal(val('wGhostMode'),5);
+  assert.equal(val('wGhostGoal'),0);
+  keys('A','A','A');
+  assert.equal(val('wState'),3,'player hides using the real closet command');
+  for(let n=0;val('wEnemy')!==0;n++){
+    assert.ok(n<10,'ghost reaches the original source');
+    run(val('wTimer'));
+    assert.equal(val('wGhostGoal'),0);
+  }
+  assert.equal(val('wGhostMode'),6,'the ghost listens at the sound source');
+  assert.equal(val('wState'),3,'the ghost cannot catch a hidden player');
+  run(val('wTimer')-1);
+  assert.equal(val('wEnemy'),0);
+  run(2);
+  assert.equal(val('wGhostMode'),1,'normal patrol resumes');
+  assert.notEqual(val('wGhostGoal'),0,'the next patrol excludes its current room');
+
+  // A later movement does not move the sound source. A ghost that
+  // cannot see the player continues toward the recorded room.
+  setupGhost(1,121,1,40,245);
+  setVal('wGhostRng',2);
+  inspect(0);
+  assert.equal(val('wGhostGoal'),1);
+  face(roomExit(1));press('up');
+  assert.equal(val('wLocation'),2,'player leaves the noisy room');
+  assert.equal(val('wGhostMode'),5,'the distant ghost still investigates');
+  assert.equal(val('wGhostGoal'),1,'investigation does not follow the moving player');
 
   // A wall can make the shortest walking route longer than the sound radius.
   setupGhost(1,104,1,40,245);
@@ -884,22 +913,22 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   setVal('wGhostRng',2);
   inspect(0);
   assert.equal(val('wGhostMode'),5,'six walking tiles but sqrt(20) straight-line tiles attracts');
-  assert.equal(val('wGhostGoal'),2);
+  assert.equal(val('wGhostGoal'),1);
   setupGhost(1,26,1,40,245);
   setVal('wGhostRng',2);
   inspect(0);
   assert.equal(val('wGhostMode'),5,'exactly five straight-line tiles attracts even across the courtyard');
-  assert.equal(val('wGhostGoal'),2);
+  assert.equal(val('wGhostGoal'),1);
   setupGhost(1,25,1,40,245);
   setVal('wGhostRng',2);
   inspect(0);
   assert.equal(val('wGhostMode'),5,'sqrt(26) tiles is inside the shared heartbeat and hearing radius');
-  assert.equal(val('wGhostGoal'),2);
+  assert.equal(val('wGhostGoal'),1);
   setupGhost(1,121,1,40,245);
   setVal('wGhostRng',2);
   inspect(0);
   assert.equal(val('wGhostMode'),5,'exactly six straight-line tiles attracts');
-  assert.equal(val('wGhostGoal'),2);
+  assert.equal(val('wGhostGoal'),1);
   setupGhost(1,120,1,40,245);
   setVal('wGhostRng',2);
   inspect(0);
@@ -1827,7 +1856,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wInventory'),0,'a wrong combination never grants the match');
     if (mode===3) assert.equal(val('wGhostWarn'),1,'nearby hearing warns on wrong use too');
     if (mode===5) {
-      assert.equal(val('wGhostGoal'),localId(153),'distant hearing only targets the doorway');
+      assert.equal(val('wGhostGoal'),localId(4),'wrong use targets the room where the sound was made');
       assert.equal(val('wGhostWarn'),0);
     }
   }
@@ -1871,6 +1900,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wGhostMode'),1,'reading the warning does not shove the shelf');
     press('A'); run(6);
     assert.equal(val('wGhostMode'),mode,'confirmed loud push is heard despite a missed ordinary roll');
+    assert.equal(val('wGhostGoal'),localId(4),'loud push targets the sound source');
     assert.ok(val('wNoiseNotice')>0); noiseNoticeShows(true);
     assert.equal(read(symbol('wPuzzleBits')+2)&6,2);
     assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'physical puzzle noise is simulated, not an audible static effect');
@@ -1914,6 +1944,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wPuzzleMenuId'),5);
   press('A');run(6);
   assert.deepEqual([val('wGhostMode'),val('wGhostMode2')],[3,5],'executed loud action alerts both ghosts');
+  assert.deepEqual([val('wGhostGoal'),val('wGhostGoal2')],[localId(13),localId(13)],'both hearing ghosts target the same sound source');
   assert.ok(val('wNoiseNotice')>0);
   setVal('wPuzzleBits',oldBits);setVal('wMechanisms',oldMechanisms);
   // Kitchen: the stuck bottle cupboard, rinsing the bottle, and

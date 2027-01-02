@@ -1017,6 +1017,12 @@ class PrototypeViewTests(unittest.TestCase):
                     self.assertLess(z,3+MODEL['CAMERA_BACK'])
                     self.assertLess(abs((2*64+1-160)*z/MODEL['PROJECTION']),1)
         
+    def test_hub_noise_clue_describes_the_actual_sound_source(self):
+        from puzzles import CLUES
+        self.assertEqual(CLUES['HubNoiseClue'],
+                         ('つくえの なかに メモが ある。','「おとを きかれると',
+                          ' あくりょうは おとの した',' ばしょまで やってくる」'))
+
     def test_hub_has_no_optional_worldbuilding_notes(self):
         from stages import REGIONS
         from puzzles import ROOM_TARGETS
