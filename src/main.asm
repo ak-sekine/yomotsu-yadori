@@ -2886,16 +2886,20 @@ HiddenInput:
     call AnyGhostChasing
     jr z,.quiet
     ld a,ST_CHASE
-    ld hl,DemoTextRecoveredSearching
     jr .resume
 .quiet:
     xor a ; ST_EXPLORE
-    ld hl,DemoTextRecovered
 .resume:
     ld [wState],a
+    ; Return immediately to the normal room view. Do not require a
+    ; second acknowledgment before the player can move away.
+    xor a
+    ld [wHint],a
+    ld [wHint+1],a
+    ld [wHintWait],a
     ld a,1
     ld [wShowArrival],a
-    jp ShowHint
+    jp Refresh
 
 ; Native DMG noise cues. The original footfall is now the first
 ; heartbeat strike. The second is the same two-part cue, slightly quieter.

@@ -1522,7 +1522,9 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   setVal('wTimer',120);
   press('A'); run(24);
   assert.equal(val('wState'),2);
-  panelShows('RecoveredSearching');
+  assert.equal(val('wMenu'),0);
+  assert.equal(val('wHint')|read(symbol('wHint')+1),0,'leaving during a search requires no acknowledgment');
+  panelShows('Arrival'+globalId(val('wLocation')));
   assert.equal(val('wFacing'),3,'emerging faces the doorway, away from the closet');
   compassShows(3);
   keys('A'); run(24); panelShows('RoomCommands',0);
@@ -1628,7 +1630,12 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   panelShows('Hidden'); verifyCrystal();
   press('A'); run(24);
   assert.equal(val('wState'),0,'the player decides when to come out during patrol');
-  panelShows('Recovered');
+  assert.equal(val('wMenu'),0);
+  assert.equal(val('wHint')|read(symbol('wHint')+1),0,'leaving during patrol requires no acknowledgment');
+  panelShows('Arrival'+globalId(val('wLocation')));
+  const exitTarget=mapByte('MapNeighbors',4*val('wLocation')+val('wFacing'));
+  pressRaw('up');run(24);
+  assert.equal(val('wLocation'),exitTarget,'can move immediately after emerging');
 
   // The crystal shows BOTH directions; overlapping signals are an OR
   // of the two independent brightness phases, not nearest-only priority.
@@ -2043,6 +2050,9 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   check(102,3); panelShows('HubCrystalClue');
   check(102,0); assert.equal(val('wState'),3); assert.equal(val('wGhostMode'),0);
   press('A'); run(24); assert.equal(val('wState'),0);
+  assert.equal(val('wHint')|read(symbol('wHint')+1),0);
+  assert.equal(val('wMenu'),0);
+  panelShows('Arrival102');
   hubRoute(103); check(103,1); panelShows('GuestHubNoise'); verifyView();
   check(103,2); panelShows('HubNoiseClue');
   check(103,3); panelShows('HubWarningClue');

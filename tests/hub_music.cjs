@@ -57,8 +57,9 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.ok(at('wHubLead')>=beforeExit,'emerging must not restart music');
  // Leave the guest room, cross the central junction, then walk the
  // full north passage to the relocated guest-wing entrance.
- for(let n=0;get('wHintWait');n++){assert.ok(n<120);run(1)}
- seq('B','B','up','left','up','left','up','up','up','up');
+ assert.equal(get('wHint')|get('wHint',1),0,'emerging requires no acknowledgment');
+ assert.equal(get('wMenu'),0);
+ seq('up','left','up','left','up','up','up','up');
  assert.equal(get('wLocation'),82,'north gate at the outer edge of the hub');
  press('up');
  assert.equal(get('wMapRegion'),1);active(0,0);
