@@ -25,7 +25,7 @@ DEF MENU_KITCHENNOTE EQU 8
 DEF MENU_OIL EQU 9
 DEF MENU_OLDNOTE EQU 10
 DEF MENU_BOLT EQU 11
-DEF MENU_LANTERN EQU 12
+DEF MENU_LANTERN_CLOSED EQU 12
 DEF MENU_BOTTLE EQU 13
 DEF MENU_GUEST EQU 14
 DEF MENU_LAUNDRY_GUEST EQU 15
@@ -2095,7 +2095,7 @@ UseStoreKey:
     ld [wBolt],a
     jp HintCabinetOpened
 LanternBehindDoor:
-    ld a,3
+    ld a,1 ; cabinet is the first target in both states
     ld [wRoomSubject],a
     jp HintLanternBehindDoor
 InspectStarLantern:
@@ -2236,7 +2236,7 @@ MenuDefinitions:
     menu_record DemoTextOil, 2, GiveOil, WrongOil, 0
     menu_record DemoTextOldNote, 1, ReadOld, 0, 0
     menu_record DemoTextBolt, 1, OpenBolt, 0, 0
-    menu_record DemoTextLantern, 1, GiveLantern, 0, 0
+    menu_record DemoTextLanternCabinetClosed, 2, InspectLanternCabinet, HintDesk, 0
     menu_record DemoTextBottle, 1, TakeBottle, 0, 0
     menu_record DemoTextGuest, 1, InspectResident, 0, 0
     menu_record DemoTextInspect4, 4, InspectMatchShelf, HintDesk, InspectResident, GiveMatch
@@ -4413,20 +4413,21 @@ CopyRows:
     jp nz, CopyRows
     ret
 
-INCLUDE "runtime-render.inc"
-INCLUDE "runtime-route.inc"
-
-INCLUDE "prototype.inc"
-
-INCLUDE "hub-music.inc"
-
-; Keep short fixed-bank lookups between the diary metadata and header.
-SECTION "Refuge and shelf lookups", ROM0[$006d]
+; Dynamic room target selection; same record for inspection and tool use.
 RoomTargetMenu:
     ld a,[wLocation]
     ld hl,MapLocationTargets
     call OffsetHL
     ld a,[hl]
+    cp MENU_INSPECT_15
+    jr nz,.matchShelf
+    ld a,[wBolt]
+    and a
+    ld a,MENU_LANTERN_CLOSED
+    ret z
+    ld a,MENU_INSPECT_15
+    ret
+.matchShelf:
     cp MENU_INSPECT_4
     ret nz
     call CheckMatchShelf
@@ -4435,6 +4436,16 @@ RoomTargetMenu:
     ld a,MENU_INSPECT_4
     ret
 
+
+INCLUDE "runtime-render.inc"
+INCLUDE "runtime-route.inc"
+
+INCLUDE "prototype.inc"
+
+INCLUDE "hub-music.inc"
+
+; Keep short fixed-bank lookups between the diary metadata and header.
+SECTION "Refuge lookups", ROM0[$006d]
 FacingLockedRefuge:
     call PoseIndex
     ld de,MapNeighbors

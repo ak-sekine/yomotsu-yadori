@@ -1290,6 +1290,7 @@ def generate(out):
         guest = next(art for label,_,art in ROOM_TARGETS[room] if label=='きゃく')
         numbered_subjects[f'ExchangeThanks{i}'] = (room,guest)
     choices['MatchShelfCovered'] = choices['Inspect4'][:-1]
+    choices['LanternCabinetClosed'] = choices['Inspect15'][:2]
     tool_rows = {f'ToolRow{i}': (' '+label,) for i,label in enumerate(TOOL_LABELS)}
     floor_names=floor_map_names()
     floor_labels=list(dict.fromkeys(('',*floor_names.values())))

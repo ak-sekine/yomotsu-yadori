@@ -116,7 +116,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   inspect(c,0);assertPanel('ExchangeDone'+i);
  };
  const verifyClosets=process.argv.includes('--closets');
- const assertPanel=name=>{
+ const assertPanel=(name,cursor=null)=>{
   const read=a=>emu._emulator_read_mem(e,a);
   for(let guard=0;read(0xff44)<148||read(0xff44)>151;guard++){
    assert.ok(guard<310,'LCD reaches mid-VBlank');
@@ -125,6 +125,11 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   const map=(read(0xff40)&8)?0x9c00:0x9800;
   const actual=Buffer.from(Array.from({length:200},(_,i)=>read(map+(8+Math.floor(i/20))*32+i%20)));
   const expect=decoder.panel(name);if(get('wPopupFlag'))for(let n=0;n<expect.length;n++)if(expect[n]<10)expect[n]+=get('wPopupOutside');
+  if(cursor!==null){
+   const n=(2+cursor*2)*20+1;
+   assert.notEqual(actual[n],expect[n],'selection marker is visible');
+   actual[n]=expect[n];
+  }
   assert.deepEqual(actual,expect,name+' displayed after the actual action');
  };
  const lorePanel=(global,target,name,includeOptional=false)=>{
@@ -301,7 +306,24 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  place(localId(24));place(13);
  puzzle(13,0,0);inspect(13,0);
  inspect(14,1);
- use(15,10,2);puzzle(15,0,0);use(15,6,0);assert.equal(get('wInventory'),7);
+ // Only the cupboard and the desk are available before unlocking it;
+ // the hidden lanterns cannot even be selected as tool targets.
+ place(15);seq('A','A');run(24);assertPanel('LanternCabinetClosed',0);
+ press('down');run(20);assertPanel('LanternCabinetClosed',1);
+ press('down');run(20);assert.equal(get('wCursor'),0,'only two choices before unlocking');
+ press('A');run(24);assertPanel('CabinetLocked');
+ assert.equal(get('wRoomSubject'),1,'locked cupboard is the displayed object');
+ assert.equal(get('wBolt'),0,'inspection alone does not unlock it');
+ use(15,10,0,()=>assertPanel('LanternCabinetClosed',0));
+ assert.equal(get('wBolt'),1);assertPanel('CabinetOpened');
+ assert.equal(get('wRoomSubject'),1,'using the store key shows the cupboard');
+ seq('A','A');run(24);assertPanel('Inspect15',0);
+ press('down');press('down');press('down');run(24);
+ assertPanel('Inspect15',3);
+ press('A');run(24);assertPanel('WrongLantern');
+ assert.equal(get('wRoomSubject'),4,'the star lantern is now selectable and drawn');
+ inspect(15,0);assertPanel('CabinetAlreadyOpen');
+ puzzle(15,2,0);use(15,6,2);assert.equal(get('wInventory'),7);
 
  returnHub(localId(320),0,7);enter(4,86,2,7);
  lorePanel(312,1,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');

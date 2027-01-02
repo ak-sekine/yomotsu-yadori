@@ -1230,6 +1230,16 @@ class PrototypeViewTests(unittest.TestCase):
                         no_prop = render(cell)
                     self.assertIsNotNone(ImageChops.difference(scene,no_prop).getbbox())
 
+    def test_lantern_cupboard_targets_keep_hidden_objects_last(self):
+        from puzzles import ROOM_TARGETS, CLUES
+        self.assertEqual(ROOM_TARGETS[15],(
+            ('とだな','InspectLanternCabinet','locked-cabinet'),
+            ('つくえ','Desk','desk'),
+            ('つきの とうろう','GiveLantern','lantern:moon'),
+            ('ほしの とうろう','InspectStarLantern','lantern:star')))
+        self.assertEqual(CLUES['CabinetLocked'],('とだなには','かぎが かかっている。'))
+        self.assertIn('なかに とうろうが ふたつ ある。',CLUES['CabinetOpened'])
+
     def test_inspection_targets_are_furnishings_not_discovered_notes(self):
         from puzzles import ROOM_TARGETS, CLUES
         # Every room retains four distinct object choices. Information is
