@@ -1,40 +1,53 @@
-; Mother house BGM. CH1 and CH2 coexist with the chase audio because
-; they are released before entering any other wing.
+; Title and mother house BGM share CH1 and CH2.
+; Mode 2: title, mode 1: mother house, mode 0: silent.
 SECTION "Hub music playback", ROM0
 HubMusicTick:
+    ld a,[wState]
+    cp ST_TITLE
+    jr z,.title
     ld a,[wMapRegion]
     and a
-    jr nz,.notHub
+    jp nz,.notHub
     ld a,[wPaused]
     and a
-    jr nz,.notHub
+    jp nz,.notHub
     ld a,[wState]
     and a ; ST_EXPLORE (including menus and the floor map)
     jr z,.hub
     cp ST_HIDE ; keep both voices running while hiding in the safe hub
     jr z,.hub
-    cp ST_INTRO ; start on the first wake-up panel, not on the title
-    jr nz,.notHub
+    cp ST_INTRO ; switch to mother house on the first wake-up panel
+    jp nz,.notHub
 .hub:
     ld a,1
+    jr .wanted
+.title:
+    ld a,2
+.wanted:
     ld [wHubWanted],a
+    ld b,a
     ld a,[wHubHost]
     and a
-    jr nz,StopHubNative
+    jp nz,StopHubNative
     ld a,[wHubNative]
-    and a
-    jr nz,.play
-    inc a
+    cp b
+    jr z,.play
+    ld a,b
     ld [wHubNative],a
     ld hl,HubLeadScore
+    ld de,HubBassScore
+    cp 2
+    jr nz,.init
+    ld hl,TitleLeadScore
+    ld de,TitleBassScore
+.init:
     ld a,l
     ld [wHubLead+1],a
     ld a,h
     ld [wHubLead+2],a
-    ld hl,HubBassScore
-    ld a,l
+    ld a,e
     ld [wHubBass+1],a
-    ld a,h
+    ld a,d
     ld [wHubBass+2],a
     xor a
     ld [wHubLead],a
@@ -50,10 +63,22 @@ HubMusicTick:
     ld hl,wHubLead
     ld de,HubLeadScore
     ld bc,$6512 ; CH1: melody with gentle decay (NR12)
+    ld a,[wHubNative]
+    cp 2
+    jr nz,.lead
+    ld de,TitleLeadScore
+    ld b,$77
+.lead:
     call HubMusicVoice
     ld hl,wHubBass
     ld de,HubBassScore
     ld bc,$5417 ; CH2: audible accompaniment with quicker decay (NR22)
+    ld a,[wHubNative]
+    cp 2
+    jr nz,.bass
+    ld de,TitleBassScore
+    ld b,$65
+.bass:
     call HubMusicVoice
     ld a,1
     ld [MBC5_ROM_BANK_LO],a
@@ -125,3 +150,5 @@ HubMusicVoice:
     ret
 
 INCLUDE "hub_music_data.inc"
+ASSERT BANK(HubLeadScore) == BANK(TitleLeadScore)
+ASSERT BANK(HubLeadScore) == BANK(TitleBassScore)

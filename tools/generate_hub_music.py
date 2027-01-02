@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The two-voice Kojo no Tsuki arrangement for the DMG and Web preview."""
+"""Two-voice mother-house and title scores for native DMG playback."""
 import argparse
 from array import array
 from math import exp, pi, sin
@@ -44,17 +44,65 @@ def parts():
     return lead, bed
 
 
-def timed_rows(notes):
+# Title: Rentaro Taki, Urami (1903). Opening eight bars of the 1910
+# first edition (see docs/music-sources.md), as arranged for the approved
+# MIDI preview. One loop, including the tonic return on the next pass.
+TITLE_BEAT = .625 / 2  # one eighth note, quarter = 96 BPM
+TITLE_MELODY = [
+    [(74,4.5),(77,.5),(81,1)],
+    [(82,5),(None,1)],
+    [(74,4.5),(77,.5),(81,1)],
+    [(82,5),(None,1)],
+    [(86,3),(82,1.5),(81,.5),(82,1)],
+    [(76,3),(79,1.5),(77,.5),(76,1)],
+    [(74,3),(76,1.5),(74,.5),(76,1)],
+    [(81,6)],
+]
+TITLE_HARMONY = [
+    (38,[53,57,62]),(34,[53,58,62]),
+    (38,[53,57,62]),(34,[53,58,62]),
+    (31,[55,58,62]),(31,[55,57,61]),
+    (34,[55,58,62]),(33,[52,57,61]),
+]
+TITLE_LOOP = 6 * len(TITLE_MELODY)
+
+
+def title_parts():
+    lead, bass = [], []
+    for bar, events in enumerate(TITLE_MELODY):
+        pos = bar*6
+        for note, dur in events:
+            if note is not None:
+                # The lower octave of the MIDI melody is less piercing on
+                # the DMG pulse. Short gaps separate the marked attacks.
+                lead.append((note-12,pos,dur*.94))
+            pos += dur
+        assert pos == (bar+1)*6
+    for bar,(root,chord) in enumerate(TITLE_HARMONY):
+        pos=bar*6
+        # Only one note can be played on CH2 at once. Arpeggiate the
+        # MIDI accompaniment rather than trying to play simultaneous tones.
+        bass.append((root+12,pos,.87))
+        if bar == 7:
+            for i,n in enumerate([chord[2],chord[1],chord[0],chord[2]-12,chord[1]-12],1):
+                bass.append((n,pos+i,.85))
+        else:
+            for i,n in enumerate(chord,1):
+                bass.append((n,pos+i,(1.8 if i==3 else .87)))
+    return lead,bass
+
+
+def timed_rows(notes, beat=BEAT, loop=LOOP):
     last = 0
     for n, start, dur in notes:
-        on, off = (round(t*BEAT*DMG_FPS) for t in (start,start+dur))
+        on, off = (round(t*beat*DMG_FPS) for t in (start,start+dur))
         if on > last:
             yield (on-last,0,255)
         pitch = 2048-round(131072/(440*2**((n-69)/12)))
         assert 0 <= pitch <= 2047
         yield (off-on,pitch&255,128|(pitch>>8))
         last = off
-    end = round(LOOP*BEAT*DMG_FPS)
+    end = round(loop*beat*DMG_FPS)
     if last < end:
         yield (end-last,0,255)
 
@@ -64,6 +112,11 @@ def write_asm(path):
     for label, notes in zip(('HubLeadScore','HubBassScore'),parts()):
         rows=list(timed_rows(notes))
         assert all(0<dur<256 for dur,_,_ in rows)
+        out.extend([label+':',*(f'    db {t}, ${lo:02x}, ${hi:02x}' for t,lo,hi in rows),'    db 0'])
+    for label, notes in zip(('TitleLeadScore','TitleBassScore'),title_parts()):
+        rows=list(timed_rows(notes,TITLE_BEAT,TITLE_LOOP))
+        assert all(0<dur<256 for dur,_,_ in rows)
+        assert sum(dur for dur,_,_ in rows)==round(TITLE_LOOP*TITLE_BEAT*DMG_FPS)
         out.extend([label+':',*(f'    db {t}, ${lo:02x}, ${hi:02x}' for t,lo,hi in rows),'    db 0'])
     path.write_text('\n'.join(out)+'\n')
 

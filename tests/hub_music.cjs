@@ -17,7 +17,27 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const seq=(...keys)=>keys.forEach(press);
  const active=(want,native)=>assert.deepEqual([get('wHubWanted'),get('wHubNative')],[want,native]);
 
- run(30);assert.equal(get('wState'),7);active(0,0);
+ run(30);assert.equal(get('wState'),7);active(2,2);
+ const at=(name)=>get(name,1)+(get(name,2)<<8);
+ const titlePose=()=>[get('wHubLead'),at('wHubLead'),get('wHubBass'),at('wHubBass')];
+ const initial=titlePose();
+ assert.ok(at('wHubLead')>addr('TitleLeadScore')&&at('wHubLead')<addr('TitleBassScore'));
+ assert.ok(at('wHubBass')>addr('TitleBassScore'));
+ assert.equal(ra(0xff12),0x77,'title lead has its own envelope');
+ // One complete 8-bar, 896-frame loop must return to the identical
+ // playback phase, with real CH1 and CH2 activity along the way.
+ let leadAudible=0,bassAudible=0;
+ for(let n=0;n<896;n++){
+   run(1);active(2,2);
+   leadAudible+=!!(ra(0xff26)&1);bassAudible+=!!(ra(0xff26)&2);
+ }
+ assert.deepEqual(titlePose(),initial,'title voices loop in sync');
+ assert.ok(leadAudible>300&&bassAudible>300,'both title APU voices sound');
+ // Continue without SRAM remains on the title and does not restart it.
+ seq('down','A');
+ assert.equal(get('wState'),7);assert.equal(get('wTitleMessage'),1);active(2,2);
+ assert.notDeepEqual(titlePose(),initial,'title input leaves playback advancing');
+ press('up');
  press('A');assert.equal(get('wState'),4);assert.equal(get('wIntroPage'),0);active(1,1);
  assert.equal(ra(0xff12),0x65,'lead has a moderate envelope');
  assert.equal(ra(0xff17),0x54,'accompaniment remains audible');
@@ -28,7 +48,6 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  press('start');active(0,0);
  press('start');active(1,1);
  // Both parts wrap to the first event and stay synchronized past one loop.
- const at=(name)=>get(name,1)+(get(name,2)<<8);
  assert.equal(at('wHubLead'),addr('HubLeadScore')+3);
  assert.equal(at('wHubBass'),addr('HubBassScore')+3);
  run(1274);
@@ -66,5 +85,5 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(ra(0xff12),0);assert.equal(ra(0xff17),0);
  seq('down','up');assert.equal(get('wMapRegion'),0);active(1,1);
  assert.equal(get('wHubHost'),0,'native music is never replaced by host audio');
- console.log('Hub BGM: title/pause/area gating, uninterrupted closet playback, native APU loop and restart verified');
+ console.log('Title and hub BGM: native APU loops, title-to-intro switching, pause/area gating and closet playback verified');
 })().catch(e=>{console.error(e);process.exitCode=1});

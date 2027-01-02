@@ -42,6 +42,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const payload=()=>Buffer.from(Array.from({length:addr('wProgressEnd')-addr('wPuzzleBits')},(_,i)=>read(addr('wPuzzleBits')+i)));
  boot();
  assert.equal(get('wState'),7);
+ assert.equal(get('wHubNative'),2,'title music starts on boot');
  seq('down','A');
  assert.equal(get('wState'),7,'continue is unavailable without a diary record');
  assert.equal(get('wTitleMessage'),1);
@@ -110,6 +111,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.equal(stored.version,version);
  const same=diaryStorage.load(browser,version);
  boot(same.ram);seq('down','A');assert.deepEqual(payload(),first,'versioned Web save survives cold Continue');
+ assert.equal(get('wHubNative'),1,'continue switches from title to hub BGM');
  const bumped=Buffer.from(rom);
  bumped[0x6c]=version+1;
  const next=diaryStorage.romVersion(bumped);
