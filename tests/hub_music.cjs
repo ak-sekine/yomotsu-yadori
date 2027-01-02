@@ -22,12 +22,17 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
   const ptr=emu._get_frame_buffer_ptr(e);
   const rgba=emu.HEAPU8.subarray(ptr,ptr+160*144*4);
   const ink=Buffer.from(Array.from({length:160*8},(_,i)=>{
-   const p=(56*160+i)*4;
+   const p=(136*160+i)*4;
    return +(rgba[p]+rgba[p+1]+rgba[p+2]>3*127);
   }));
   assert.equal(crypto.createHash('sha256').update(ink).digest('hex'),
    '21c5d6799b58876aae427e34e1732f7eb5ab0275ed90d225d1ffca18a0b3568f',
-   'Pocket Sweeper copyright text is fully visible in native title frame');
+   'Pocket Sweeper copyright text is on the last LCD row');
+  const top=Buffer.from(Array.from({length:160*8},(_,i)=>{
+   const p=(56*160+i)*4;
+   return +(rgba[p]+rgba[p+1]+rgba[p+2]>3*127);
+  }));
+  assert.notDeepEqual(top,ink,'credit is not duplicated above the menu');
   if(process.env.CAPTURE_DIR&&!get('wTitleMessage'))
    fs.writeFileSync(path.join(process.env.CAPTURE_DIR,'title.rgba'),rgba);
  };

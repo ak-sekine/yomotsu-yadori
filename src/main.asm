@@ -3402,7 +3402,12 @@ BuildImage:
     add hl,de
 .titleMark:
     ld [hl],DEMO_MENU_CURSOR
-    ret
+    ; Title-only extra glyph row replaces the bottom frame border
+    ; without changing the photo, selection rows, or no-save caption.
+    ld hl,DemoTitleCreditRow
+    ld de,wImage+DEMO_VIEW_SIZE+DEMO_TEXT_SIZE-DEMO_ROW_WIDTH
+    ld bc,DEMO_ROW_WIDTH
+    jp CopyRAM
 .drawerCursor:
     ld a,[wCursor]
     inc a ; line 1 is a non-selectable inspection description

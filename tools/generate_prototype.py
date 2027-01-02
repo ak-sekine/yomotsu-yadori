@@ -1269,15 +1269,21 @@ def title_scene():
     with Image.open(ROOT / 'assets' / 'views' / 'title-yomotsu-yadori.png') as mark:
         ink = mark.convert('L').point([3-v//85 for v in range(256)])
         image.paste(ink,((VIEW_WIDTH-ink.width)//2,20))
-    # One unobstructed credit row just above the menu. White on black
-    # preserves the title's dark border and the full 20-character text.
+    # Retain the dark lower margin under the wordmark; the last tile row
+    # of the photo is simplified to leave private VRAM slots for the credit.
     draw.rectangle((0,56,VIEW_WIDTH-1,63),fill=3)
+    return image
+
+def title_credit_row():
+    # Entire LCD bottom row (above nothing), white on black. Pack the
+    # glyphs as extra title-local tiles, not into the shared kana font.
+    image=Image.new('L',(VIEW_WIDTH,8),3)
     assert len(TITLE_CREDIT)*8 == VIEW_WIDTH
     for col,ch in enumerate(TITLE_CREDIT):
         for y,bits in enumerate(TITLE_CREDIT_GLYPHS.get(ch,(0,)*8)):
             for x in range(8):
                 if bits & (128>>x):
-                    image.putpixel((col*8+x,56+y),0)
+                    image.putpixel((col*8+x,y),0)
     return image
 
 def hospital_scene(kind="hospital"):
@@ -1526,6 +1532,10 @@ def generate(out):
     scenes.append(scene_tiles(hospital_scene('lantern')))
     title_view=len(scenes)
     scenes.append(scene_tiles(title_scene()))
+    title_credit_tiles=scene_tiles(title_credit_row())
+    title_credit_private=tuple(dict.fromkeys(t for t in title_credit_tiles if t not in shared))
+    reserved_view_tiles[title_view]=title_credit_private
+    title_credit_slots={**shared,**{t:i for i,t in enumerate(title_credit_private)}}
     floor_view_bases=[]
     for region in range(len(FLOOR_MAP_TITLES)):
         floor_view_bases.append(len(scenes))
@@ -1697,7 +1707,8 @@ def generate(out):
               f'DEF DEMO_TEXT_HANDAKUTEN EQU {mark2}',
               f'DEF DEMO_TEXT_ARROW_CORNER EQU {arrowcorner}',
               'DemoTextCodeConstants:',db([mark1,mark2,arrowcorner,shared[blank]]),
-              'DemoTextFrame:',db([shared[k] for k in captions['ItemSelect']])]
+              'DemoTextFrame:',db([shared[k] for k in captions['ItemSelect']]),
+              'DemoTitleCreditRow:',db([title_credit_slots[t] for t in title_credit_tiles])]
     room_target_panels = {"MatchKeyCloset","BottleCloset","LanternCheckCloset","FinalPrepCloset","GuestCloset","ItemKey"}
     for name,data in captions.items():
         if not name.startswith('Arrival') and name != 'SpottedWarning' and name not in room_target_panels and name not in game_text and name not in tool_rows and name not in floor_panels:
