@@ -507,6 +507,8 @@ UpdateDemo:
     jp z,TitleInput
     cp ST_CAUGHT
     jp z,CaughtInput ; even START/SELECT must not interrupt the capture cue
+    cp ST_CLEAR
+    jp z,AdvanceEnding ; the epilogue is modal, not exploration
     ld a,[wFloorOpen]
     and a
     jp nz,FloorInput
@@ -536,8 +538,6 @@ UpdateDemo:
     jp nz,OpenFloor
     ld a,[wState]
 .noFloor:
-    cp ST_CLEAR
-    ret z
     cp ST_HIDE
     jr z, .hidden
     xor a
@@ -1790,6 +1790,8 @@ UseMatch:
     cp ITEM_COMPLETE
     ld hl,DemoTextRiteMissing
     jp nz,ShowHint
+    xor a
+    ld [wIntroPage],a ; reuse the story page index for the epilogue
     ld a,ST_CLEAR
     ld [wState],a
     jp Refresh
@@ -3163,6 +3165,10 @@ BuildImage:
     jr .view
 .ending:
     ld hl, DEMO_BASE_VIEW_COUNT+1
+    ld a,[wIntroPage]
+    and a
+    jr z,.view
+    inc hl ; hospital scene, shared by all remaining pages
     jr .view
 .caught:
     ld hl,DEMO_CAPTURE_VIEW
@@ -4052,8 +4058,7 @@ TextPointer:
     ret nz
     ld a, [wState]
     cp ST_CLEAR
-    ld hl, DemoTextClear
-    ret z
+    jr z,.clear
     cp ST_HIDE
     ld hl,DemoTextHidden
     ret z
@@ -4118,9 +4123,13 @@ TextPointer:
     ret
 
 .intro:
+    ld hl,IntroPanels
+    jr .storyPage
+.clear:
+    ld hl,EndingPanels
+.storyPage:
     ld a,[wIntroPage]
     add a
-    ld hl,IntroPanels
     call OffsetHL
     ld a,[hli]
     ld h,[hl]
@@ -4131,6 +4140,30 @@ TextPointer:
 IntroPanels:
     dw DemoTextIntroWake,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn,DemoTextIntroCrystal,DemoTextIntroMap
 DEF INTRO_PAGE_COUNT EQU (@ - IntroPanels) / 2
+EndingPanels:
+    dw DemoTextEndingDark,DemoTextEndingWake,DemoTextEndingDoctor,DemoTextClear
+
+PUSHS
+SECTION "Ending advance", ROM0
+AdvanceEnding:
+    ; A/B advance only after the current illustration and caption are
+    ; committed. START/SELECT and direction keys never interrupt the story.
+    ld a,[wDrawRow]
+    cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
+    ret nz
+    ld a,[wDirty]
+    and a
+    ret nz
+    ld a,[wJoyPressed]
+    and PAD_A|PAD_B
+    ret z
+    ld hl,wIntroPage
+    ld a,[hl]
+    cp 3
+    ret nc
+    inc [hl]
+    jp Refresh
+POPS
 
 CopyRAM:
     ld a, [hli]

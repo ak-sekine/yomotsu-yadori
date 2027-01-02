@@ -1252,6 +1252,14 @@ def title_scene():
         image.paste(ink,((VIEW_WIDTH-ink.width)//2,20))
     return image
 
+def hospital_scene():
+    # A bright, recognizable hospital from the patient's bed; the image
+    # is downsampled before quantizing into the same four native DMG tones.
+    with Image.open(ROOT / 'assets' / 'views' / 'ending-hospital.png') as source:
+        small=source.convert('L').resize((VIEW_WIDTH,VIEW_HEIGHT),Image.Resampling.BOX)
+    return small.point([3 if n<45 else 2 if n<90 else 1 if n<165 else 0
+                        for n in range(256)])
+
 def generate(out):
     tw = {}
     def tile(pixels):
@@ -1323,7 +1331,7 @@ def generate(out):
         mat=[
             [edge(1,1)]+[edge(1,0)]*18+[edge(1,1,right=True)],
             *([[edge(0,1)]+[blank]*18+[edge(0,1,right=True)] for _ in range(TEXT_LINES*2)]),
-            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Caught','CaughtNoSave','HubMapFound','KeyBoxKnobs') or name.startswith('Intro')))],
+            [edge(1,1,bottom=True)]+[edge(1,0,bottom=True)]*18+[edge(1,1,bottom=True,right=True,arrow=(name in ('Caught','CaughtNoSave','HubMapFound','KeyBoxKnobs') or name.startswith(('Intro','Ending'))))],
         ]
         for r,line in enumerate(lines):
             i=1
@@ -1353,10 +1361,11 @@ def generate(out):
         return im
     scenes = [scene_tiles(render_pose(p,d))
               for p in range(len(CELLS)) for d in range(4)]
-    scenes.extend(scene_tiles(im) for im in (closet_dark(), mountain()))
-    # Preserve existing special view IDs. Intro now uses the real room
-    # pose and the shared host portrait, without storing either composite.
-    scenes.extend(([blank]*160,[blank]*160))
+    # Keep existing special view indices, including capture at base+4.
+    # The ending first has a fully black illustration, then a hospital.
+    scenes.extend(scene_tiles(im) for im in (closet_dark(),
+        Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),3),hospital_scene()))
+    scenes.append([blank]*160)
     # The distant door representation starts at DOOR_FAR_DEPTH.
     # Show individual spirits only through that same distance; unlike
     # walls and distant door silhouettes there is no sprite beyond it.
@@ -1644,7 +1653,7 @@ def generate(out):
         return result+[0x7f]
     def text_panel(name,slots):
         data=captions[name]
-        return [int(name in ('Caught','CaughtNoSave','HubMapFound','KeyBoxKnobs') or name.startswith('Intro'))]+[
+        return [int(name in ('Caught','CaughtNoSave','HubMapFound','KeyBoxKnobs') or name.startswith(('Intro','Ending')))]+[
             b for i in range(TEXT_LINES) for b in
             text_line(data[(1+2*i)*cols:(3+2*i)*cols],slots)]
     mark1,mark2 = [shared[glyph(MARKS[ch])] for ch in ('\u3099','\u309a')]

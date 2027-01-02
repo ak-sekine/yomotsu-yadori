@@ -429,6 +429,42 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  assert.equal(get('wMechanisms')&8,8);
  for(let i=0;i<4;i++)assert.equal(done(i),verifyClosets?1:0);
  use(98,3,0);use(98,2,0);use(98,1,0);assert.equal(get('wState'),6);
+ // Real match use starts a modal ending in native ROM rather than the
+ // old single mountain caption. Each new page waits for its view swap.
+ const endingView=rom.readUInt16LE(romOffset('DemoGlobalCellCount'))*4+1;
+ const settledEnding=(page,name)=>{
+  for(let n=0;get('wDirty')||get('wDrawRow')!==18;n++){
+   assert.ok(n<120,'ending screen completes');run(1);
+  }
+  assert.equal(get('wState'),6);
+  assert.equal(get('wIntroPage'),page);
+  assert.equal(get('wViewActive')+(get('wViewActive',1)<<8),endingView+(page?1:0));
+  assert.equal(get('wPopupFlag'),0,'ending is a full-screen illustration');
+  assert.equal(get('wMenu'),0);
+  assertPanel(name);
+  // After the LCD has scanned the committed view, check the actual
+  // picture as well as its index. No compass or stamina overlay leaks
+  // into the blackout; the hospital has real tonal detail.
+  run(2);
+  const ptr=emu._get_frame_buffer_ptr(e);
+  const pixels=Buffer.from(emu.HEAPU8.subarray(ptr,ptr+160*144*4));
+  const shades=new Set();
+  for(let i=0;i<160*64*4;i+=4)shades.add(pixels.readUInt32LE(i));
+  if(page===0)assert.equal(shades.size,1,'blackout is an uninterrupted solid field');
+  else assert.ok(shades.size>=3,'hospital photograph is visible');
+  if(process.env.CAPTURE_DIR)
+   fs.writeFileSync(path.join(process.env.CAPTURE_DIR,'ending-'+page+'.rgba'),pixels);
+ };
+ settledEnding(0,'EndingDark');
+ for(const key of ['up','down','left','right','start','select'])pressRaw(key);
+ assert.equal(get('wLocation'),localId(98),'non-dialogue input cannot leave the ending');
+ assert.equal(get('wFloorOpen')|get('wPaused'),0);
+ settledEnding(0,'EndingDark');
+ pressRaw('B');settledEnding(1,'EndingWake');
+ emu._set_joyp_A(e,1);run(70);emu._set_joyp_A(e,0);run(2);
+ settledEnding(2,'EndingDoctor'); // held A cannot skip the physician's line
+ pressRaw('B');settledEnding(3,'Clear');
+ pressRaw('A');pressRaw('start');settledEnding(3,'Clear');
  assert.equal(get('wClosetOpened'),verifyClosets?255:0,'all optional, not required for ending');
  assert.equal(get('wClosetKeys'),0);
  assert.deepEqual([...testedCancels].sort((a,b)=>a-b),[2,3,5,7,8,9,13,14,15,16,17,18,19],'all reachable puzzle menus cancel safely');
