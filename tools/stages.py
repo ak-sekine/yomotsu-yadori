@@ -216,16 +216,15 @@ for quest_room,swap_room in RELOCATED_ROOMS.items():
     ROOM_SPECS[quest_room],ROOM_SPECS[swap_room] = ROOM_SPECS[swap_room],ROOM_SPECS[quest_room]
     EXPANSION_CLOSETS[swap_room] = _opposite_door(swap_room)
 
-# Only Guest Room 1 has a locking wooden slider; the other guest-room
-# partitions keep their original construction and topology.
+# All optional keyed refuges use the same wooden sliding door and
+# keyhole on the corridor face, even in wings with ordinary wooden doors.
+# Define these IDs once, before building the door and graphics maps.
 GUEST_REFUGE_ROOM = 162
-ROOM_SPECS[GUEST_REFUGE_ROOM] = (ROOM_SPECS[GUEST_REFUGE_ROOM][0], 'lock-slider')
+LOCKED_REFUGES = (GUEST_REFUGE_ROOM,189,249,315)
 # Kitchen's second reward door is four steps from the oil store.
 ADDITIONAL_LOCKED_REFUGES = (131,218,283,313)
-for room in ADDITIONAL_LOCKED_REFUGES:
-    entry, kind = ROOM_SPECS[room]
-    if kind == 'fusuma':
-        ROOM_SPECS[room] = (entry, 'lock-slider')
+for room in LOCKED_REFUGES + ADDITIONAL_LOCKED_REFUGES:
+    ROOM_SPECS[room] = (ROOM_SPECS[room][0], 'lock-slider')
 
 # All three long annexes were authored with their outer parts extending
 # down the local drawing grid. Give each its own north-edge entrance,
@@ -528,7 +527,6 @@ for room in tuple(CLOSETS):
     if wing and room not in WING_CLOSETS[wing]:
         del CLOSETS[room]
 
-LOCKED_REFUGES = (GUEST_REFUGE_ROOM,189,249,315)
 assert all(room in CLOSETS and REGIONS[room] == i
            for i,room in enumerate(LOCKED_REFUGES,1))
 assert all(room in CLOSETS and REGIONS[room] == i

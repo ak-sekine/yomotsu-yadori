@@ -147,16 +147,44 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  }
 
 
+ // Compare the actual displayed, front-facing door panel for every
+ // keyed refuge. The corridor background may differ, but the central
+ // panel and its keyhole must be identical to Guest Room 1.
+ let referenceLockedPanel;
+ const checkLockedDoorArt=(room,door,facing)=>{
+  place(door);face(facing);
+  const global=get('MapGlobalId',door*2)+(get('MapGlobalId',door*2+1)<<8);
+  const expected=global*4+facing;
+  for(let n=0;get('wViewActive')+(get('wViewActive',1)<<8)!==expected || get('wDirty') || get('wRuntimePending');n++){
+   assert.ok(n<120,'locked door pose finishes rendering');run(1);
+  }
+  run(2);
+  assert.equal(get('MapRoomDoorSound',room),4,'keyed room uses the locking slider');
+  const ptr=emu._get_frame_buffer_ptr(e);
+  const frame=Buffer.from(emu.HEAPU8.subarray(ptr,ptr+160*144*4));
+  const panel=Buffer.concat(Array.from({length:24},(_,i)=>frame.subarray(((20+i)*160+56)*4,((20+i)*160+104)*4)));
+  if(!referenceLockedPanel){
+   assert.ok(new Set(panel).size>=3,'keyed panel is not blank');
+   referenceLockedPanel=panel;
+  }
+  assert.deepEqual(panel,referenceLockedPanel,'all keyed door panels look alike in the ROM');
+  if(process.env.CAPTURE_DIR){
+   const id=get('MapGlobalId',room*2)+(get('MapGlobalId',room*2+1)<<8);
+   fs.writeFileSync(path.join(process.env.CAPTURE_DIR,'locked-door-'+id+'.rgba'),frame);
+  }
+ };
  const checkRefuge=(i,global,source,sourceTarget,guest,gate,direction,required,closetTarget=0)=>{
   const cell=localId(global), mask=1<<i;
   const [exit,door]=neighbors(cell).entries().find(([,n])=>n!==255);
   const tryEnter=()=>{place(door);advance(exit^2);};
+  checkLockedDoorArt(cell,door,exit^2);
   tryEnter();
   assert.equal(get('wLocation'),door,'locked optional room blocks entry');
   assert.equal(get('wClosetOpened')&mask,0);
   const other=localId([131,218,283,313][i]), secondMask=mask<<4;
   const [otherExit,otherDoor]=neighbors(other).entries().find(([,n])=>n!==255);
   const trySecond=()=>{place(otherDoor);advance(otherExit^2)};
+  checkLockedDoorArt(other,otherDoor,otherExit^2);
   trySecond();
   assert.equal(get('wLocation'),otherDoor,'the second refuge also requires the key');
   assert.equal(get('wClosetOpened')&secondMask,0);

@@ -1319,7 +1319,7 @@ class PrototypeViewTests(unittest.TestCase):
         for i,room in enumerate(ADDITIONAL_LOCKED_REFUGES):
             self.assertIn(room,CLOSETS)
             self.assertNotIn(room,EXCHANGES[i][:2])
-            self.assertNotIn('fusuma',ROOM_SPECS[room])
+            self.assertEqual(ROOM_SPECS[room][1],'lock-slider')
             self.assertIn('HideInCloset',[a for _,a,_ in ROOM_TARGETS[room]])
         guest_rooms=[room for room in ROOM_SPECS if REGIONS[room]==1]
         # The keyed room counts toward the half, even when not opened.
@@ -1403,17 +1403,24 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual([action for _,action,_ in ROOM_TARGETS[GUEST_REFUGE_ROOM]],
                          ['HideInCloset','LockedGuestScroll','LockedGuestDesk','LockedGuestCup'])
 
-    def test_guest_room_one_uses_a_wooden_slider_with_a_keyhole(self):
-        from stages import AT, GUEST_REFUGE_ROOM, ROOM_SPECS
-        door=MODEL['doorway_heading'](GUEST_REFUGE_ROOM)
-        hall=AT[ROOM_SPECS[GUEST_REFUGE_ROOM][0]]
-        outer=MODEL['DOOR_ART'][hall,door^2]
-        self.assertEqual(ROOM_SPECS[GUEST_REFUGE_ROOM][1],'lock-slider')
+    def test_every_keyed_refuge_uses_a_wooden_slider_with_a_keyhole(self):
+        from stages import AT, LOCKED_REFUGES, ADDITIONAL_LOCKED_REFUGES, ROOM_SPECS
+        locked=set(LOCKED_REFUGES+ADDITIONAL_LOCKED_REFUGES)
+        self.assertEqual({room for room,(_,kind) in ROOM_SPECS.items()
+                          if kind=='lock-slider'},locked)
         self.assertEqual(ROOM_SPECS[5][1],'fusuma')
-        self.assertEqual(outer[30,32],255,'original corridor wall continues beside the jamb')
-        self.assertEqual(outer[68,37],3)
-        self.assertEqual(outer[66,37],0,'keyhole contrasts with its plate')
-        self.assertIn((door,'lock-slider'),MODEL['room_fixtures'](GUEST_REFUGE_ROOM))
+        for room in locked:
+            with self.subTest(room=room):
+                door=MODEL['doorway_heading'](room)
+                hall=AT[ROOM_SPECS[room][0]]
+                outer=MODEL['DOOR_ART'][hall,door^2]
+                inner=MODEL['DOOR_ART'][room,door]
+                self.assertIs(outer,MODEL['locked_slider'](True))
+                self.assertIs(inner,MODEL['locked_slider'](False))
+                self.assertEqual(outer[30,32],255,'original corridor wall continues beside the jamb')
+                self.assertEqual(outer[68,37],3)
+                self.assertEqual(outer[66,37],0,'keyhole contrasts with its plate')
+                self.assertIn((door,'lock-slider'),MODEL['room_fixtures'](room))
 
     def test_private_view_compression_round_trips_with_overlap(self):
         cases=(bytes(2048),bytes(range(256))*8,bytes((i*17+i//7)%256 for i in range(2048)),
