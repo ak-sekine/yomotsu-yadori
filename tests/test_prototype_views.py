@@ -150,7 +150,9 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(names[6],'しごとべや')
         self.assertEqual(names[315],'こべや 1')
         self.assertEqual(names[313],'こべや 4')
-        self.assertEqual(CLUES['LoreWickRoute'][-1].strip(),names[14]+'」')
+        self.assertIn(f'{names[14].split()[-1]}ばんの きゃくしつ',CLUES['WickClue'][1])
+        self.assertIn(f'{names[16].split()[-1]}ばんの きゃくしつ',TEXT['ReadOld'][-1])
+        self.assertIn(f'{names[187].split()[-1]}ばんの ものおき',CLUES['BottleCabinetLocked'][2])
         self.assertEqual(names[82],'きゃくしつとうの とびら')
         self.assertEqual(names[85],'きゅうかんへの とびら')
         self.assertEqual(names[318],'おもやに もどる とびら')
@@ -1273,9 +1275,11 @@ class PrototypeViewTests(unittest.TestCase):
                (4,3,'しまの はこ','GiveMatch','box:striped'),
                (5,3,'ゆのみ','Cup','teacup'),
                (0,3,'しょうじ','Screen','shoji'),
-               (9,0,'とだな','TakeBottle','bottle-cabinet'),
+               (9,0,'とだな','TakeBottle','locked-cabinet'),
+               (187,2,'かご','TakeBottleCabinetKey','key-basket'),
+               (16,3,'たな','TakeRawWick','shelf'),
                (10,3,'かご','ExchangePickup1','soap-basket'),
-               (14,1,'つくえ','PrepareWick','wick-desk'),
+               (14,1,'つくえ','PrepareWick','desk'),
                (24,1,'どうぐばこ','TakeWeight','weight-box'))
         for room,index,label,handler,art in cases:
             self.assertEqual(ROOM_TARGETS[room][index],(label,handler,art))
@@ -1380,8 +1384,8 @@ class PrototypeViewTests(unittest.TestCase):
         from collections import Counter
         self.assertEqual(Counter(REGIONS[c] for c in EXCHANGE_GUEST_ROOMS), {1:1,2:1,3:1,4:1})
         self.assertEqual(len(EXCHANGES),4)
-        self.assertEqual(len(TOOL_LABELS),22)
-        self.assertEqual(TOOL_LABELS[-2:],('すいしょうだま','ちず'))
+        self.assertEqual(len(TOOL_LABELS),23)
+        self.assertEqual(TOOL_LABELS[20:22],('すいしょうだま','ちず'))
         self.assertEqual(len(ANNEX_GUEST_ROOMS)-len(EXCHANGE_GUEST_ROOMS),8)
         for c in ANNEX_GUEST_ROOMS:
             action=next(action for label,action,_ in ROOM_TARGETS[c] if label=='きゃく')

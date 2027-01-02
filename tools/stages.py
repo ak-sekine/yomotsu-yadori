@@ -482,7 +482,7 @@ TEXT = {
     'NeedValve': ('かめの あぶらの せんが','しまっている。',),
     'WrongOil': ('かめの なかみは みずだ。',),
     'GotOil': ('あぶらを びんに いれた。','おもやへ もちかえろう。',),
-    'ReadOld': ('かけじくの うらに メモが ある。','「くらの かぎは かわぞいの',' どうぐべやの とだなへ。',' しんは きゃくしつに ある」',),
+    'ReadOld': ('かけじくの うらに メモが ある。','「くらの かぎは かわぞいの',' どうぐべやの とだなへ。',' しんは 17ばんの きゃくしつ」',),
     'BoltOpen': ('かけがねを はずした。','とうろうの くらが ひらいた。',),
     'LanternCheck': (' とうろうの しん',),
     'WickReady': ('つくえから きりそろえた','とうろうの しんを とった。',),
@@ -564,3 +564,5 @@ def floor_map_names():
 # Resolve the bottle clue from its actual room number, including after renumbering.
 _bottle_room = floor_map_names()[9].split()[-1]
 TEXT['ReadKitchen'] = (*TEXT['ReadKitchen'][:3], f' びんは {_bottle_room}ばんの ものおきに」')
+
+TEXT['ReadOld'] = (*TEXT['ReadOld'][:3], f' しんは {floor_map_names()[16].split()[-1]}ばんの きゃくしつ」')

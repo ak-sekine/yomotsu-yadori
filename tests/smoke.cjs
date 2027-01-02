@@ -277,7 +277,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   }
   assert.equal(menuRooms.length,roomCount);
   assert.equal(roomCount,97);
-  assert.equal(uniqueRoomMenus.size,77,'identical room commands share records');
+  assert.equal(uniqueRoomMenus.size,78,'identical room commands share records');
   const routeDistance = () => {
     // Independent shortest path over door/corridor adjacencies.
     const source=val('wEnemy'), target=val('wLocation');
@@ -2019,7 +2019,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   // loosening the oil spout cap now all make guaranteed physical noise.
   // A nearby patrolling ghost hears the execution, never the warning.
   const savedPuzzleBytes=Array.from({length:3},(_,i)=>read(symbol('wPuzzleBits')+i));
-  const savedBottle=val('wBottle');
+  const savedBottle=val('wBottle'),savedUnlock=val('wExchangeUnlocked');
+  setVal('wExchangeUnlocked',savedUnlock|4); // prerequisite for the cupboard noise fixture
   for(const [cell,enemy,id,byte,mask] of [[9,200,19,2,8],[10,58,13,1,32],[8,215,3,0,8]]) {
     setupGhost(cell,enemy,0,enemy,245);
     emu._emulator_write_mem(e,symbol('wPuzzleBits')+byte,read(symbol('wPuzzleBits')+byte)&~mask);
@@ -2036,7 +2037,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     assert.equal(val('wMoveSoundFrames')|val('wMoveSoundPending'),0,'simulated physical noise adds no static sound effect');
   }
   savedPuzzleBytes.forEach((value,i)=>emu._emulator_write_mem(e,symbol('wPuzzleBits')+i,value));
-  setVal('wBottle',savedBottle);
+  setVal('wBottle',savedBottle);setVal('wExchangeUnlocked',savedUnlock);
   setupGhost(81,32,0,41,245);
   setVal('wGhostMode',0); setVal('wGhostCount',0);
   setVal('wInventory',0);

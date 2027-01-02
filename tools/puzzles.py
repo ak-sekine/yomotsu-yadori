@@ -161,7 +161,7 @@ ROOM_TARGETS = {
     10:(t('たな','RinseClue','note-shelf'),DESK,t('みずの おけ','InspectRinse','bucket'),t('かご','TakeCloth','linen-basket')),
     11:(t('かけじく','ReadOld','note-scroll'),t('つくえ','WeightClue','note-desk'),CUP,SCREEN),
     13:(t('とだな','OpenBolt','weighted-cabinet'),t('ゆのみ','CordClue','note-cup'),SHELF,LAMP),
-    14:(t('つくえ','PrepareWick','wick-desk'),CLOSET,SHELF,CUP),
+    14:(t('つくえ','PrepareWick','desk'),CLOSET,SHELF,CUP),
     15:(t('とだな','InspectLanternCabinet','locked-cabinet'),DESK,t('つきの とうろう','GiveLantern','lantern:moon'),t('ほしの とうろう','InspectStarLantern','lantern:star')),
     16:(CLOSET,t('おぼん','WickClue','note-tray'),SCREEN,CUP),
     18:(CLOSET,t('つくえ','KnobClue','note-desk'),CUP,SCREEN),
@@ -434,14 +434,9 @@ CLUES['LoreHostDuty']=('「おかみは いきていた ころに',
                       ' つみを おかしたんだとさ。',
                       ' じごくへ いく かわりに',
                       ' このやどで はたらいてる」')
-# Preserve the preceding guest's wick clue on a nearby shelf; this
-# conversation then reveals a little of the innkeeper's past.
-CLUES['LoreWickRoute']=('たなに メモが おいてある。','「しんを ととのえる つくえは',f' {_map_names[14]}」')
+# The wick preparation location is now explained in the room that
+# contains the uncut wick, rather than a separate duplicate note.
 CLUES['AnnexGuestTalk7']=CLUES['LoreHostDuty']
-targets=list(ROOM_TARGETS[277])
-assert targets[1]==SHELF
-targets[1]=t('たな','LoreWickRoute','note-shelf')
-ROOM_TARGETS[277]=tuple(targets)
 
 
 # The locked room is an unoccupied refuge, not a puzzle or quest stop.
@@ -506,3 +501,23 @@ for room,clue in HUB_RULE_NOTES.items():
     assert targets[0]==DESK
     targets[0]=t('つくえ',clue,'note-desk')
     ROOM_TARGETS[room]=tuple(targets)
+
+
+# One more required room in each of the kitchen and old wings. New flags
+# occupy formerly unused bits of the existing diary progress bytes.
+TOOL_LABELS += ('とだなの かぎ',)
+BOTTLE_KEY_ROOM = 187
+RAW_WICK_ROOM = 16
+CLUES.update({
+    'BottleCabinetLocked': ('とだなに かぎが かかっている。','はりがみが ある。',f'「かぎは {_map_names[BOTTLE_KEY_ROOM].split()[-1]}ばんの ものおきの',' かごに いれてある」'),
+    'BottleCabinetKeyFound': ('かごの なかに かぎが ある。','とだなの かぎを とった。'),
+    'ExchangeUnlocked2': ('とだなの かぎを あけた。',),
+    'WickFound': ('たなに ながい しんが ある。','とうろうの しんを とった。'),
+    'NeedRawWick': ('つくえの なかに はさみが ある。','しんを きる ための ものだ。'),
+    'WickClue': ('おぼんの うらに メモが ある。',f'「しんは {_map_names[14].split()[-1]}ばんの きゃくしつの',' つくえで きる。',' ひとゆびの ながさに」'),
+})
+ROOM_TARGETS[9] = (t('とだな','TakeBottle','locked-cabinet'), *ROOM_TARGETS[9][1:])
+ROOM_TARGETS[BOTTLE_KEY_ROOM] = (*ROOM_TARGETS[BOTTLE_KEY_ROOM][:2],
+    t('かご','TakeBottleCabinetKey','key-basket'), ROOM_TARGETS[BOTTLE_KEY_ROOM][3])
+ROOM_TARGETS[RAW_WICK_ROOM] = (*ROOM_TARGETS[RAW_WICK_ROOM][:3],
+    t('たな','TakeRawWick','shelf'))

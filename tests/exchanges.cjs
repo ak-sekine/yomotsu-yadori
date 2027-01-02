@@ -326,18 +326,39 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  inspect(localId(223),0);assert.equal(get('wState'),3,'relocated storage 1 closet works');
  press('A');run(20);
  checkRefuge(1,189,10,3,216,84,1,1);
+ // The new essential cupboard key must be found in a fifth room.
+ inspect(9,0);assertPanel('BottleCabinetLocked');
+ assert.equal(get('wBottle'),0);assert.equal(get('wPuzzleBits',2)&8,0);
+ inspect(localId(187),2);assertPanel('BottleCabinetKeyFound');
+ assert.equal(get('wExchangeRewards')&4,4);
+ if(verifyClosets){
+  returnHub(localId(319),0,1);inspect(80,0);option(0);
+  retry();enter(2,84,1,1);
+  assert.equal(get('wExchangeRewards')&4,4,'diary preserves the new key before use');
+ }
+ use(9,23,1);assert.equal(get('wExchangeRewards')&4,4,'wrong target preserves key');
+ use(9,23,0);assertPanel('ExchangeUnlocked2');
+ assert.equal(get('wExchangeRewards')&4,0);assert.equal(get('wExchangeUnlocked')&4,4);
  puzzle(9,0,0);inspect(9,0);use(10,5,2);cancelIfFirst();option(0);inspect(7,3);
  use(localId(216),7,0);assert.equal(get('wSupplies')&1,1,'guest does not take the essential towel');
  puzzle(8,0,0);use(8,7,0);puzzle(8,0,0);use(8,5,0);assert.equal(get('wInventory'),3);
 
  returnHub(localId(319),0,3);enter(3,85,3,3);
- lorePanel(11,0,'ReadOld');lorePanel(23,1,'GuestOld');lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,1,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(277,1,'LoreWickRoute');
+ lorePanel(11,0,'ReadOld');lorePanel(23,1,'GuestOld');lorePanel(279,2,'LorePurification');lorePanel(251,2,'LoreBody');lorePanel(246,1,'AnnexGuestTalk6');lorePanel(246,2,'LoreOldHint6');lorePanel(276,2,'LoreSleep');lorePanel(276,3,'LoreLanternRelic');lorePanel(276,0,'AnnexGuestTalk7');lorePanel(16,1,'WickClue');
  checkRefuge(2,249,251,3,282,85,3,3);
  inspect(24,1);use(13,8,0);cancelIfFirst();option(0);
  assert.equal(get('wMechanisms')&64,64,'counterweight holds the cabinet partly open');
  place(localId(24));place(13);
  puzzle(13,0,0);inspect(13,0);
- inspect(14,1);
+ // A desk alone cannot produce a wick; fetch the uncut wick in room 17.
+ inspect(14,1);assertPanel('NeedRawWick');assert.equal(get('wMechanisms')&0x84,0);
+ inspect(localId(16),3);assertPanel('WickFound');assert.equal(get('wMechanisms')&0x84,0x80);
+ if(verifyClosets){
+  returnHub(localId(320),0,3);inspect(80,0);option(0);
+  retry();enter(3,85,3,3);
+  assert.equal(get('wMechanisms')&0x84,0x80,'diary preserves the uncut wick');
+ }
+ use(14,6,1);assertPanel('WickReady');assert.equal(get('wMechanisms')&0x84,4);
  // Only the cupboard and the desk are available before unlocking it;
  // the hidden lanterns cannot even be selected as tool targets.
  place(15);seq('A','A');run(24);assertPanel('LanternCabinetClosed',0);

@@ -46,7 +46,8 @@ DEF MENU_ITEM_KEY EQU MENU_ITEM_ALL+6
 DEF MENU_ITEM_SELECT EQU 36
 DEF TOOL_CRYSTAL EQU 21
 DEF TOOL_MAP EQU 22
-DEF TOOL_COUNT EQU TOOL_MAP
+DEF TOOL_BOTTLE_KEY EQU 23
+DEF TOOL_COUNT EQU TOOL_BOTTLE_KEY
 DEF BOX_KEY_BIT EQU 0
 DEF BOX_OPEN_BIT EQU 4
 DEF ITEM_MATCH EQU 1
@@ -129,7 +130,7 @@ wPuzzleStep:: ds 1
 wPuzzleTarget:: ds 1
 wInventory:: ds 1 ; ritual item bits, including those found on the current trip
 wReturned:: ds 1 ; items that have safely reached the hub
-wMechanisms:: ds 1 ; key, valve, wick carried, final latch, box unlocked, wick installed
+wMechanisms:: ds 1 ; box key, valve, prepared wick, final latch, box open, wick installed, weight set, raw wick
 wBolt:: ds 1
 wBottle:: ds 1
 wSupplies:: ds 1 ; cloth, counterweight, round tag, cabinet key
@@ -1444,7 +1445,7 @@ ToolAvailability:
     dw wBottle
     db 1
     dw wMechanisms
-    db 4 ; prepared wick
+    db $84 ; raw or prepared wick
     dw wSupplies
     db 1 ; filter cloth
     dw wSupplies
@@ -1477,6 +1478,8 @@ ToolAvailability:
     db 1 ; the crystal stays selectable alongside other tools
     dw wHasCrystal
     db 1 ; the map is always received with the crystal; same save compatibility
+    dw wExchangeRewards
+    db 4 ; bottle cupboard key
 ASSERT (@ - ToolAvailability) / 3 == TOOL_COUNT
 
 OpenToolList:
@@ -1650,6 +1653,8 @@ ToolTargets:
     dw InspectRinse,UseBottleToRinse
     db 6
     dw GiveLantern,UseWick
+    db 6
+    dw PrepareWick,PrepareWick
     db 7
     dw GiveOil,UseCloth
     db 8
@@ -1678,6 +1683,8 @@ ToolTargets:
     dw HintRefugeLocked,UnlockRefuge
     db 20
     dw HintRefugeLocked,UnlockRefuge
+    db TOOL_BOTTLE_KEY
+    dw TakeBottle,ExchangeUnlock2
     db 0
 
 UnlockRefuge:
@@ -1853,6 +1860,10 @@ PrepareWick:
     ld a,[wMechanisms]
     and $24 ; prepared or already placed
     jp nz,HintHaveItem
+    ld hl,wMechanisms
+    bit 7,[hl]
+    jp z,HintNeedRawWick
+    res 7,[hl]
     ld hl,wPuzzleBits
     set 6,[hl]
     ld hl,wMechanisms
@@ -1945,7 +1956,12 @@ TakeBottle:
     jp nz,HintHaveItem
     ld a,[wPuzzleBits+2]
     bit 3,a
-    jp z,Puzzle19 ; the stuck cupboard door must be opened first
+    jr nz,.opened
+    ld a,[wExchangeUnlocked]
+    bit 2,a
+    jp z,HintBottleCabinetLocked
+    jp Puzzle19 ; the unlocked cupboard is still stuck
+.opened:
     ld a,1
     ld [wBottle],a
     ld hl,wPuzzleBits+1
@@ -2019,8 +2035,7 @@ UseWick:
     jp z,LanternBehindDoor
     ld a,[wMechanisms]
     bit 2,a
-    ld hl,DemoTextNeedWick
-    jp z,ShowHint
+    jp z,HintNeedTrim
     ld a,[wPuzzleBits+2]
     bit 0,a
     jp z,HintNeedLid
@@ -2094,12 +2109,31 @@ TakeShutterKey:
     ld b,1
     ld hl,DemoTextShutterKeyFound
     ld c,BANK(DemoTextShutterKeyFound)
+    jr TakeEssentialKey
+TakeBottleCabinetKey:
+    ld a,[wPuzzleBits+2]
+    bit 3,a
+    jp nz,HintEssentialKeyGone ; already open in an older diary
+    ld b,2
+    ld hl,DemoTextBottleCabinetKeyFound
+    ld c,BANK(DemoTextBottleCabinetKeyFound)
+    jr TakeEssentialKey
+TakeRawWick:
+    ld hl,wMechanisms
+    ld a,[hl]
+    and $a4 ; raw, trimmed or installed
+    jp nz,HintHaveItem
+    set 7,[hl]
+    jp HintWickFound
 TakeEssentialKey:
     ld a,1
-    bit 0,b
-    jr z,.check
+    inc b
+    jr .shift
+.double:
     add a
-.check:
+.shift:
+    dec b
+    jr nz,.double
     ld d,a
     ld a,[wExchangeUnlocked]
     ld e,a
@@ -2158,9 +2192,6 @@ HintHaveItem:
     jp ShowHint
 HintMissingBottle:
     ld hl,DemoTextNeedBottle
-    jp ShowHint
-HintNeedBolt:
-    ld hl,DemoTextNeedBolt
     jp ShowHint
 WrongOil:
     ld hl,DemoTextWrongOil

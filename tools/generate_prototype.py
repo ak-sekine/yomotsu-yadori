@@ -1279,7 +1279,8 @@ def generate(out):
     # Reserve the same private slots in all four viewing directions.
     numbered_subjects={'SocketDescription':(5,'keybox'), 'ReadLaundry':(3,'note-desk'),
                        'ReadKitchen':(6,'note-desk'), 'LoreOldHint6':(246,'note-desk'),
-                       'LoreWickRoute':(277,'note-shelf')}
+                       'BottleCabinetLocked':(9,'locked-cabinet'),
+                       'ReadOld':(11,'note-scroll'), 'WickClue':(16,'note-tray')}
     numbered_caption_slots={}
     cursor=glyph((0,0x40,0x60,0x70,0x60,0x40,0,0))
     captions={}
@@ -1930,7 +1931,10 @@ def generate(out):
     direct_resident_panels={panel for panel,_ in RESIDENTS.values()}
     dormant_hints={'CatchClue','VentClue','LidClue','DrawerClue','CordClue','FillClue',
                    'GuestAnnexRoute','KitchenAnnexRoute','OldAnnexRoute','FinalAnnexRoute',
-                   'AnnexClosetClue','LoreHostDuty'}
+                   'AnnexClosetClue','LoreHostDuty',
+                   'StoreKeyReady','CaughtNoSave','Title','TitleNoSave','Diary',
+                   'BottleRinsed','GuestBox','NeedCord','HubLedger','RefugeDoor',
+                   'DrawerKeyFound','ShutterKeyFound','BottleCabinetKeyFound'}
     room_actions={action for targets in ROOM_TARGETS.values() for _,action,_ in targets}
     for key in CLUES:
         if key not in room_actions and (key in dormant_hints or
@@ -1947,7 +1951,7 @@ def generate(out):
                   f'    ld hl,wExchangeHeld+{byte}',f'    bit {bit},[hl]','    jp z,HintWrongTool',f'    res {bit},[hl]',
                   f'    ld hl,wExchangeDone+{byte}',f'    set {bit},[hl]',f'    ld hl,{reward_addr}',f'    set {reward_bit},[hl]',f'    jp HintExchangeThanks{i}']
     parts += ['DemoRefugeCells:',db([local_id(room) for room in (*LOCKED_REFUGES, *ADDITIONAL_LOCKED_REFUGES)])]
-    for i in range(len(NEW_REWARDS)):
+    for i in range(len(NEW_REWARDS)+1): # third essential key is appended to preserve tool IDs
         parts += [f'ExchangeUnlock{i}:','    ld hl,wExchangeRewards',f'    bit {i},[hl]','    jp z,HintWrongTool',f'    res {i},[hl]',
                   '    ld hl,wExchangeUnlocked',f'    set {i},[hl]',f'    jp HintExchangeUnlocked{i}']
     for i in range(len(PUZZLES)):
