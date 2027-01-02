@@ -207,7 +207,7 @@ _custom_annex(4,34,farewell,[
     (1,6,0,6),(3,6,2,6),(1,9,0,9),(4,9,5,9),
     (3,9,3,8),(5,14,5,13),(2,14,2,13),(4,14,4,13),
 ], 'fusuma','こべや。',(26,))
-# The former fifth small room at the far end houses the separate altar.
+# Keep the altar event ID; its position is moved to the middle of the wing below.
 assert FINAL_ALTAR in EXPANSION_ROOMS
 EXPANSION_ROOMS[FINAL_ALTAR] = (4,1,'さいだんの へや。')
 # Keep the existing right-side corridor ID at its original position.
@@ -218,6 +218,9 @@ CELLS[303],CELLS[305]=CELLS[305],CELLS[303]
 # refuge rooms. Swap coordinates/doorway specs so quest and script IDs
 # (including the directly-referenced FINAL_RITE) remain unchanged.
 RELOCATED_ROOMS = {4:163, 5:160, 9:191, 8:223, 24:252, 15:281, FINAL_RITE:315}
+# Move the altar into the mid-wing room and move the second keyed
+# refuge to the far-end room next to the rite. Keep both key bits/IDs.
+RELOCATED_ROOMS.update({FINAL_ALTAR:314,313:314})
 def _opposite_door(room):
     pos,entry = CELLS[room], ROOM_SPECS[room][0]
     outward = (pos[0]-entry[0],pos[1]-entry[1])
@@ -537,7 +540,7 @@ WING_CLOSETS = {
     1: frozenset((0,18,19,129,131,132,156,159,160,162,163)),
     2: frozenset((20,186,188,189,190,191,218,220,223)),
     3: frozenset((14,16,22,23,24,246,248,249,277,278,279,283)),
-    4: frozenset((97,311,312,313,315,317)),
+    4: frozenset((312,313,314,315,316)),
 }
 for room in tuple(CLOSETS):
     wing = REGIONS[room]

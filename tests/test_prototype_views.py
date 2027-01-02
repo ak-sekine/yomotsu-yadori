@@ -1051,7 +1051,27 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(names[313],'こべや 4','exchange destinations remain unchanged')
         self.assertEqual([c for c,t in ROOM_TARGETS.items() if any(a=='InspectBells' for _,a,_ in t)],[FINAL_PREP])
         self.assertEqual([c for c,t in ROOM_TARGETS.items() if any(a=='OpenFinalLatch' for _,a,_ in t)],[FINAL_ALTAR])
-        self.assertIn(FINAL_ALTAR,CLOSETS)
+        # Main ritual actions and the optional exchange both require leaving
+        # the event room to take cover; ordinary lore does not count.
+        event_rooms={FINAL_PREP,FINAL_RITE,FINAL_ALTAR,99,100,101,310,311}
+        self.assertFalse(event_rooms & CLOSETS.keys())
+        for room in event_rooms:
+            self.assertNotIn('HideInCloset',[action for _,action,_ in ROOM_TARGETS[room]])
+        from collections import deque
+        from stages import REGIONS, LOCKED_REFUGES, ADDITIONAL_LOCKED_REFUGES
+        def distance(start,end):
+            seen={start};q=deque([(start,0)])
+            while q:
+                c,d=q.popleft()
+                if c==end:return d
+                for direction in range(4):
+                    n=MODEL['neighbor'](CELLS[c],direction)
+                    if n!=MODEL['NO_CELL'] and REGIONS[n]==4 and n not in seen:
+                        seen.add(n);q.append((n,d+1))
+            return None
+        self.assertGreaterEqual(distance(FINAL_ALTAR,FINAL_RITE),8)
+        self.assertLessEqual(distance(FINAL_PREP,LOCKED_REFUGES[3]),4)
+        self.assertLessEqual(distance(FINAL_RITE,ADDITIONAL_LOCKED_REFUGES[3]),3)
         self.assertNotEqual(FINAL_RITE,FINAL_ALTAR)
 
     def test_creaky_floors_allow_safe_crossing_and_old_wing_quiet_detours(self):
@@ -1169,7 +1189,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_all_closets_are_opposite_the_actual_doorway(self):
         from stages import CLOSETS, ROOM_SPECS, AT
         g=MODEL
-        self.assertEqual(len(CLOSETS),40)
+        self.assertEqual(len(CLOSETS),39)
         from puzzles import ROOM_TARGETS
         for room in CLOSETS:
             self.assertEqual(ROOM_TARGETS[room][0][1],'HideInCloset')
@@ -1356,7 +1376,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(len(local),MODEL['LOCAL_CELL_COUNT'])
             self.assertTrue(all(MODEL['GLOBAL_TO_LOCAL'][c]==i for i,c in enumerate(local) if c!=MODEL['NO_CELL']))
         self.assertEqual(counts[0],51)
-        self.assertEqual(len(RELOCATED_ROOMS),7)
+        self.assertEqual(len(RELOCATED_ROOMS),9)
         self.assertTrue({4,8,15} <= RELOCATED_ROOMS.keys())
         for cell in (4,8,15):
             self.assertGreaterEqual(CELLS[cell][1],17)
@@ -1473,7 +1493,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertIn('HideInCloset',[a for _,a,_ in ROOM_TARGETS[room]])
         guest_rooms=[room for room in ROOM_SPECS if REGIONS[room]==1]
         # The keyed room counts toward the half, even when not opened.
-        for wing, expected in enumerate((11,9,12,6),1):
+        for wing, expected in enumerate((11,9,12,5),1):
             rooms={room for room in ROOM_SPECS if REGIONS[room]==wing}
             self.assertEqual(len(rooms.intersection(CLOSETS)),expected)
             self.assertLessEqual(2*expected,len(rooms))
@@ -1495,10 +1515,11 @@ class PrototypeViewTests(unittest.TestCase):
             longer = {(26,-2):7,(23,-2):7,(25,-2):8,(24,-2):8} if wing==2 else {}
             for cell in distance:
                 if cell not in ROOM_SPECS:
-                    self.assertLessEqual(distance[cell],longer.get(WORLD_CELLS[cell],6))
-            if wing==2:
+                    self.assertLessEqual(distance[cell],11 if wing==4 else longer.get(WORLD_CELLS[cell],6))
+            if wing in (2,4):
                 # Every corridor still has a refuge within six steps
-                # after the optional soap exchange.
+                # after the optional exchange; the final wing has a
+                # deliberately longer unsheltered stretch before that.
                 locked_distance = {room:0 for room in CLOSETS if REGIONS[room]==wing}
                 todo = deque(locked_distance)
                 while todo:

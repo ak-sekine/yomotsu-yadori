@@ -277,7 +277,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   }
   assert.equal(menuRooms.length,roomCount);
   assert.equal(roomCount,97);
-  assert.equal(uniqueRoomMenus.size,78,'identical room commands share records');
+  assert.equal(uniqueRoomMenus.size,79,'identical room commands share records');
   const routeDistance = () => {
     // Independent shortest path over door/corridor adjacencies.
     const source=val('wEnemy'), target=val('wLocation');

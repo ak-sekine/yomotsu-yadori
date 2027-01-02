@@ -256,7 +256,7 @@ for _room,(_region,_section,_label) in EXPANSION_ROOMS.items():
         ROOM_TARGETS[_room] = (CLOSET,*_furnishings[_n])
 
 # Each wing has exactly one trade. Other resident conversations
-# The altar is in the former small room 5, next to the rite chamber.
+# The altar is in the middle of the wing, separated from the rite chamber.
 ROOM_TARGETS[317]=(CLOSET,t('さいだん','OpenFinalLatch','altar'),DESK,SCREEN)
 
 # offer route or apparatus hints without granting tools or changing state.
