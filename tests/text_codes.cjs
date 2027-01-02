@@ -22,6 +22,13 @@ module.exports=function textDecoder(rom,offset){
   for(let i=0;i<4;i++){
    const r=readRow(p);result.set(r.row,20+40*i);p=r.next;
   }
+  // Only the title replaces the lower frame border with a private
+  // artwork row. Keep comparing all 200 tile IDs; hub_music.cjs also
+  // checks the exact credit glyph pixels at LCD y136 on both title states.
+  if(name==='Title'||name==='TitleNoSave'){
+   const credit=offset('DemoTitleCreditRow');
+   result.set(rom.subarray(credit,credit+20),180);
+  }
   return result;
  };
  const tool=id=>{
