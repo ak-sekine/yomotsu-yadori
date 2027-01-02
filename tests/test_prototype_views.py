@@ -1406,8 +1406,8 @@ class PrototypeViewTests(unittest.TestCase):
             rooms={room for room in ROOM_SPECS if REGIONS[room]==wing}
             self.assertEqual(len(rooms.intersection(CLOSETS)),expected)
             self.assertLessEqual(2*expected,len(rooms))
-        # In the larger wings an unlocked refuge remains reachable
-        # within six movement steps of any corridor, without its trade.
+        # Free shelter is within six moves except the short oil-side
+        # corridor in the kitchen, where the optional refuge is valuable.
         from collections import deque
         for wing in (2,3,4):
             refuge = set(CLOSETS).difference(all_locks)
@@ -1420,7 +1420,24 @@ class PrototypeViewTests(unittest.TestCase):
                     if neighbor != MODEL['NO_CELL'] and REGIONS[neighbor]==wing and neighbor not in distance:
                         distance[neighbor]=distance[cell]+1
                         queue.append(neighbor)
-            self.assertLessEqual(max(distance[cell] for cell in distance if cell not in ROOM_SPECS),6)
+            from stages import WORLD_CELLS
+            longer = {(26,-2):7,(23,-2):7,(25,-2):8,(24,-2):8} if wing==2 else {}
+            for cell in distance:
+                if cell not in ROOM_SPECS:
+                    self.assertLessEqual(distance[cell],longer.get(WORLD_CELLS[cell],6))
+            if wing==2:
+                # Every corridor still has a refuge within six steps
+                # after the optional soap exchange.
+                locked_distance = {room:0 for room in CLOSETS if REGIONS[room]==wing}
+                todo = deque(locked_distance)
+                while todo:
+                    cell = todo.popleft()
+                    for d in range(4):
+                        other=MODEL['neighbor'](CELLS[cell],d)
+                        if other!=MODEL['NO_CELL'] and REGIONS[other]==wing and other not in locked_distance:
+                            locked_distance[other]=locked_distance[cell]+1
+                            todo.append(other)
+                self.assertLessEqual(max(locked_distance[cell] for cell in locked_distance if cell not in ROOM_SPECS),6)
         # The soap reward is useful during the loud oil-store operations:
         # the new optional locked refuge is four actual moves away, while
         # an unlocked refuge is still reachable without completing a trade.
@@ -1448,7 +1465,15 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(ADDITIONAL_LOCKED_REFUGES[1],218)
         self.assertEqual(names[218],'ものおき 4')
         self.assertEqual(dist[218],4)
-        self.assertEqual(min(dist[c] for c in CLOSETS if REGIONS[c]==2 and c not in all_locks),7)
+        self.assertEqual(min(dist[c] for c in CLOSETS if REGIONS[c]==2 and c not in all_locks),8)
+        self.assertEqual(names[217],'ものおき 5')
+        self.assertEqual(names[223],'ものおき 1')
+        self.assertNotIn(217,CLOSETS)
+        self.assertIn(223,CLOSETS)
+        for c,expected in ((217,False),(223,True)):
+            self.assertEqual('HideInCloset' in [a for _,a,_ in ROOM_TARGETS[c]],expected)
+            self.assertEqual('closet' in [k for _,k in MODEL['room_fixtures'](c)],expected)
+            self.assertEqual(len(ROOM_TARGETS[c]),4)
         self.assertEqual(sum(room not in CLOSETS for room in guest_rooms),12)
         self.assertEqual(names[5],'きゃくしつ 3')
         self.assertNotIn(5,CLOSETS)

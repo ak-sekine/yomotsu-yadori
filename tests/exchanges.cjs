@@ -301,6 +301,15 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
 
  returnHub(localId(318),0,1);place(85);advance(3);run(20);assert.equal(get('wMapRegion'),0);enter(2,84,1,1);
  lorePanel(6,0,'ReadKitchen');lorePanel(20,1,'GuestStaff');lorePanel(188,2,'LoreNewGhosts');lorePanel(186,1,'AnnexGuestTalk3');lorePanel(186,2,'LoreOldHint3');lorePanel(222,2,'LoreBath');lorePanel(222,3,'LoreOilRelic');
+ // Storage 5 no longer offers hiding; all four actual targets work.
+ assert.equal(get('MapClosetFacing',localId(217)),255);
+ for(const [target,artifact] of ['Scroll','Shelf','Tray','Lamp'].entries())
+  lorePanel(217,target,artifact,true);
+ // Storage 1 is the relocated unlocked refuge. Its first action hides.
+ assert.notEqual(get('MapClosetFacing',localId(223)),255);
+ assert.equal(get('MapClosetFacing',localId(223)),get('MapRoomExits',localId(223)));
+ inspect(localId(223),0);assert.equal(get('wState'),3,'relocated storage 1 closet works');
+ press('A');run(20);
  checkRefuge(1,189,10,3,216,84,1,1);
  puzzle(9,0,0);inspect(9,0);use(10,5,2);cancelIfFirst();option(0);inspect(7,3);
  use(localId(216),7,0);assert.equal(get('wSupplies')&1,1,'guest does not take the essential towel');
