@@ -221,6 +221,8 @@ RELOCATED_ROOMS = {4:163, 5:160, 9:191, 8:223, 24:252, 15:281, FINAL_RITE:315}
 # Move the altar into the mid-wing room and move the second keyed
 # refuge to the far-end room next to the rite. Keep both key bits/IDs.
 RELOCATED_ROOMS.update({FINAL_ALTAR:314,313:314})
+# Exchange the complete rooms, not just their labels or furniture.
+RELOCATED_ROOMS[101]=312
 def _opposite_door(room):
     pos,entry = CELLS[room], ROOM_SPECS[room][0]
     outward = (pos[0]-entry[0],pos[1]-entry[1])
@@ -543,7 +545,7 @@ WING_CLOSETS = {
     1: frozenset((0,18,19,129,131,132,156,159,160,162,163)),
     2: frozenset((20,186,188,189,190,191,218,220,223)),
     3: frozenset((14,16,22,23,24,246,248,249,277,278,279,283)),
-    4: frozenset((312,313,314,315,316)),
+    4: frozenset((310,313,314,315)),
 }
 for room in tuple(CLOSETS):
     wing = REGIONS[room]
@@ -557,7 +559,7 @@ assert all(room in CLOSETS and REGIONS[room] == i
 
 
 def floor_map_names():
-    """Use the same world-order room numbers for the map and dialogue."""
+    """Use world-order numbers except explicitly retained room identities."""
     from collections import Counter
     names={}
     for region in range(5):
@@ -569,7 +571,8 @@ def floor_map_names():
             name=raw[c]
             if c in ROOM_SPECS and (name=='きゃくしつ' or room_names[name]>1):
                 numbers[name]+=1
-                name=f'{name} {numbers[name]}'
+                number = {310:1,312:2,316:3}.get(c,numbers[name]) if region==4 and name=='きゃくしつ' else numbers[name]
+                name=f'{name} {number}'
             names[c]=name
     return names
 

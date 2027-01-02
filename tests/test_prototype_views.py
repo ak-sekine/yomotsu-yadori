@@ -1051,9 +1051,16 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(names[313],'こべや 4','exchange destinations remain unchanged')
         self.assertEqual([c for c,t in ROOM_TARGETS.items() if any(a=='InspectBells' for _,a,_ in t)],[FINAL_PREP])
         self.assertEqual([c for c,t in ROOM_TARGETS.items() if any(a=='OpenFinalLatch' for _,a,_ in t)],[FINAL_ALTAR])
-        # Main ritual actions and the optional exchange both require leaving
-        # the event room to take cover; ordinary lore does not count.
-        event_rooms={FINAL_PREP,FINAL_RITE,FINAL_ALTAR,99,100,101,310,311}
+        # All mandatory ritual rooms and the pickup remain unsafe;
+        # the user specifically moved a closet into the exchange guest's room.
+        event_rooms={FINAL_PREP,FINAL_RITE,FINAL_ALTAR,99,100,101,311}
+        self.assertEqual(CELLS[101],(35,9))
+        self.assertEqual(CELLS[312],(35,1))
+        self.assertEqual([names[c] for c in (310,312,316)],['きゃくしつ 1','きゃくしつ 2','きゃくしつ 3'])
+        self.assertIn(310,CLOSETS)
+        self.assertNotIn(312,CLOSETS)
+        self.assertNotIn(316,CLOSETS)
+        self.assertEqual(ROOM_TARGETS[310][1][1],'ExchangeGuest3')
         self.assertFalse(event_rooms & CLOSETS.keys())
         for room in event_rooms:
             self.assertNotIn('HideInCloset',[action for _,action,_ in ROOM_TARGETS[room]])
@@ -1189,7 +1196,7 @@ class PrototypeViewTests(unittest.TestCase):
     def test_all_closets_are_opposite_the_actual_doorway(self):
         from stages import CLOSETS, ROOM_SPECS, AT
         g=MODEL
-        self.assertEqual(len(CLOSETS),39)
+        self.assertEqual(len(CLOSETS),38)
         from puzzles import ROOM_TARGETS
         for room in CLOSETS:
             self.assertEqual(ROOM_TARGETS[room][0][1],'HideInCloset')
@@ -1376,7 +1383,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(len(local),MODEL['LOCAL_CELL_COUNT'])
             self.assertTrue(all(MODEL['GLOBAL_TO_LOCAL'][c]==i for i,c in enumerate(local) if c!=MODEL['NO_CELL']))
         self.assertEqual(counts[0],51)
-        self.assertEqual(len(RELOCATED_ROOMS),9)
+        self.assertEqual(len(RELOCATED_ROOMS),10)
         self.assertTrue({4,8,15} <= RELOCATED_ROOMS.keys())
         for cell in (4,8,15):
             self.assertGreaterEqual(CELLS[cell][1],17)
@@ -1493,7 +1500,7 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertIn('HideInCloset',[a for _,a,_ in ROOM_TARGETS[room]])
         guest_rooms=[room for room in ROOM_SPECS if REGIONS[room]==1]
         # The keyed room counts toward the half, even when not opened.
-        for wing, expected in enumerate((11,9,12,5),1):
+        for wing, expected in enumerate((11,9,12,4),1):
             rooms={room for room in ROOM_SPECS if REGIONS[room]==wing}
             self.assertEqual(len(rooms.intersection(CLOSETS)),expected)
             self.assertLessEqual(2*expected,len(rooms))

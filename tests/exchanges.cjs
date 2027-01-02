@@ -132,11 +132,12 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const held=i=>(get('wExchangeHeld',i>>3)>>(i&7))&1;
  const done=i=>(get('wExchangeDone',i>>3)>>(i&7))&1;
  const trade=(i,c)=>{
-  assert.equal(held(i),1);inspect(c,0);assertPanel('ExchangeAsk'+i);
+  const guestSlot=i===3?1:0; // room 1 now has a closet before the guest
+  assert.equal(held(i),1);inspect(c,guestSlot);assertPanel('ExchangeAsk'+i);
   use(c,11+i,2);assert.equal(held(i),1,'wrong target preserves amenity');
-  use(c,11+i,0);assert.equal(held(i),0);assert.equal(done(i),1);
+  use(c,11+i,guestSlot);assert.equal(held(i),0);assert.equal(done(i),1);
   assertPanel('ExchangeThanks'+i);
-  inspect(c,0);assertPanel('ExchangeDone'+i);
+  inspect(c,guestSlot);assertPanel('ExchangeDone'+i);
  };
  const verifyClosets=process.argv.includes('--closets');
  const assertPanel=(name,cursor=null)=>{
@@ -412,7 +413,15 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  use(15,6,3);assert.equal(get('wInventory'),7);
 
  returnHub(localId(320),0,7);enter(4,86,2,7);
- lorePanel(312,1,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');
+ lorePanel(312,0,'AnnexGuestTalk10');lorePanel(312,2,'LoreOldHint10');lorePanel(316,2,'LoreFarewell');lorePanel(316,3,'LoreRelicsReason');
+ // The moved guest room keeps its identity, while the required shutter
+ // key follows the entire prep room to the old guest-room position.
+ const xy=c=>{const pos=romOffset('DemoGlobalXY')+c*2;return [rom[pos]-1,rom[pos+1]-1]};
+ assert.deepEqual(xy(101),[35,9]);assert.deepEqual(xy(312),[35,1]);
+ assert.equal(get('MapClosetFacing',localId(312)),255);
+ assert.equal(get('MapClosetFacing',localId(316)),255);
+ inspect(localId(310),0);assert.equal(get('wState'),3,'guest room 1 now provides cover');
+ press('A');run(20);assert.equal(get('wState'),0);
  checkRefuge(3,315,311,1,310,86,2,7);
  inspect(101,2);use(99,16,0);puzzle(99,0,0);
  inspect(97,2);assertPanel('NeedBellPrep');
