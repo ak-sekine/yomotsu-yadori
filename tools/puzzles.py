@@ -265,7 +265,7 @@ EXCHANGES = (
     (126,127,'おにぎり','へやの かぎ','wClosetKeys',0),
     (216,10,'せっけん','へやの かぎ','wClosetKeys',1),
     (282,251,'まくら','へやの かぎ','wClosetKeys',2),
-    (310,311,'おにぎり','へやの かぎ','wClosetKeys',3),
+    (310,311,'おちゃ','へやの かぎ','wClosetKeys',3),
 )
 NEW_REWARDS = ('ひきだしの かぎ','しょうじの かぎ')
 TOOL_LABELS += tuple(e[2] for e in EXCHANGES) + NEW_REWARDS
@@ -295,13 +295,13 @@ requests = (
     ('「はらが へった。',' おにぎりが たべたい」'),
     ('「ひとふろ あびたい。',' せっけんが ほしい」'),
     ('「ねむくて たまらない。',' まくらが ほしい」'),
-    ('「おにぎりが あれば',' すこしは げんきが でるのに」'),
+    ('「のどが かわいた。',' おちゃが のみたい」'),
 )
 trade_done = (
     ('「おにぎり ごちそうさま」',),
     ('「これで ゆあみが できる」',),
     ('「これで ゆっくり ねむれる」',),
-    ('「ふねを まてそうだ」',),
+    ('「のどが うるおったよ」',),
 )
 # Resolve the actual room numbers rather than leaving stale clues when
 # the architecture changes. Both rooms share the same map label prefix.
@@ -330,6 +330,9 @@ for i,(room,source,item,reward,_,_) in enumerate(EXCHANGES):
     if i == 1: # kitchen basket contains soap for the bathing guest
         ROOM_TARGETS[source] = tuple(t(label,'ExchangePickup1','soap-basket') if label=='かご' else (label,action,art)
                                      for label,action,art in ROOM_TARGETS[source])
+    elif i == 3: # tea for the thirsty guest waiting for the ferry
+        ROOM_TARGETS[source] = (CLOSET,t('ゆのみ','ExchangePickup3','teacup'),DESK,TRAY)
+        CLUES['ExchangeFound3'] = ('ゆのみに おちゃが ある。','おちゃを てにいれた。')
     else:
         ROOM_TARGETS[source] = (CLOSET,t('おぼん',f'ExchangePickup{i}','tray'),DESK,CUP)
 

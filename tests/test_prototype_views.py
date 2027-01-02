@@ -1465,6 +1465,9 @@ class PrototypeViewTests(unittest.TestCase):
         from collections import Counter
         self.assertEqual(Counter(REGIONS[c] for c in EXCHANGE_GUEST_ROOMS), {1:1,2:1,3:1,4:1})
         self.assertEqual(len(EXCHANGES),4)
+        self.assertEqual([e[2] for e in EXCHANGES],['おにぎり','せっけん','まくら','おちゃ'])
+        self.assertEqual(len(set(TOOL_LABELS)),len(TOOL_LABELS),'inventory labels must be distinct')
+        self.assertEqual(ROOM_TARGETS[311][1],('ゆのみ','ExchangePickup3','teacup'))
         self.assertEqual(len(TOOL_LABELS),23)
         self.assertEqual(TOOL_LABELS[20:22],('すいしょうだま','ちず'))
         self.assertEqual(len(ANNEX_GUEST_ROOMS)-len(EXCHANGE_GUEST_ROOMS),8)

@@ -245,6 +245,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   checkLockedReturn(otherDoor,'B');
   if(!verifyClosets)return;
   inspect(localId(source),sourceTarget);
+  assertPanel('ExchangeFound'+i);
   if(i===1){use(8,12,0);assert.equal(held(1),1,'soap cannot be used as a filter');}
   trade(i,localId(guest));
   assert.equal(get('wClosetKeys')&mask,mask,'exchange gives the refuge key');
