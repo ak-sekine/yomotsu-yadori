@@ -235,6 +235,7 @@ wImageTileMode:: ds 1
 wDrawRow:: ds 1
 wImage:: ds DEMO_ROW_WIDTH * (DEMO_VIEW_ROWS + DEMO_TEXT_ROWS)
 wHintWait:: ds 1 ; bit 7 waiting for draw, low bits visible frames
+wHintReturnMenu:: ds 1 ; 0 commands, $ff normal view, otherwise explicit menu
 
 SECTION "Runtime projection scratch", WRAM0
 wRuntimeMap:: ds 160
@@ -439,6 +440,7 @@ ResetPrologue:
     ld [wHint], a
     ld [wHint+1], a
     ld [wHintWait],a
+    ld [wHintReturnMenu],a
     ld [wMoveDelay],a
     ld [wMoveQueued],a
     ld [wShowArrival], a
@@ -1009,12 +1011,12 @@ UseGate:
     ld a,[hl]
     ld hl,DemoTextOilGateLocked
     cp ITEM_MATCH | ITEM_OIL
-    jp z,ShowHint
+    jp z,ShowMoveHint
     ld hl,DemoTextGateLocked
     cp ITEM_COMPLETE
-    jp nz,ShowHint
+    jp nz,ShowMoveHint
     ld hl,DemoTextFinalLocked
-    jp ShowHint
+    jp ShowMoveHint
 .cross:
     ld a,[wStamina]
     and a
@@ -1080,6 +1082,8 @@ Navigation:
     dec [hl]
     ret
 .ready:
+    xor a
+    ld [wHintReturnMenu],a ; no pending result, discard any cancelled continuation
     ; D-pad edges are accepted only after the previous view reaches VRAM.
     ; Keep at most the first next edge; a menu action discards stale input.
     ld hl,wMoveDelay
@@ -1180,7 +1184,7 @@ Navigation:
     bit 3,a
     jr nz,.enter
     ld hl,DemoTextNeedFinalPrep
-    jp ShowHint
+    jp ShowMoveHint
 .enter:
     ld hl,wStamina
     ld a,[hl]
@@ -1188,7 +1192,7 @@ Navigation:
     jp z,.exhausted
     ld a,b
     call LockedRefugeMask
-    jp nz,HintRefugeLocked
+    jp nz,MoveRefugeLocked
     dec [hl]
     ld a,STAMINA_REST_FRAMES
     ld [wStaminaWait],a
@@ -1203,6 +1207,7 @@ Navigation:
     ld [wShowArrival], a
 .changed:
     xor a
+    ld [wHintReturnMenu],a
     ld [wCreakReady],a
     ld [wHintWait],a
     ld [wRoomSubject],a
@@ -1233,6 +1238,7 @@ Navigation:
     jr z,.otherHint
 .dismiss:
     xor a
+    ld [wHintReturnMenu],a
     ld [wHintWait],a
     ld [wHint],a
     ld [wHint+1],a
@@ -1288,7 +1294,17 @@ Navigation:
     ld [wCursor], a
     ld [wHint], a
     ld [wHint+1], a
-    jp OpenCommands
+    ld a,[wHintReturnMenu]
+    ld b,a
+    xor a
+    ld [wHintReturnMenu],a
+    ld a,b
+    and a
+    jp z,OpenCommands
+    cp $ff
+    jp z,.dismiss
+    ld [wMenu],a
+    jp Refresh
 .exhausted:
     ld hl,DemoTextExhausted
     jp ShowHint
@@ -2206,6 +2222,8 @@ HideInCloset:
 ShowHint:
     ld b,1
 ShowBankedHint:
+    xor a
+    ld [wHintReturnMenu],a
     ld a,b
     ld [wHintBank],a
     ld a,l
@@ -2215,6 +2233,25 @@ ShowBankedHint:
     ld a,$80|6 ; wait for draw, then 100 ms before accepting a new A/B edge
     ld [wHintWait],a
     jp Refresh
+
+; Mark the next acknowledgement according to how the lock was reached.
+; The inspection handler is also the target identity for key use.
+HintRefugeLocked:
+    ld hl,DemoTextRefugeLocked
+    ld b,BANK(DemoTextRefugeLocked)
+    call ShowBankedHint
+    ld a,MENU_REFUGE_DOOR
+    jr StoreHintReturnMenu
+MoveRefugeLocked:
+    call HintRefugeLocked
+    jr MarkMoveHint
+ShowMoveHint:
+    call ShowHint
+MarkMoveHint:
+    ld a,$ff
+StoreHintReturnMenu:
+    ld [wHintReturnMenu],a
+    ret
 
 MACRO menu_record
     dw \1

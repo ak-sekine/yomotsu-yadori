@@ -1929,7 +1929,7 @@ def generate(out):
                    'AnnexClosetClue','LoreHostDuty',
                    'StoreKeyReady','CaughtNoSave','Title','TitleNoSave','Diary',
                    'BottleRinsed','GuestBox','NeedCord','HubLedger','RefugeDoor',
-                   'DrawerKeyFound','ShutterKeyFound','BottleCabinetKeyFound'}
+                   'DrawerKeyFound','ShutterKeyFound','BottleCabinetKeyFound','RefugeLocked'}
     room_actions={action for targets in ROOM_TARGETS.values() for _,action,_ in targets}
     for key in CLUES:
         if key not in room_actions and (key in dormant_hints or

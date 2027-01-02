@@ -2060,8 +2060,11 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wInventory'),0); assert.equal(val('wReturned'),0);
   assert.equal(val('wGhostMode'),0,'both guest rooms belong to safe hub');
   hubRoute(84); through(1,84); panelShows('GateLocked');
+  pressRaw('A');run(24);assert.equal(val('wMenu'),0);assert.equal(val('wHint')|read(symbol('wHint')+1),0);
   hubRoute(85); through(3,85); panelShows('OilGateLocked');
+  pressRaw('B');run(24);assert.equal(val('wMenu'),0);assert.equal(val('wHint')|read(symbol('wHint')+1),0);
   hubRoute(86); through(2,86); panelShows('FinalLocked');
+  pressRaw('A');run(24);assert.equal(val('wMenu'),0);assert.equal(val('wHint')|read(symbol('wHint')+1),0);
   hubRoute(82); through(0,localId(318),1); shot('chapter-one-entry');
   assert.equal(val('wMapRegion'),1);
   assert.equal(val('wFacing'),2); // world north, local south

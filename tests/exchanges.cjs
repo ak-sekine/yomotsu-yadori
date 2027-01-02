@@ -201,6 +201,30 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
    fs.writeFileSync(path.join(process.env.CAPTURE_DIR,'locked-door-'+id+'.rgba'),frame);
   }
  };
+ const checkLockedReturn=(door,ack)=>{
+  assertPanel('RefugeLocked');
+  assert.equal(get('wMenu'),0,'walking into a locked door displays a message');
+  pressRaw('up');
+  assert.equal(get('wLocation'),door,'direction does not dismiss the lock message');
+  assertPanel('RefugeLocked');
+  pressRaw(ack);
+  assert.equal(get('wMenu'),0,'walking lock warning returns directly to passage');
+  assert.equal(get('wHint')|get('wHint',1),0);
+  assert.equal(get('wLocation'),door);
+  assertPanel('Arrival'+(get('MapGlobalId',door*2)+(get('MapGlobalId',door*2+1)<<8)));
+  // A -> examine -> target -> message -> original target list, not the
+  // command menu. Check both confirmation buttons across the paired doors.
+  seq('A','A');assertPanel('RefugeDoor',0);
+  const examineMenu=get('wMenu');
+  assert.ok(examineMenu>0);
+  press('A');assertPanel('RefugeLocked');
+  pressRaw(ack);
+  assert.equal(get('wMenu'),examineMenu,'inspection returns to examine target list');
+  assert.equal(get('wCursor'),0);
+  assert.equal(get('wHint')|get('wHint',1),0);
+  assertPanel('RefugeDoor',0);
+  seq('B','B');assert.equal(get('wMenu'),0);
+ };
  const checkRefuge=(i,global,source,sourceTarget,guest,gate,direction,required,closetTarget=0)=>{
   const cell=localId(global), mask=1<<i;
   const [exit,door]=neighbors(cell).entries().find(([,n])=>n!==255);
@@ -209,6 +233,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   tryEnter();
   assert.equal(get('wLocation'),door,'locked optional room blocks entry');
   assert.equal(get('wClosetOpened')&mask,0);
+  checkLockedReturn(door,'A');
   const other=localId([131,218,283,313][i]), secondMask=mask<<4;
   const [otherExit,otherDoor]=neighbors(other).entries().find(([,n])=>n!==255);
   const trySecond=()=>{place(otherDoor);advance(otherExit^2)};
@@ -216,6 +241,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   trySecond();
   assert.equal(get('wLocation'),otherDoor,'the second refuge also requires the key');
   assert.equal(get('wClosetOpened')&secondMask,0);
+  checkLockedReturn(otherDoor,'B');
   if(!verifyClosets)return;
   inspect(localId(source),sourceTarget);
   if(i===1){use(8,12,0);assert.equal(held(1),1,'soap cannot be used as a filter');}
@@ -227,6 +253,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   retry();enter(i+1,gate,direction,required);
   assert.equal(get('wClosetKeys')&mask,mask,'unspent key survives retry');
   tryEnter();assert.equal(get('wLocation'),door,'key is not applied automatically');
+  pressRaw('B');assert.equal(get('wMenu'),0);
   use(door,17+i,0,()=>{
    const read=a=>emu._emulator_read_mem(e,a);
    for(let guard=0;read(0xff44)<148||read(0xff44)>151;guard++){
@@ -245,6 +272,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   inspect(cell,closetTarget);assert.equal(get('wState'),3,'refuge closet works');press('A');run(20);
   trySecond();
   assert.equal(get('wLocation'),otherDoor,'first door does not automatically open the second');
+  pressRaw('A');assert.equal(get('wMenu'),0);
   use(otherDoor,17+i,0);trySecond();
   assert.equal(get('wLocation'),other);
   assert.equal(get('wClosetOpened')&secondMask,secondMask);
