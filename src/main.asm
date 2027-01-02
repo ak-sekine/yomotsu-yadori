@@ -1237,6 +1237,7 @@ Navigation:
     ld a,[wHint+1]
     or c
     jr z,.otherHint
+.dismiss:
     xor a
     ld [wHintWait],a
     ld [wHint],a
@@ -1263,18 +1264,29 @@ Navigation:
     ; state: only a message button can continue to the choices.
     ld a,[wHintBank]
     cp BANK(DemoTextKeyBoxKnobs)
-    jr nz,.commands
+    jr nz,.checkExhausted
     ld a,[wHint]
     cp LOW(DemoTextKeyBoxKnobs)
-    jr nz,.commands
+    jr nz,.checkExhausted
     ld a,[wHint+1]
     cp HIGH(DemoTextKeyBoxKnobs)
-    jr nz,.commands
+    jr nz,.checkExhausted
     xor a
     ld [wHint],a
     ld [wHint+1],a
     ld [wHintWait],a
     jp Puzzle2
+.checkExhausted:
+    ; A/B dismisses the fatigue warning, not a command result.
+    ld a,[wHintBank]
+    cp BANK(DemoTextExhausted)
+    jr nz,.commands
+    ld a,[wHint]
+    cp LOW(DemoTextExhausted)
+    jr nz,.commands
+    ld a,[wHint+1]
+    cp HIGH(DemoTextExhausted)
+    jp z,.dismiss
 .commands:
     xor a
     ld [wHintWait],a

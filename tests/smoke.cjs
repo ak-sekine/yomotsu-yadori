@@ -1381,10 +1381,13 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   press('up'); run(16);
   assert.equal(val('wLocation'),28,'empty stamina prevents movement');
   staminaShows(0); panelShows('Exhausted'); shot('exhausted');
+  pressRaw('B');
+  assert.equal(val('wMenu'),0,'B closes the exhaustion warning without opening commands');
+  assert.equal(read(symbol('wHint'))|read(symbol('wHint')+1),0);
   press('down');
   assert.equal(val('wFacing'),3,'turning still works at zero');
   assert.equal(val('wStamina'),0);
-  // The message was acknowledged by the route helper before turning.
+  // The message was acknowledged by B before turning.
   assert.ok(val('wStaminaWait')>0);
   const untilRest=val('wStaminaWait');
   run(untilRest+1);
@@ -1396,6 +1399,33 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wStamina'),1);
   run(36);
   assert.equal(val('wStamina'),2,'continued rest replenishes the gauge gradually');
+
+  // An exhausted transfer between wings uses the same warning. A also
+  // dismisses it, and a later fresh A edge still opens the commands.
+  setupGhost(82,82,0,82,245);
+  setVal('wGhostCount',0);setVal('wGhostMode',0);
+  run(45);
+  setVal('wStamina',0);setVal('wStaminaWait',255);
+  press('up');run(25);
+  assert.equal(val('wMapRegion'),0);
+  assert.equal(val('wLocation'),localId(82));
+  panelShows('Exhausted');
+  for(const dir of ['right','left','up','down']){
+    pressRaw(dir);
+    assert.equal(val('wFacing'),0);
+    assert.equal(val('wLocation'),localId(82));
+    assert.equal(val('wMenu'),0);
+  }
+  panelShows('Exhausted');
+  pressRaw('A');run(20);
+  assert.equal(val('wMenu'),0,'A closes the exhaustion warning without opening commands');
+  assert.equal(read(symbol('wHint'))|read(symbol('wHint')+1),0);
+  panelShows('Arrival82');
+  pressRaw('A');run(20);
+  assert.notEqual(val('wMenu'),0,'a separate A press still opens commands');
+  pressRaw('B');run(20);
+  assert.equal(val('wMenu'),0);
+
 
   setupGhost(76,25,1); run(3);
   assert.equal(val('wGhostMode'),1,'sixth square is out of sight');
