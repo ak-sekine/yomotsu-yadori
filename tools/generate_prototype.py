@@ -1252,10 +1252,10 @@ def title_scene():
         image.paste(ink,((VIEW_WIDTH-ink.width)//2,20))
     return image
 
-def hospital_scene():
+def hospital_scene(kind="hospital"):
     # A bright, recognizable hospital from the patient's bed; the image
     # is downsampled before quantizing into the same four native DMG tones.
-    with Image.open(ROOT / 'assets' / 'views' / 'ending-hospital.png') as source:
+    with Image.open(ROOT / 'assets' / 'views' / f'ending-{kind}.png') as source:
         small=source.convert('L').resize((VIEW_WIDTH,VIEW_HEIGHT),Image.Resampling.BOX)
     return small.point([3 if n<45 else 2 if n<90 else 1 if n<165 else 0
                         for n in range(256)])
@@ -1362,10 +1362,11 @@ def generate(out):
     scenes = [scene_tiles(render_pose(p,d))
               for p in range(len(CELLS)) for d in range(4)]
     # Keep existing special view indices, including capture at base+4.
-    # The ending first has a fully black illustration, then a hospital.
+    # The legacy four slots now hold the hidden view, black, empty
+    # hospital and nurse. The doctor stays a separate full view.
     scenes.extend(scene_tiles(im) for im in (closet_dark(),
-        Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),3),hospital_scene()))
-    scenes.append([blank]*160)
+        Image.new('L',(VIEW_WIDTH,VIEW_HEIGHT),3),hospital_scene('empty'),
+        hospital_scene('nurse')))
     # The distant door representation starts at DOOR_FAR_DEPTH.
     # Show individual spirits only through that same distance; unlike
     # walls and distant door silhouettes there is no sprite beyond it.
@@ -1491,6 +1492,8 @@ def generate(out):
             hidden_pairs[frames] = len(scenes)
             scenes.extend(frames)
         hidden_views[cell] = hidden_pairs[frames]
+    doctor_view=len(scenes)
+    scenes.append(scene_tiles(hospital_scene()))
     title_view=len(scenes)
     scenes.append(scene_tiles(title_scene()))
     floor_view_bases=[]
@@ -1629,6 +1632,7 @@ def generate(out):
            f'DEF DEMO_POPUP_W EQU {POPUP_W}',
            f'DEF DEMO_POPUP_H EQU {POPUP_H}',
            f'DEF DEMO_TITLE_VIEW EQU {title_view}',
+           f'DEF DEMO_DOCTOR_VIEW EQU {doctor_view}',
            f'DEF DEMO_FLOOR_COLS EQU {FLOOR_COLS}',
            f'DEF DEMO_FLOOR_ROWS EQU {FLOOR_ROWS}',
            f'DEF DEMO_SPIRIT_RANGE EQU {spirit_range}',

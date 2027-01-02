@@ -440,14 +440,19 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  use(98,3,0);use(98,2,0);use(98,1,0);assert.equal(get('wState'),6);
  // Real match use starts a modal ending in native ROM rather than the
  // old single mountain caption. Each new page waits for its view swap.
- const endingView=rom.readUInt16LE(romOffset('DemoGlobalCellCount'))*4+1;
+ const endingBase=rom.readUInt16LE(romOffset('DemoGlobalCellCount'))*4+1;
+ const endingViews=Array.from({length:8},(_,i)=>rom.readUInt16LE(romOffset('EndingViews')+i*2));
+ assert.deepEqual(endingViews.slice(0,4),[endingBase,endingBase+1,endingBase+2,endingBase+1]);
+ assert.ok(endingViews[4]>endingBase+3,'physician has a separate view');
+ assert.equal(new Set(endingViews.slice(4)).size,1);
+ const illustrationPixels=[];
  const settledEnding=(page,name)=>{
   for(let n=0;get('wDirty')||get('wDrawRow')!==18;n++){
    assert.ok(n<120,'ending screen completes');run(1);
   }
   assert.equal(get('wState'),6);
   assert.equal(get('wIntroPage'),page);
-  assert.equal(get('wViewActive')+(get('wViewActive',1)<<8),endingView+(page?1:0));
+  assert.equal(get('wViewActive')+(get('wViewActive',1)<<8),endingViews[page]);
   assert.equal(get('wPopupFlag'),0,'ending is a full-screen illustration');
   assert.equal(get('wMenu'),0);
   assertPanel(name);
@@ -461,6 +466,7 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
   for(let i=0;i<160*64*4;i+=4)shades.add(pixels.readUInt32LE(i));
   if(page===0)assert.equal(shades.size,1,'blackout is an uninterrupted solid field');
   else assert.ok(shades.size>=3,'hospital photograph is visible');
+  illustrationPixels[page]=pixels.subarray(0,160*64*4);
   if(process.env.CAPTURE_DIR)
    fs.writeFileSync(path.join(process.env.CAPTURE_DIR,'ending-'+page+'.rgba'),pixels);
  };
@@ -471,9 +477,17 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  settledEnding(0,'EndingDark');
  pressRaw('B');settledEnding(1,'EndingWake');
  emu._set_joyp_A(e,1);run(70);emu._set_joyp_A(e,0);run(2);
- settledEnding(2,'EndingDoctor'); // held A cannot skip the physician's line
- pressRaw('B');settledEnding(3,'Clear');
- pressRaw('A');pressRaw('start');settledEnding(3,'Clear');
+ settledEnding(2,'EndingNurse'); // held A cannot skip the nurse's line
+ pressRaw('B');settledEnding(3,'EndingWait');
+ assert.deepEqual(illustrationPixels[1],illustrationPixels[3],'same empty room after nurse leaves');
+ assert.notDeepEqual(illustrationPixels[1],illustrationPixels[2],'nurse arrives in the room');
+ pressRaw('A');settledEnding(4,'EndingDoctor');
+ assert.notDeepEqual(illustrationPixels[2],illustrationPixels[4],'doctor replaces nurse');
+ pressRaw('B');settledEnding(5,'EndingArrest');
+ pressRaw('A');settledEnding(6,'EndingObserve');
+ pressRaw('B');settledEnding(7,'Clear');
+ assert.deepEqual(illustrationPixels[4],illustrationPixels[7],'doctor remains as the explanation ends');
+ pressRaw('A');pressRaw('start');settledEnding(7,'Clear');
  assert.equal(get('wClosetOpened'),verifyClosets?255:0,'all optional, not required for ending');
  assert.equal(get('wClosetKeys'),0);
  assert.deepEqual([...testedCancels].sort((a,b)=>a-b),[2,3,5,7,8,9,13,14,15,16,17,18,19],'all reachable puzzle menus cancel safely');

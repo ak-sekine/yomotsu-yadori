@@ -3164,11 +3164,10 @@ BuildImage:
     inc hl ; occupied version of this slit view
     jr .view
 .ending:
-    ld hl, DEMO_BASE_VIEW_COUNT+1
-    ld a,[wIntroPage]
-    and a
-    jr z,.view
-    inc hl ; hospital scene, shared by all remaining pages
+    ld a,1
+    ld [MBC5_ROM_BANK_LO],a
+    ld hl,EndingViews
+    call StoryPageWord
     jr .view
 .caught:
     ld hl,DEMO_CAPTURE_VIEW
@@ -4128,6 +4127,7 @@ TextPointer:
 .clear:
     ld hl,EndingPanels
 .storyPage:
+StoryPageWord:
     ld a,[wIntroPage]
     add a
     call OffsetHL
@@ -4140,10 +4140,16 @@ TextPointer:
 IntroPanels:
     dw DemoTextIntroWake,DemoTextIntroHost,DemoTextIntroThreat,DemoTextIntroReturn,DemoTextIntroCrystal,DemoTextIntroMap
 DEF INTRO_PAGE_COUNT EQU (@ - IntroPanels) / 2
-EndingPanels:
-    dw DemoTextEndingDark,DemoTextEndingWake,DemoTextEndingDoctor,DemoTextClear
-
 PUSHS
+SECTION "Ending tables", ROMX, BANK[1]
+EndingPanels:
+    dw DemoTextEndingDark,DemoTextEndingWake,DemoTextEndingNurse,DemoTextEndingWait
+    dw DemoTextEndingDoctor,DemoTextEndingArrest,DemoTextEndingObserve,DemoTextClear
+DEF ENDING_PAGE_COUNT EQU (@ - EndingPanels) / 2
+EndingViews:
+    dw DEMO_BASE_VIEW_COUNT+1,DEMO_BASE_VIEW_COUNT+2,DEMO_BASE_VIEW_COUNT+3,DEMO_BASE_VIEW_COUNT+2
+    dw DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW
+ASSERT (@ - EndingViews) / 2 == ENDING_PAGE_COUNT
 SECTION "Ending advance", ROM0
 AdvanceEnding:
     ; A/B advance only after the current illustration and caption are
@@ -4159,7 +4165,7 @@ AdvanceEnding:
     ret z
     ld hl,wIntroPage
     ld a,[hl]
-    cp 3
+    cp ENDING_PAGE_COUNT-1
     ret nc
     inc [hl]
     jp Refresh
