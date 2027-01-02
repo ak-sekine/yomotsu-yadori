@@ -150,7 +150,8 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(names[6],'しごとべや')
         self.assertEqual(names[315],'こべや 1')
         self.assertEqual(names[313],'こべや 4')
-        self.assertIn(f'{names[14].split()[-1]}ばんの きゃくしつ',CLUES['WickClue'][1])
+        self.assertEqual(CLUES['WickClue'], ('おぼんの うらに メモが ある。',
+            f'「しんは {names[14].split()[-1]}ばんの きゃくしつの',' つくえで きる」'))
         self.assertIn(f'{names[16].split()[-1]}ばんの きゃくしつ',TEXT['ReadOld'][-1])
         self.assertIn(f'{names[187].split()[-1]}ばんの ものおき',CLUES['BottleCabinetLocked'][2])
         self.assertEqual(names[82],'きゃくしつとうの とびら')
