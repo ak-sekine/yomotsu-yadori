@@ -198,15 +198,18 @@ CELLS[264]=(15,8)
 _EXPANSION_POSITIONS.add(CELLS[264])
 
 
-# Farewell wing: offset figure-eight of passages around preparation rooms,
-# with a cross-passage near the ritual room at the far end.
+# Farewell wing: offset figure-eight of one-cell passages around preparation
+# rooms. Extend the lower loop by one row instead of giving it a second
+# parallel lane; all room, quest, trap and corridor IDs remain allocated.
 farewell = (_chain((0,4),(0,10),(2,10),(2,4)) |
-            _chain((2,8),(5,8),(5,12),(2,12),(2,10)) |
-            _line((2,11),(5,11)))
+            _chain((2,8),(5,8),(5,13),(2,13),(2,10)))
 _custom_annex(4,34,farewell,[
     (1,6,0,6),(3,6,2,6),(1,9,0,9),(4,9,5,9),
-    (3,9,3,8),(5,13,5,12),(2,13,2,12),(4,13,4,12),
+    (3,9,3,8),(5,14,5,13),(2,14,2,13),(4,14,4,13),
 ], 'fusuma','こべや。',(26,))
+# Keep the existing right-side corridor ID at its original position.
+assert CELLS[303]==(39,11) and CELLS[305]==(39,12)
+CELLS[303],CELLS[305]=CELLS[305],CELLS[303]
 
 # Put required objects in the new wings, not just optional clue and
 # refuge rooms. Swap coordinates/doorway specs so quest and script IDs

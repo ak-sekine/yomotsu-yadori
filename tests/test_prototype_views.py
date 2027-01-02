@@ -1026,6 +1026,22 @@ class PrototypeViewTests(unittest.TestCase):
         self.assertEqual(shortest(set()),2,'the noisy leg is a shortcut')
         self.assertEqual(shortest(CREAKY_FLOORS),6,'the quiet bypass costs four extra steps')
 
+    def test_farewell_corridors_have_single_cell_width(self):
+        from stages import AT, REGIONS, ROOM_SPECS, CREAKY_FLOORS, SPAWNS
+        corridors={CELLS[c] for c,r in enumerate(REGIONS) if r==4 and c not in ROOM_SPECS}
+        for x,y in corridors:
+            self.assertFalse({(x+1,y),(x,y+1),(x+1,y+1)}<=corridors,
+                             'no 2x2 walkable corridor block remains')
+        self.assertNotIn((37,11),AT)
+        self.assertNotIn((38,11),AT)
+        self.assertEqual({(x,13) for x in range(36,40)} & corridors,
+                         {(x,13) for x in range(36,40)})
+        self.assertEqual(sum(r==4 for r in REGIONS),50)
+        self.assertEqual(sum(r==4 and c in ROOM_SPECS for c,r in enumerate(REGIONS)),13)
+        self.assertEqual(SPAWNS[4],293)
+        self.assertEqual(CELLS[302],(36,11))
+        self.assertIn(302,CREAKY_FLOORS)
+
     def test_creaky_floors_leave_a_quiet_route_to_every_room(self):
         from collections import deque,Counter
         from stages import CREAKY_FLOORS, REGIONS, ROOM_SPECS, STAGE_GATES
