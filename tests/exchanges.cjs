@@ -17,7 +17,15 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  const run=n=>{const end=emu._emulator_get_ticks_f64(e)+n*70224;for(let i=0;emu._emulator_get_ticks_f64(e)<end;i++){assert.ok(i<n*5+30);emu._emulator_run_until_f64(e,end)}};
  const get=(name,offset=0)=>emu._emulator_read_mem(e,addr(name)+offset);
  const set=(name,v,offset=0)=>emu._emulator_write_mem(e,addr(name)+offset,v);
- const press=key=>{for(let n=0;['A','B'].includes(key) && [0,2].includes(get('wState')) && !get('wMenu') && get('wRoomSubject') && get('wHintWait') && !get('wFloorOpen') && !get('wPaused');n++){assert.ok(n<120,'inspection acknowledgment becomes available');run(1)}emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12);if(get('wMoveQueued')){for(let n=0;get('wMoveQueued');n++){assert.ok(n<120,'queued movement is accepted');run(1)}for(let n=0;get('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256)}}};
+ const pressRaw=key=>{for(let n=0;['A','B'].includes(key) && [0,2].includes(get('wState')) && !get('wMenu') && (get('wHint')||get('wHint',1)) && get('wHintWait') && !get('wFloorOpen') && !get('wPaused');n++){assert.ok(n<120,'inspection acknowledgment becomes available');run(1)}emu['_set_joyp_'+key](e,1);run(2);emu['_set_joyp_'+key](e,0);run(12);if(get('wMoveQueued')){for(let n=0;get('wMoveQueued');n++){assert.ok(n<120,'queued movement is accepted');run(1)}for(let n=0;get('wLoopPhase')!==0;n++){assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256)}}};
+ const press=key=>{
+  if(['right','left','up','down'].includes(key) && [0,2].includes(get('wState')) && !get('wMenu') && !get('wFloorOpen') && !get('wPaused')){
+   for(let i=0;get('wHint')||get('wHint',1);i++){
+    assert.ok(i<4,'acknowledge result before moving');pressRaw('B');if(get('wMenu'))pressRaw('B');
+   }
+  }
+  pressRaw(key);
+ };
  const seq=(...s)=>s.forEach(press);
  run(20);
  for(let i=0;i<7;i++)press('A');

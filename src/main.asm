@@ -1059,55 +1059,32 @@ RoomExitDirection:
 Navigation:
     ld a, [wJoyPressed]
     ld b, a
-    ; A result may still be rendering its picture/text in the back
-    ; buffer. Consume A/B edges until it is visible for several frames.
-    ; Directional movement, world ticks, pause, and map remain live.
-    ld a,[wHintWait]
-    and a
+    ; Results are modal for directional input, not for the world.
+    ; Discard queued movement and accept only a fresh A/B edge after
+    ; the result has reached VRAM and had a short readable grace.
+    ld a,[wHint]
+    ld c,a
+    ld a,[wHint+1]
+    or c
     jr z,.ready
-    ld a,[wRoomSubject]
-    and a
-    jr nz,.hintGrace
-    ld a,[wCreakReady]
-    and a
-    jr nz,.hintGrace
-    ; A passive tool's caption has no room-subject image, but still
-    ; needs the same readable grace as an inspection.
-    ld a,[wHintBank]
-    cp 1
-    jr nz,.ready
-    ld a,[wHint+1]
-    cp HIGH(DemoTextGuideCrystal)
-    jr nz,.mapGrace
-    ld a,[wHint]
-    cp LOW(DemoTextGuideCrystal)
-    jr z,.hintGrace
-.mapGrace:
-    ld a,[wHint+1]
-    cp HIGH(DemoTextGuideMap)
-    jr nz,.ready
-    ld a,[wHint]
-    cp LOW(DemoTextGuideMap)
-    jr nz,.ready
-.hintGrace:
+    xor a
+    ld [wMoveQueued],a
     ld hl,wHintWait
     ld a,[hl]
     and a
-    jr z,.ready
+    jp z,.action
     bit 7,a
     jr z,.count
     ld a,[wDirty]
     and a
-    jr nz,.lock
+    ret nz
     ld a,[wDrawRow]
     cp DEMO_VIEW_ROWS+DEMO_TEXT_ROWS
-    jr nz,.lock
-    res 7,[hl] ; once on screen, do not stall on later HUD refreshes
+    ret nz
+    res 7,[hl]
 .count:
     dec [hl]
-.lock:
-    res 4,b
-    res 5,b
+    ret
 .ready:
     ; D-pad edges are accepted only after the previous view reaches VRAM.
     ; Keep at most the first next edge; a menu action discards stale input.
@@ -1283,7 +1260,7 @@ Navigation:
 .keyBox:
     ; After the cover is removed, show the apparatus description before
     ; opening its four options. The current hint is the only continuation
-    ; state: turning away or leaving the room dismisses it as usual.
+    ; state: only a message button can continue to the choices.
     ld a,[wHintBank]
     cp BANK(DemoTextKeyBoxKnobs)
     jr nz,.commands

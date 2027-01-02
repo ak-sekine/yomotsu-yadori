@@ -59,11 +59,11 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     fs.writeFileSync(path.join(process.env.CAPTURE_DIR, name + '.rgba'),
                      Buffer.from(emu.HEAP8.buffer, ptr, size));
   };
-  const press = key => {
+  const pressRaw = key => {
     // Ordinary scripted actions wait for a readable inspection;
     // the explicit rapid-press regression below uses raw joypad edges.
     for(let n=0;['A','B'].includes(key) && [0,2].includes(val('wState')) &&
-         !val('wMenu') && val('wRoomSubject') && val('wHintWait') &&
+         !val('wMenu') && (val('wHint')||read(symbol('wHint')+1)) && val('wHintWait') &&
          !val('wFloorOpen') && !val('wPaused');n++){
       assert.ok(n<120,'inspection acknowledgment becomes available');run(1);
     }
@@ -82,6 +82,19 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
         assert.ok(n<1000);emu._emulator_run_until_f64(e,emu._emulator_get_ticks_f64(e)+256);
       }
     }
+  };
+  // Route helpers explicitly acknowledge any outstanding result before
+  // moving. Raw presses remain available to verify modal input itself.
+  const press = key => {
+    if(['right','left','up','down'].includes(key) && [0,2].includes(val('wState')) &&
+       !val('wMenu') && !val('wFloorOpen') && !val('wPaused')) {
+      for(let n=0;val('wHint') || read(symbol('wHint')+1);n++) {
+        assert.ok(n<4,'acknowledge result before moving');
+        pressRaw('B');
+        if(val('wMenu')) pressRaw('B');
+      }
+    }
+    pressRaw(key);
   };
   run(12);
   assert.equal(read(0xff40) & 0x80, 0x80);
@@ -511,6 +524,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   keys('down','A'); run(24); panelShows('TitleNoSave',1);
   keys('up','A'); run(24);
   panelShows('IntroWake'); verifyView(); shot('intro-empty-room');
+  for(const key of ['up','down','left','right']) {pressRaw(key);run(24);panelShows('IntroWake');assert.equal(val('wIntroPage'),0);}
   for(const name of ['IntroHost','IntroThreat','IntroReturn','IntroCrystal','IntroMap']) {
     press('B'); run(24); panelShows(name);
     assert.equal(val('wLocation'),80,'dialogue stays in the hub guest room');
@@ -554,7 +568,8 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
     hero=localId(hero); enemy=localId(enemy); goal=localId(goal);
     for (const [name,value] of Object.entries({wLocation:hero, wFacing:0, wEnemy:enemy,
         wGhostCount:1,wGhostMode2:0,wGhostWarn2:0,wGhostMode:mode, wGhostFacing:heading, wGhostGoal:goal, wTimer:timer, wMenu:0,
-        wState:mode===1 ? 0 : 2, wRoomSubject:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wNoiseNotice:0, wCreakReady:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
+        wState:mode===1 ? 0 : 2, wRoomSubject:0, wHint:0, wHintWait:0, wGhostRng:113, wDirty:1, wGhostWarn:0, wNoiseNotice:0, wCreakReady:0, wStamina:10, wStaminaWait:0})) setVal(name,value);
+    emu._emulator_write_mem(e,symbol('wHint')+1,0);
   };
 
   const waitCaughtReady = () => {
@@ -1301,7 +1316,10 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wMenu'),0);
   assert.equal(val('wRoomSubject'),0,'no unrelated room object is displayed');
   assert.equal(val('wHasCrystal'),1,'reading its description does not consume it');
-  press('left'); run(24); // dismiss the result before the next encounter
+  const guideFacing=val('wFacing');
+  pressRaw('left');run(24);panelShows('GuideCrystal');
+  assert.equal(val('wFacing'),guideFacing);
+  press('B');press('B'); // acknowledge before the next encounter
 
   assert.equal(val('wStamina'),10);
   staminaShows(10);
@@ -1366,7 +1384,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   press('down');
   assert.equal(val('wFacing'),3,'turning still works at zero');
   assert.equal(val('wStamina'),0);
-  keys('A','B');
+  // The message was acknowledged by the route helper before turning.
   assert.ok(val('wStaminaWait')>0);
   const untilRest=val('wStaminaWait');
   run(untilRest+1);
@@ -1685,8 +1703,18 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   press('A'); press('A'); press('A'); run(24); panelShows('Host1'); verifyView();
   shot('hub-host');
   const oldView=val('wViewActive')+(read(symbol('wViewActive')+1)<<8);
+  const headingBeforeDialogue=val('wFacing');
+  for(const key of ['up','down','left','right']) {
+    pressRaw(key); run(24); panelShows('Host1'); verifyView();
+    assert.equal(val('wFacing'),headingBeforeDialogue,'dialogue blocks direction changes');
+    assert.equal(val('wLocation'),81,'dialogue blocks movement');
+    assert.equal(val('wRoomSubject'),1,'dialogue keeps the portrait');
+    assert.equal(val('wMoveQueued'),0,'direction is not buffered');
+  }
+  press('B');run(24);panelShows('RoomCommands',0);
+  press('B');
   press('right'); run(24); verifyView();
-  assert.equal(val('wRoomSubject'),0,'turning dismisses the response and portrait');
+  assert.equal(val('wRoomSubject'),0,'acknowledging the response permits turning');
   assert.notEqual(val('wViewActive')+(read(symbol('wViewActive')+1)<<8),oldView);
   assert.equal(val('wLocation'),81,'turning remains an indoor action');
   face(roomExit(81)); run(24); verifyView(); shot('hub-host-facing-door');
@@ -1699,6 +1727,10 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   // to the four directions without re-opening the command menu.
   const inspectHubMap = () => { keys('A','A','down','down','A'); run(24); panelShows('HubMapFound'); verifyView(); };
   inspectHubMap();
+  for(const key of ['up','down','left','right']) {
+    pressRaw(key);run(24);panelShows('HubMapFound');
+    assert.equal(val('wRoomSubject'),3,'direction does not skip the first map page');
+  }
   assert.equal(val('wRoomSubject'),3);
   assert.equal(val('wMenu'),0);
   press('B'); run(24); panelShows('HubMap'); verifyView();
@@ -1706,8 +1738,7 @@ assert.equal((player.match(/createBufferSource\(/g)||[]).length,1,'one PCM outpu
   assert.equal(val('wMenu'),0);
   press('right'); run(24);
   inspectHubMap();
-  press('left'); run(24);
-  keys('A','A','down','down','A'); run(24); panelShows('HubMapFound');
+  pressRaw('left'); run(24);panelShows('HubMapFound');
   press('A'); run(24); panelShows('HubMap');
   assert.equal(val('wMenu'),0);
   const through = (facing,dest,mode=0) => {

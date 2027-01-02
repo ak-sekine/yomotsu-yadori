@@ -82,12 +82,20 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
     assert.equal(get('wGhostGoal'),label==='far'?ghost:trap);
     if(label==='near'){
      assert.equal(get('wGhostWarn'),1);
-     // The player can move straight away or acknowledge the result
-     // with either message button. None is a new command.
-     for(const acknowledge of [null,'A','B']){
+     // The result requires A/B; direction presses cannot dismiss it
+     // or consume the prepared safe step.
+     for(const acknowledge of ['A','B']){
       prepare();
       inspect();
-      if(acknowledge){
+      for(const direction of ['up','down','left','right']){
+       press(direction);
+       assert.equal(get('wLocation'),from);
+       assert.equal(get('wFacing'),heading);
+       assert.equal(get('wCreakReady'),1);
+       assert.equal(get('wHint')+(read(addr('wHint')+1)<<8),addr('DemoTextCreakFloor'));
+       assert.equal(get('wMoveQueued'),0);
+      }
+      {
        press(acknowledge);
        assert.equal(get('wCreakReady'),1,'acknowledging the inspection preserves the safe step');
        assert.equal(get('wMenu'),0,'acknowledgment does not open commands');
@@ -116,7 +124,7 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
      press('down');assert.equal(get('wNoiseNotice'),0,'turning on a trap does not trigger it');
      press('up');assert.equal(get('wLocation'),from);assert.equal(get('wNoiseNotice'),0,'ordinary departure does not creak');
      run(35);press('down');run(35);assert.equal(get('wRuntimeAxis'),5);
-     inspect();
+     inspect();press('B');
      press('down');run(35);
      assert.equal(get('wCreakReady'),0,'turning away cancels preparation');
      const reverse=nb(from)[heading^2];
@@ -126,7 +134,9 @@ const addr=n=>entry(n)[1],off=n=>{const [b,a]=entry(n);return b?b*16384+a-16384:
      inspect();
      press('select');run(35);
      assert.equal(get('wCreakReady'),0,'opening the floor map cancels preparation');
-     press('B');run(35);
+     press('B');run(35); // close map
+     press('B');run(35); // acknowledge inspection
+     if(get('wMenu'))press('B');
      press('up');assert.equal(get('wLocation'),trap);
      assert.ok(get('wNoiseNotice')>0,'a later approach without fresh inspection creaks again');
     }
