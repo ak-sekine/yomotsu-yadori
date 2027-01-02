@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const root=path.join(__dirname,'..');
 const rom=fs.readFileSync(path.join(root,'build/yomotsu-yadori.gb'));
 const sym=fs.readFileSync(path.join(root,'obj/yomotsu-yadori.sym'),'utf8');
@@ -18,7 +18,20 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  const seq=(...keys)=>keys.forEach(press);
  const active=(want,native)=>assert.deepEqual([get('wHubWanted'),get('wHubNative')],[want,native]);
 
- run(30);assert.equal(get('wState'),7);active(2,2);
+ const checkTitleCredit=()=>{
+  const ptr=emu._get_frame_buffer_ptr(e);
+  const rgba=emu.HEAPU8.subarray(ptr,ptr+160*144*4);
+  const ink=Buffer.from(Array.from({length:160*8},(_,i)=>{
+   const p=(56*160+i)*4;
+   return +(rgba[p]+rgba[p+1]+rgba[p+2]>3*127);
+  }));
+  assert.equal(crypto.createHash('sha256').update(ink).digest('hex'),
+   '21c5d6799b58876aae427e34e1732f7eb5ab0275ed90d225d1ffca18a0b3568f',
+   'Pocket Sweeper copyright text is fully visible in native title frame');
+  if(process.env.CAPTURE_DIR&&!get('wTitleMessage'))
+   fs.writeFileSync(path.join(process.env.CAPTURE_DIR,'title.rgba'),rgba);
+ };
+ run(30);assert.equal(get('wState'),7);active(2,2);checkTitleCredit();
  const at=(name)=>get(name,1)+(get(name,2)<<8);
  const titlePose=()=>[get('wHubLead'),at('wHubLead'),get('wHubBass'),at('wHubBass')];
  const initial=titlePose();
@@ -36,7 +49,7 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  assert.ok(leadAudible>300&&bassAudible>300,'both title APU voices sound');
  // Continue without SRAM remains on the title and does not restart it.
  seq('down','A');
- assert.equal(get('wState'),7);assert.equal(get('wTitleMessage'),1);active(2,2);
+ assert.equal(get('wState'),7);assert.equal(get('wTitleMessage'),1);active(2,2);checkTitleCredit();
  assert.notDeepEqual(titlePose(),initial,'title input leaves playback advancing');
  press('up');
  press('A');assert.equal(get('wState'),4);assert.equal(get('wIntroPage'),0);active(1,1);
@@ -106,10 +119,10 @@ const addr=name=>parseInt(sym.match(new RegExp('^[0-9a-f]+:([0-9a-f]+) '+name+'$
  press('B');run(15);assert.equal(get('wIntroPage'),2);active(3,3);
  assert.notEqual(at('wHubLead'),addr('EndingLeadScore')+3,'nurse page does not restart playback');
  assert.ok(at('wHubLead')>=beforeNurse || beforeNurse>addr('EndingBassScore')-12);
- for(let pg=3;pg<=7;pg++){
+ for(let pg=3;pg<=9;pg++){
   press(pg%2?'A':'B');run(25);assert.equal(get('wIntroPage'),pg);active(3,3);
  }
- press('start');run(60);assert.equal(get('wIntroPage'),7);active(3,3);
+ press('start');run(60);assert.equal(get('wIntroPage'),9);active(3,3);
  assert.equal(get('wHubHost'),0);
  console.log('Title, hub and ending BGM: native APU loops, title/introduction switching, pause/area/closet gating, silent blackout, continuous 16-bar ending verified');
 })().catch(e=>{console.error(e);process.exitCode=1});

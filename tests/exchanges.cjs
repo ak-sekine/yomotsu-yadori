@@ -442,10 +442,14 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  // Real match use starts a modal ending in native ROM rather than the
  // old single mountain caption. Each new page waits for its view swap.
  const endingBase=rom.readUInt16LE(romOffset('DemoGlobalCellCount'))*4+1;
- const endingViews=Array.from({length:8},(_,i)=>rom.readUInt16LE(romOffset('EndingViews')+i*2));
+ const endingViews=Array.from({length:10},(_,i)=>rom.readUInt16LE(romOffset('EndingViews')+i*2));
  assert.deepEqual(endingViews.slice(0,4),[endingBase,endingBase+1,endingBase+2,endingBase+1]);
  assert.ok(endingViews[4]>endingBase+3,'physician has a separate view');
- assert.equal(new Set(endingViews.slice(4)).size,1);
+ assert.equal(new Set(endingViews.slice(4,7)).size,1);
+ assert.equal(endingViews[7],endingBase+1,'doctor leaves the hospital room');
+ assert.equal(endingViews[8],endingViews[9],'close-up stays on the final screen');
+ assert.notEqual(endingViews[8],endingViews[4]);
+ assert.notEqual(endingViews[8],endingViews[7]);
  const illustrationPixels=[];
  const settledEnding=(page,name)=>{
   for(let n=0;get('wDirty')||get('wDrawRow')!==18;n++){
@@ -488,9 +492,13 @@ const localId=cell=>rom[romOffset('DemoGlobalToLocal')+cell];
  assert.notDeepEqual(illustrationPixels[2],illustrationPixels[4],'doctor replaces nurse');
  pressRaw('B');settledEnding(5,'EndingArrest');
  pressRaw('A');settledEnding(6,'EndingObserve');
- pressRaw('B');settledEnding(7,'Clear');
- assert.deepEqual(illustrationPixels[4],illustrationPixels[7],'doctor remains as the explanation ends');
- pressRaw('A');pressRaw('start');settledEnding(7,'Clear');
+ pressRaw('B');settledEnding(7,'EndingNotice');
+ assert.deepEqual(illustrationPixels[1],illustrationPixels[7],'doctor has left');
+ pressRaw('A');settledEnding(8,'EndingLantern');
+ assert.notDeepEqual(illustrationPixels[7],illustrationPixels[8],'lantern close-up is a new illustration');
+ pressRaw('B');settledEnding(9,'Clear');
+ assert.deepEqual(illustrationPixels[8],illustrationPixels[9],'ending holds the lantern image');
+ pressRaw('A');pressRaw('B');pressRaw('start');settledEnding(9,'Clear');
  assert.equal(get('wClosetOpened'),verifyClosets?255:0,'all optional, not required for ending');
  assert.equal(get('wClosetKeys'),0);
  assert.deepEqual([...testedCancels].sort((a,b)=>a-b),[2,3,5,7,8,9,13,14,15,16,17,18,19],'all reachable puzzle menus cancel safely');

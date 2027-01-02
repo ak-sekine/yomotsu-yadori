@@ -1238,6 +1238,25 @@ FLOOR_DIGITS = (
 )
 
 
+# The credit is the same 8x8 font and text as Pocket Sweeper's title.
+# Only these private title-image glyphs are copied from its assets/font.png.
+TITLE_CREDIT = '©2026 AKIHIRO SEKINE'
+TITLE_CREDIT_GLYPHS = {
+    '0': (0, 56, 68, 76, 100, 68, 56, 0),
+    '2': (0, 56, 68, 4, 24, 32, 124, 0),
+    '6': (0, 56, 64, 120, 68, 68, 56, 0),
+    'A': (0, 16, 40, 40, 68, 124, 68, 0),
+    'E': (0, 124, 64, 120, 64, 64, 124, 0),
+    'H': (0, 68, 68, 124, 68, 68, 68, 0),
+    'I': (0, 56, 16, 16, 16, 16, 56, 0),
+    'K': (0, 68, 72, 80, 112, 72, 68, 0),
+    'N': (0, 68, 100, 84, 76, 68, 68, 0),
+    'O': (0, 56, 68, 68, 68, 68, 56, 0),
+    'R': (0, 120, 68, 68, 120, 72, 68, 0),
+    'S': (0, 60, 64, 56, 4, 4, 120, 0),
+    '©': (56, 68, 186, 162, 186, 68, 56, 0),
+}
+
 def title_scene():
     # Use the same old mountain photograph and four DMG shades as the
     # game. A large tile-font title stays legible on a real LCD.
@@ -1250,6 +1269,15 @@ def title_scene():
     with Image.open(ROOT / 'assets' / 'views' / 'title-yomotsu-yadori.png') as mark:
         ink = mark.convert('L').point([3-v//85 for v in range(256)])
         image.paste(ink,((VIEW_WIDTH-ink.width)//2,20))
+    # One unobstructed credit row just above the menu. White on black
+    # preserves the title's dark border and the full 20-character text.
+    draw.rectangle((0,56,VIEW_WIDTH-1,63),fill=3)
+    assert len(TITLE_CREDIT)*8 == VIEW_WIDTH
+    for col,ch in enumerate(TITLE_CREDIT):
+        for y,bits in enumerate(TITLE_CREDIT_GLYPHS.get(ch,(0,)*8)):
+            for x in range(8):
+                if bits & (128>>x):
+                    image.putpixel((col*8+x,56+y),0)
     return image
 
 def hospital_scene(kind="hospital"):
@@ -1494,6 +1522,8 @@ def generate(out):
         hidden_views[cell] = hidden_pairs[frames]
     doctor_view=len(scenes)
     scenes.append(scene_tiles(hospital_scene()))
+    lantern_ending_view=len(scenes)
+    scenes.append(scene_tiles(hospital_scene('lantern')))
     title_view=len(scenes)
     scenes.append(scene_tiles(title_scene()))
     floor_view_bases=[]
@@ -1633,6 +1663,7 @@ def generate(out):
            f'DEF DEMO_POPUP_H EQU {POPUP_H}',
            f'DEF DEMO_TITLE_VIEW EQU {title_view}',
            f'DEF DEMO_DOCTOR_VIEW EQU {doctor_view}',
+           f'DEF DEMO_LANTERN_ENDING_VIEW EQU {lantern_ending_view}',
            f'DEF DEMO_FLOOR_COLS EQU {FLOOR_COLS}',
            f'DEF DEMO_FLOOR_ROWS EQU {FLOOR_ROWS}',
            f'DEF DEMO_SPIRIT_RANGE EQU {spirit_range}',

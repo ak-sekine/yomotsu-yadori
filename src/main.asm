@@ -4144,11 +4144,13 @@ PUSHS
 SECTION "Ending tables", ROMX, BANK[1]
 EndingPanels:
     dw DemoTextEndingDark,DemoTextEndingWake,DemoTextEndingNurse,DemoTextEndingWait
-    dw DemoTextEndingDoctor,DemoTextEndingArrest,DemoTextEndingObserve,DemoTextClear
+    dw DemoTextEndingDoctor,DemoTextEndingArrest,DemoTextEndingObserve,DemoTextEndingNotice
+    dw DemoTextEndingLantern,DemoTextClear
 DEF ENDING_PAGE_COUNT EQU (@ - EndingPanels) / 2
 EndingViews:
     dw DEMO_BASE_VIEW_COUNT+1,DEMO_BASE_VIEW_COUNT+2,DEMO_BASE_VIEW_COUNT+3,DEMO_BASE_VIEW_COUNT+2
-    dw DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW
+    dw DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW,DEMO_DOCTOR_VIEW,DEMO_BASE_VIEW_COUNT+2
+    dw DEMO_LANTERN_ENDING_VIEW,DEMO_LANTERN_ENDING_VIEW
 ASSERT (@ - EndingViews) / 2 == ENDING_PAGE_COUNT
 SECTION "Ending advance", ROM0
 AdvanceEnding:
