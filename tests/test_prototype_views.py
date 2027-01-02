@@ -918,7 +918,7 @@ class PrototypeViewTests(unittest.TestCase):
             return None
 
         self.assertEqual(len(CELLS), len(set(CELLS)))
-        self.assertEqual(len(CELLS), 364)
+        self.assertEqual(len(CELLS), 367)
         # From opposite corners, block all internal cells of the first route.
         # The player must still be able to get there without reusing its corridor.
         for wing, left in enumerate((0,7,14), 1):
@@ -974,6 +974,23 @@ class PrototypeViewTests(unittest.TestCase):
             self.assertEqual(len(ROOM_TARGETS[room]),4)
             self.assertTrue(all(action in ('Desk','Cup','Screen','Scroll','Shelf','Lamp','Cloth','Tray','HubCreakClue',*HUB_RULE_NOTES.values())
                                 for _,action,_ in ROOM_TARGETS[room]))
+
+    def test_old_wing_corridors_have_single_cell_width_and_spread_traps(self):
+        from itertools import combinations
+        from stages import AT, CREAKY_FLOORS, REGIONS, ROOM_SPECS, OLD_WING_BYPASSES
+        corridors={CELLS[c] for c,r in enumerate(REGIONS) if r==3 and c not in ROOM_SPECS}
+        self.assertNotIn((15,16),AT,'former 3x3 center is an impassable wall')
+        for x,y in corridors:
+            self.assertFalse({(x+1,y),(x,y+1),(x+1,y+1)}<=corridors,
+                             'no 2x2 walkable corridor block remains')
+        self.assertEqual(tuple(CELLS[c] for c in OLD_WING_BYPASSES),
+                         ((16,8),(17,10),(18,10)))
+        self.assertIn((15,8),corridors)
+        self.assertEqual(sum(r==3 for r in REGIONS),90)
+        traps=[CELLS[c] for c in CREAKY_FLOORS if REGIONS[c]==3]
+        self.assertEqual(len(traps),6)
+        self.assertGreaterEqual(min((x-u)**2+(y-v)**2 for (x,y),(u,v) in combinations(traps,2)),25)
+        self.assertGreaterEqual(max(y for x,y in traps)-min(y for x,y in traps),16)
 
     def test_creaky_floors_leave_a_quiet_route_to_every_room(self):
         from collections import deque,Counter

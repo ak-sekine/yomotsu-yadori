@@ -189,6 +189,13 @@ _custom_annex(3,14,old,[
     (6,12,5,12),(1,14,1,15),(4,14,4,13),(5,16,6,16),
     (3,17,2,17),(6,19,6,18),(3,19,3,18),(4,19,4,18),
 ], 'fusuma','きゃくしつ。',(22,22))
+# Remove the centre of the old 3x3 corridor block, leaving a one-cell
+# perimeter route around a solid wall. Reuse the corridor ID for a
+# useful cross-link in the central wing, preserving all existing IDs.
+assert CELLS[264]==(15,16) and (15,8) not in _EXPANSION_POSITIONS
+_EXPANSION_POSITIONS.remove(CELLS[264])
+CELLS[264]=(15,8)
+_EXPANSION_POSITIONS.add(CELLS[264])
 
 
 # Farewell wing: offset figure-eight of passages around preparation rooms,
@@ -285,6 +292,12 @@ for pos,entry,name,kind in (
     if kind=='fusuma':
         GUEST_ROOMS.add(cell)
 
+# Complete two central cross-links to replace shortcuts lost when the
+# broad junction was narrowed. Appending only corridor cells preserves
+# every existing room, door, key and saved-progress ID.
+OLD_WING_BYPASSES = tuple(_corridor(pos,3,1)
+                         for pos in ((16,8),(17,10),(18,10)))
+
 # Local direction + this clockwise quarter-turn = world direction.
 REGION_TURNS = (0,2,3,1,0)
 GUEST_ROOMS = frozenset(GUEST_ROOMS)
@@ -324,7 +337,7 @@ SPAWNS = (255,5,10,16,95)
 # Loose floorboards in the exploration corridors only. These are not
 # blockers or doorways: every room remains reachable without stepping on
 # any of them, so players can learn and take a quieter detour.
-CREAKY_FLOORS = frozenset((69,231,245,259,265,267,285,302))
+CREAKY_FLOORS = frozenset((64,225,236,241,267,274,285,302))
 assert all(REGIONS[c] and c not in ROOM_SPECS and c not in STAGE_GATES
            for c in CREAKY_FLOORS)
 
